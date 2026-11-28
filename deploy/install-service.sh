@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Install / reload the Watson service as a launchd agent (com.watson.service).
 #
-# launchd runs Watson.app/Contents/MacOS/watson (a launcher inside a minimal
+# launchd runs Watson.app/Contents/MacOS/Watson (a launcher inside a minimal
 # app bundle, id com.watson) so macOS lists it as "Watson" in Login Items &
 # Extensions > App Background Activity, not "Python".
 # It's a LaunchAgent (not a daemon) so `claude -p` can reach the login
@@ -23,7 +23,7 @@ cat > "$APP/Contents/Info.plist" <<INFO
   <key>CFBundleIdentifier</key><string>com.watson</string>
   <key>CFBundleName</key><string>Watson</string>
   <key>CFBundleDisplayName</key><string>Watson</string>
-  <key>CFBundleExecutable</key><string>watson</string>
+  <key>CFBundleExecutable</key><string>Watson</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>
   <key>CFBundleVersion</key><string>1</string>
@@ -32,17 +32,17 @@ cat > "$APP/Contents/Info.plist" <<INFO
 </dict>
 </plist>
 INFO
-cat > "$APP/Contents/MacOS/watson" <<LAUNCHER
+cat > "$APP/Contents/MacOS/Watson" <<LAUNCHER
 #!/bin/zsh
 # Watson launcher. 'service' runs the Watson service; 'tunnel' runs cloudflared.
 cd "$ROOT"
 case "\${1:-service}" in
   service) exec "$ROOT/.venv/bin/python" -m watson.service ;;
   tunnel)  exec /opt/homebrew/bin/cloudflared tunnel --no-autoupdate --config "$ROOT/data/cloudflared/config.yml" run ;;
-  *) echo "usage: watson service|tunnel" >&2; exit 64 ;;
+  *) echo "usage: Watson service|tunnel" >&2; exit 64 ;;
 esac
 LAUNCHER
-chmod +x "$APP/Contents/MacOS/watson"
+chmod +x "$APP/Contents/MacOS/Watson"
 codesign --force --sign - "$APP" >/dev/null
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP"
 
@@ -55,7 +55,7 @@ cat > "$PLIST" <<PLIST
   <key>Label</key><string>$LABEL</string>
   <key>AssociatedBundleIdentifiers</key><array><string>com.watson</string></array>
   <key>ProgramArguments</key>
-  <array><string>$APP/Contents/MacOS/watson</string><string>service</string></array>
+  <array><string>$APP/Contents/MacOS/Watson</string><string>service</string></array>
   <key>WorkingDirectory</key><string>$ROOT</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
@@ -68,5 +68,6 @@ cat > "$PLIST" <<PLIST
 </plist>
 PLIST
 launchctl bootout gui/$(id -u)/$LABEL 2>/dev/null || true
+for i in {1..30}; do launchctl print gui/$(id -u)/$LABEL >/dev/null 2>&1 || break; sleep 1; done
 launchctl bootstrap gui/$(id -u) "$PLIST"
 echo "Loaded $LABEL via $APP"

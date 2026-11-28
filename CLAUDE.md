@@ -178,7 +178,7 @@ Built in this order, each step tested end to end before the next:
 
 ## Operations
 
-- launchd agents run `Watson.app/Contents/MacOS/watson service|tunnel` with
+- launchd agents run `Watson.app/Contents/MacOS/Watson service|tunnel` with
   `AssociatedBundleIdentifiers = com.watson`, so App Background Activity
   shows "Watson". Re-run `deploy/install-service.sh` after changing it.
 - Restart after code changes: `launchctl kickstart -k gui/$(id -u)/com.watson.service`.
