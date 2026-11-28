@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}New project{% endblock %}
+{% block content %}
+<h1>New project</h1>
+<form class="panel form" data-create data-endpoint="/api/projects" data-redirect="/projects/{slug}">
+  <div><label>Name</label><input name="name" required autofocus></div>
+  <div><label>Task ID key (optional)</label><input name="key" maxlength="6" placeholder="e.g. PE" autocapitalize="characters"></div>
+  <div><label>Type</label><select name="type">{% for k, v in PROJECT_TYPES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+  <div><label>Priority</label><select name="priority">{% for k, v in PRIORITIES.items() %}<option value="{{ k }}" {{ 'selected' if k == 'medium' }}>{{ v }}</option>{% endfor %}</select></div>
+  <div class="wide"><label>Repos: owner/repo, one per line (optional)</label><textarea name="repos" style="min-height:70px" placeholder="8apps-co/pdfEddie"></textarea></div>
+  <div class="wide"><label>Context: deliverables, promised timelines</label><textarea name="context"></textarea></div>
+  <div class="wide"><button class="btn primary" type="submit">Create project</button></div>
+</form>
+{% endblock %}

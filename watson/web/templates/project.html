@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% from "_macros.html" import task_rows %}
+{% block title %}{{ project.name }}{% endblock %}
+{% block content %}
+<div class="row"><h1>{{ project.name }} <span class="ref">{{ project.key }}</span></h1><span class="spacer"></span>
+  <a class="btn" href="/board?project={{ project.slug }}">Board</a>
+  <a class="btn" href="/list?project={{ project.slug }}">List</a>
+  <a class="btn primary" href="/tasks/new?project={{ project.slug }}">+ Task</a></div>
+<div class="grid2">
+  <div>
+    <h2>Open tasks</h2>
+    {{ task_rows(tasks, show_project=false) }}
+  </div>
+  <div>
+    <h2>Project</h2>
+    <form class="panel form" data-edit data-endpoint="/api/projects/{{ project.slug }}" data-redirect="/projects/{slug}">
+      <div><label>Name</label><input name="name" value="{{ project.name }}" required></div>
+      <div><label>Task ID key</label><input name="key" value="{{ project.key }}" maxlength="6" autocapitalize="characters"></div>
+      <div><label>Type</label><select name="type">{% for k, v in PROJECT_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if k == project.type }}>{{ v }}</option>{% endfor %}</select></div>
+      <div><label>Priority</label><select name="priority">{% for k, v in PRIORITIES.items() %}<option value="{{ k }}" {{ 'selected' if k == project.priority }}>{{ v }}</option>{% endfor %}</select></div>
+      <div><label>Status</label><select name="status">{% for s in ['active', 'paused', 'archived'] %}<option {{ 'selected' if s == project.status }}>{{ s }}</option>{% endfor %}</select></div>
+      <div class="wide"><label>Context: deliverables, promised timelines</label><textarea name="context">{{ project.context }}</textarea></div>
+      <div class="wide"><button class="btn primary" type="submit">Save project</button></div>
+    </form>
+    <h2>Repos</h2>
+    <div class="panel">
+      {% for s in project.sources %}
+      <div class="row small" style="margin-bottom:.5rem">
+        <a href="https://{{ s.locator }}" target="_blank" rel="noopener">{{ s.name }}</a>
+        <span class="muted">last checked {{ s.last_run_at | ago or 'never' }}</span>
+        {% if s.config.task_files %}<span class="muted">· files: {{ s.config.task_files | join(', ') }} ({{ s.config.task_files_status }})</span>{% endif %}
+        {% if s.last_error %}<span class="chip overdue">error</span>{% endif %}
+      </div>
+      {% else %}<p class="muted small">No repos linked.</p>{% endfor %}
+      <form class="row" data-create data-endpoint="/api/projects/{{ project.slug }}/repos" data-redirect="/projects/{{ project.slug }}">
+        <input name="repo" placeholder="owner/repo" style="flex:1"><button class="btn" type="submit">Link repo</button>
+      </form>
+    </div>
+    <h2>History</h2>
+    <ul class="log panel">{% for a in log %}<li><span class="who-{{ a.actor }}">{{ a.actor }}</span> {{ a.action }} <span class="muted">{{ a.changes | tojson | truncate(90) }} · {{ a.at | ago }}</span></li>{% endfor %}</ul>
+  </div>
+</div>
+{% endblock %}

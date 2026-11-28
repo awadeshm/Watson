@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% from "_macros.html" import task_rows %}
+{% block title %}Today<p class="small muted" style="margin-top:2rem"><a href="/activity">Activity &amp; sync runs</a></p>
+{% endblock %}
+{% block content %}
+<div class="row"><h1>Today <span class="muted small">{{ agenda.today }}</span></h1><span class="spacer"></span>
+  <a class="btn primary" href="/tasks/new">+ Task</a></div>
+
+{% if agenda.overdue %}<h2>Overdue</h2>{{ task_rows(agenda.overdue) }}{% endif %}
+<h2>Due or planned today</h2>{{ task_rows(agenda.due_today) }}
+<h2>In progress</h2>{{ task_rows(agenda.in_progress) }}
+<h2>This week <span class="muted small">to {{ agenda.week_end }}</span></h2>{{ task_rows(agenda.this_week) }}
+{% if agenda.blocked %}<h2>Blocked</h2>{{ task_rows(agenda.blocked, show_status=false) }}{% endif %}
+<p class="small muted" style="margin-top:2rem"><a href="/activity">Activity &amp; sync runs</a></p>
+{% endblock %}

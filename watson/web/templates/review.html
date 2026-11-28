@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Needs review{% endblock %}
+{% block content %}
+<h1>Needs review</h1>
+{% if not items %}<div class="empty">Nothing needs your review.</div>{% endif %}
+<ul class="tasks">
+{% for r in items %}
+  <li data-remove-on-done>
+    <div class="title">
+      {% if r.kind == 'removed_from_source' %}
+        <a href="/tasks/{{ r.task_ref }}">{{ r.task_title }}</a>
+        <div class="meta"><span class="ref">{{ r.task_ref }}</span><span class="chip">{{ r.project_name }}</span>
+          <span class="chip removed">removed from {{ r.source_name or 'source' }}</span>
+          <span class="muted small">was in {{ r.payload.ref }} · {{ r.created_at | ago }}</span></div>
+      {% elif r.kind == 'confirm_task_files' %}
+        <b>{{ r.source_name }}</b>: Watson found tasks in these files. Use them from now on?
+        <ul class="small">{% for path, why in r.payload.files.items() %}<li><code>{{ path }}</code> <span class="muted">{{ why }}</span></li>{% endfor %}</ul>
+      {% elif r.kind == 'possible_duplicate' %}
+        <a href="/tasks/{{ r.task_ref }}">{{ r.task_title }}</a> may be the same as another task.
+        <div class="meta"><span class="ref">{{ r.task_ref }}</span><span class="muted small">{{ r.payload.reason }}</span></div>
+      {% endif %}
+    </div>
+    <div class="row" style="flex:0 0 auto">
+      {% if r.kind == 'removed_from_source' %}
+        <button class="btn" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"keep"}'>Keep</button>
+        <button class="btn danger" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"archive"}' data-confirm="Tap again to archive">Archive</button>
+      {% elif r.kind == 'confirm_task_files' %}
+        <button class="btn" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"reject"}'>Reject</button>
+        <button class="btn primary" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"confirm"}'>Confirm</button>
+      {% elif r.kind == 'possible_duplicate' %}
+        <button class="btn" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"keep"}'>Keep both</button>
+        <button class="btn primary" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"merge"}'>Merge</button>
+      {% endif %}
+    </div>
+  </li>
+{% endfor %}
+</ul>
+{% endblock %}

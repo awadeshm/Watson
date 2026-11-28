@@ -1,0 +1,30 @@
+{% macro chips(t, show_project=true) -%}
+  <span class="ref">{{ t.ref }}</span>
+  {% if t.priority %}<span class="chip prio prio-{{ t.priority }}">{{ PRIORITIES[t.priority] }}</span>{% endif %}
+  {% if show_project and t.project_name %}<a class="chip" href="/projects/{{ t.project_slug }}">{{ t.project_name }}</a>{% endif %}
+  {% if t.overdue %}<span class="chip overdue">overdue · {{ t.due_date | relday }}</span>
+  {% elif t.due_date %}<span class="chip due">due {{ t.due_date | relday }}</span>{% endif %}
+  {% if t.planned_date and not t.overdue %}<span class="chip">planned {{ t.planned_date | relday }}</span>{% endif %}
+  {% if t.effort_hours %}<span class="chip">{{ '%g' % t.effort_hours }}h</span>{% endif %}
+  {% if t.removed_from_source %}<span class="chip removed">removed from source</span>{% endif %}
+  {% if t.auto_detected and t.source_url %}<a class="chip auto" href="{{ t.source_url }}" target="_blank" rel="noopener" title="Auto-detected from {{ t.source_name }}">source ↗</a>{% endif %}
+{%- endmacro %}
+
+{% macro task_rows(rows, show_project=true, show_status=true) -%}
+  {% if rows %}
+  <ul class="tasks">
+    {% for t in rows %}
+    <li class="{{ 'is-overdue' if t.overdue }}">
+      <div class="title">
+        <a href="/tasks/{{ t.ref }}">{{ t.title }}</a>
+        <div class="meta">
+          {{ chips(t, show_project) }}
+          {% if show_status %}<span class="chip">{{ t.status_label }}</span>{% endif %}
+          {% if t.blocked_reason and t.status in ('blocked', 'deferred') %}<span class="muted small">— {{ t.blocked_reason }}</span>{% endif %}
+        </div>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<div class="empty">Nothing here.</div>{% endif %}
+{%- endmacro %}

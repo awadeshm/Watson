@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Activity{% endblock %}
+{% block content %}
+<h1>Activity</h1>
+<div class="grid2">
+  <div>
+    <h2>Changes</h2>
+    <ul class="log panel">
+      {% for a in log %}
+      <li><span class="who-{{ a.actor }}">{{ 'You' if a.actor == 'me' else 'Watson' }}</span>
+        <span class="muted">via {{ a.via }} · {{ a.at | ago }}</span> ·
+        {% if a.entity == 'task' and refs.get(a.entity_id) %}<a href="/tasks/{{ refs[a.entity_id] }}">{{ refs[a.entity_id] }}</a>{% else %}{{ a.entity }} {{ a.entity_id }}{% endif %}
+        {{ a.action }} <span class="muted">{{ a.changes | tojson | truncate(110) }}</span></li>
+      {% endfor %}
+    </ul>
+  </div>
+  <div>
+    <h2>Sync runs</h2>
+    <ul class="log panel">
+      {% for r in runs %}
+      <li><b class="{{ 'who-watson' if r.status in ('ok', 'skipped') else '' }}" {% if r.status == 'error' %}style="color:var(--danger)"{% endif %}>{{ r.status }}</b>
+        <span class="muted">{{ r.trigger }} · {{ r.started_at | ago }}</span><br>{{ r.summary or r.error or '' }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+{% endblock %}

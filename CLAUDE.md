@@ -54,6 +54,12 @@ watson/
     tasksmd.py     TASKS.md parser
     matching.py    reconcile items <-> tasks: fingerprint, then AI; removed -> review
     sync.py        sync_source / sync_all / sync_locator (webhook); run log, locks
+  core/agenda.py   Today / This week buckets, source health (board + MCP)
+  web/             board web app (served by service.py)
+    routes.py      pages (Jinja) + /api JSON writes (need X-Watson: 1 header)
+    auth.py        access guard (localhost only until Cloudflare Access JWT is configured)
+    templates/     base.html, _macros.html, one template per view
+    static/        app.css (mobile-first, light/dark), app.js (vanilla: drag, forms)
   ai.py            claude -p wrapper: ask_json(prompt, schema), no tools
   service.py       always-on process: scheduler thread + FastAPI app (127.0.0.1:8766)
   logs.py          data/logs/watson.log
@@ -171,7 +177,7 @@ Built in this order, each step tested end to end before the next:
 
 1. [x] Data store + core + CLI
 2. [x] Git source (mirror, 10-min fetch, hash check, TASKS.md parser, AI fallback, dedup)
-3. [ ] Board web app
+3. [x] Board web app
 4. [ ] Cloudflare Tunnel + Access (watson.awade.sh) with JWT check in app
 5. [ ] MCP server (watson-mcp.awade.sh/mcp, OAuth)
 6. [ ] claude.ai Project "Watson" + 8:00 IST morning task
@@ -183,6 +189,20 @@ Built in this order, each step tested end to end before the next:
   shows "Watson". Re-run `deploy/install-service.sh` after changing it.
 - Restart after code changes: `launchctl kickstart -k gui/$(id -u)/com.watson.service`.
 - Logs: `data/logs/watson.log`, `data/logs/service.*.log`.
+
+## Board
+
+Views: Today (overdue / due or planned today / in progress / this week /
+blocked), Board (Kanban, drag; long-press on touch; status menu on touch
+cards), List (filters + sortable columns), Projects (cards) and project page
+(edit, link repos), Task detail (edit; fields I own are labelled "yours";
+source links; history), Needs review (Archive / Keep, Confirm task files,
+Merge duplicates), Activity (changes + sync runs). Source errors show as a
+banner on every page.
+
+Edit forms send only the fields that changed, so only those become mine.
+Server-rendered, no build step, no external JS/CSS. Bump `?v=` in base.html
+when changing static files.
 
 ## Working on Watson
 

@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% from "_macros.html" import chips %}
+{% block title %}List{% endblock %}
+{% macro sorth(key, label) -%}
+  {% set d = 'desc' if f.sort == key and f.dir == 'asc' else 'asc' %}
+  <th><a href="?project={{ f.project }}&status={{ f.status }}&priority={{ f.priority }}&q={{ f.q|urlencode }}&origin={{ f.origin }}&sort={{ key }}&dir={{ d }}">{{ label }}{% if f.sort == key %} {{ '▲' if f.dir == 'asc' else '▼' }}{% endif %}</a></th>
+{%- endmacro %}
+{% block content %}
+<div class="row"><h1>List <span class="muted small">{{ rows|length }} tasks</span></h1><span class="spacer"></span>
+  <a class="btn primary" href="/tasks/new">+ Task</a></div>
+<form class="filters" method="get">
+  <input name="q" value="{{ f.q }}" placeholder="Search">
+  <select name="project"><option value="">All projects</option>{% for p in projects %}<option value="{{ p.slug }}" {{ 'selected' if f.project == p.slug }}>{{ p.name }}</option>{% endfor %}</select>
+  <select name="status">
+    {% for k, v in [('open','Open'),('all','All'),('review','Removed from source'),('closed','Done + archived')] %}<option value="{{ k }}" {{ 'selected' if f.status == k }}>{{ v }}</option>{% endfor %}
+    {% for k, v in STATUSES.items() %}<option value="{{ k }}" {{ 'selected' if f.status == k }}>{{ v }}</option>{% endfor %}
+  </select>
+  <select name="priority"><option value="">Any priority</option>{% for k, v in PRIORITIES.items() %}<option value="{{ k }}" {{ 'selected' if f.priority == k }}>{{ v }}</option>{% endfor %}<option value="none" {{ 'selected' if f.priority == 'none' }}>None</option></select>
+  <select name="origin"><option value="">Any origin</option><option value="auto" {{ 'selected' if f.origin == 'auto' }}>Auto-detected</option><option value="manual" {{ 'selected' if f.origin == 'manual' }}>Added by me</option></select>
+  <input type="hidden" name="sort" value="{{ f.sort }}"><input type="hidden" name="dir" value="{{ f.dir }}">
+  <button class="btn" type="submit" style="flex:0 0 auto">Filter</button>
+</form>
+<div class="tablewrap">
+<table class="responsive">
+  <thead><tr>{{ sorth('id', 'ID') }}{{ sorth('title', 'Task') }}{{ sorth('project', 'Project') }}{{ sorth('status', 'Status') }}{{ sorth('priority', 'Priority') }}{{ sorth('due', 'Due') }}{{ sorth('planned', 'Planned') }}{{ sorth('updated', 'Updated') }}</tr></thead>
+  <tbody>
+  {% for t in rows %}
+  <tr class="{{ 'is-overdue' if t.overdue }}">
+    <td class="nowrap"><a class="ref" href="/tasks/{{ t.ref }}">{{ t.ref }}</a></td>
+    <td class="title"><a href="/tasks/{{ t.ref }}" style="color:var(--ink)">{{ t.title }}</a>
+      {% if t.removed_from_source %}<span class="chip removed">removed from source</span>{% endif %}
+      {% if t.auto_detected and t.source_url %}<a class="chip auto" href="{{ t.source_url }}" target="_blank" rel="noopener">source ↗</a>{% endif %}</td>
+    <td><a class="chip" href="/projects/{{ t.project_slug }}">{{ t.project_name }}</a></td>
+    <td><span class="chip">{{ t.status_label }}</span></td>
+    <td>{% if t.priority %}<span class="chip prio prio-{{ t.priority }}">{{ PRIORITIES[t.priority] }}</span>{% endif %}</td>
+    <td class="nowrap">{% if t.due_date %}<span class="chip {{ 'overdue' if t.overdue else 'due' }}">{{ t.due_date }}</span>{% endif %}</td>
+    <td class="nowrap">{% if t.planned_date %}<span class="chip">{{ t.planned_date }}</span>{% endif %}</td>
+    <td class="muted small nowrap">{{ t.updated_at[:10] }}</td>
+  </tr>
+  {% else %}<tr><td colspan="8" class="muted">No tasks match.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

@@ -1,0 +1,54 @@
+{% extends "base.html" %}{% from "_macros.html" import chips %}
+{% block title %}{{ task.ref }}{% endblock %}
+{% macro lbl(field, text) %}<label class="{{ 'owned' if field in task.user_fields }}">{{ text }}</label>{% endmacro %}
+{% block content %}
+<div class="muted small"><a href="/projects/{{ task.project_slug }}">{{ task.project_name }}</a> / {{ task.ref }}</div>
+<h1>{{ task.title }}</h1>
+<div class="row" style="margin:-.25rem 0 1rem">{{ chips(task, show_project=false) }}<span class="chip">{{ task.status_label }}</span></div>
+
+{% if task.removed_from_source %}
+<div class="alert warn">This task is no longer in its source. It stays here until you archive it from <a href="/review">Needs review</a>.</div>
+{% endif %}
+
+<div class="grid2">
+  <div>
+    <form class="panel form" data-edit data-endpoint="/api/tasks/{{ task.ref }}" data-redirect="/tasks/{ref}">
+      <div class="wide">{{ lbl('title', 'Title') }}<input name="title" value="{{ task.title }}" required>
+        {% if task.source_id %}<div class="muted small" style="margin-top:.25rem">Watson keeps the title in sync with the source.</div>{% endif %}</div>
+      <div>{{ lbl('status', 'Status') }}<select name="status">{% for k, v in STATUSES.items() %}<option value="{{ k }}" {{ 'selected' if k == task.status }}>{{ v }}</option>{% endfor %}</select></div>
+      <div>{{ lbl('priority', 'Priority') }}<select name="priority"><option value="">None</option>{% for k, v in PRIORITIES.items() %}<option value="{{ k }}" {{ 'selected' if k == task.priority }}>{{ v }}</option>{% endfor %}</select></div>
+      <div>{{ lbl('due_date', 'Due') }}<input type="date" name="due_date" value="{{ task.due_date or '' }}"></div>
+      <div>{{ lbl('planned_date', 'Planned for') }}<input type="date" name="planned_date" value="{{ task.planned_date or '' }}"></div>
+      <div>{{ lbl('effort_hours', 'Effort (hours)') }}<input type="number" step="0.25" min="0" inputmode="decimal" name="effort_hours" value="{{ '%g' % task.effort_hours if task.effort_hours is not none else '' }}"></div>
+      <div>{{ lbl('project_id', 'Project') }}<select name="project_id">{% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if p.id == task.project_id }}>{{ p.name }}</option>{% endfor %}</select></div>
+      <div class="wide">{{ lbl('blocked_reason', 'Blocked by / reason') }}<input name="blocked_reason" value="{{ task.blocked_reason or '' }}"></div>
+      <div class="wide">{{ lbl('notes', 'Notes') }}<textarea name="notes">{{ task.notes }}</textarea></div>
+      <div class="wide row"><button class="btn primary" type="submit">Save</button>
+        <span class="muted small">Fields marked “yours” are never changed by Watson (it may only move status forward).</span></div>
+    </form>
+  </div>
+  <div>
+    {% if task.details %}<h2>From the source</h2><div class="panel details">{{ task.details }}</div>{% endif %}
+    <h2>Source</h2>
+    <div class="panel small">
+      {% if links %}
+        {% for l in links %}
+        <div style="margin-bottom:.4rem"><a href="{{ l.url }}" target="_blank" rel="noopener">{{ l.source_name }} · {{ l.ref }} ↗</a>
+          {% if not l.present %}<span class="chip removed">gone</span>{% endif %}<br>
+          <span class="muted">as “{{ l.source_title }}” · seen {{ l.first_seen_at | ago }} → {{ l.last_seen_at | ago }}</span></div>
+        {% endfor %}
+      {% else %}<span class="muted">Added by hand {{ task.created_at | ago }}.</span>{% endif %}
+    </div>
+    <h2>History</h2>
+    <ul class="log panel">
+      {% for a in log %}
+      <li><span class="who-{{ a.actor }}">{{ 'You' if a.actor == 'me' else 'Watson' }}</span>
+        <span class="muted">via {{ a.via }} · {{ a.at | ago }}</span><br>
+        {{ a.action }}{% if a.note %} ({{ a.note }}){% endif %}:
+        {% for k, v in a.changes.items() if k not in ('source_id', 'project_id', 'auto_detected', 'number', 'details') %}<span class="muted">{{ k }}</span> {{ v[1] if v[1] is not none else '–' }}{{ '; ' if not loop.last }}{% endfor %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+{% endblock %}

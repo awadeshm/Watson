@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Projects{% endblock %}
+{% block content %}
+<div class="row"><h1>Projects</h1><span class="spacer"></span><a class="btn primary" href="/projects/new">+ Project</a></div>
+<div class="cards">
+  {% for p in projects %}
+  <a class="card" href="/projects/{{ p.slug }}" {% if p.status != 'active' %}style="opacity:.6"{% endif %}>
+    <div class="row"><span class="name">{{ p.name }}</span><span class="ref">{{ p.key }}</span><span class="spacer"></span>
+      <span class="chip prio prio-{{ p.priority }}">{{ PRIORITIES[p.priority] }}</span></div>
+    <div class="row"><span class="chip">{{ PROJECT_TYPES[p.type] }}</span>
+      {% if p.status != 'active' %}<span class="chip">{{ p.status }}</span>{% endif %}
+      {% for s in p.sources %}<span class="chip">{{ s.name }}</span>{% endfor %}</div>
+    <div class="counts">
+      <span><b>{{ p.n_todo }}</b>to do</span><span><b>{{ p.n_in_progress }}</b>in progress</span>
+      <span><b>{{ p.n_blocked }}</b>blocked</span>
+      {% if p.n_overdue %}<span class="hot"><b>{{ p.n_overdue }}</b>overdue</span>{% endif %}
+      {% if p.n_removed %}<span class="hot"><b>{{ p.n_removed }}</b>to review</span>{% endif %}
+    </div>
+    {% if p.context %}<div class="muted small">{{ p.context[:140] }}{% if p.context|length > 140 %}…{% endif %}</div>{% endif %}
+  </a>
+  {% else %}<div class="empty">No projects yet.</div>{% endfor %}
+</div>
+{% endblock %}

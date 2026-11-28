@@ -13,9 +13,11 @@ from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.staticfiles import StaticFiles
 
 from watson import db, logs
 from watson.sources import sync
+from watson.web import auth, routes
 
 log = logging.getLogger("watson.service")
 
@@ -59,6 +61,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Watson", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.middleware("http")(auth.board_guard)
+app.mount("/static", StaticFiles(directory=routes.HERE / "static"), name="static")
+app.include_router(routes.router)
 
 
 @app.get("/healthz")

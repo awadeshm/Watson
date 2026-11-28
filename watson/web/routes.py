@@ -1,0 +1,253 @@
+"""Board web app: server-rendered pages + a small JSON API for edits.
+
+Every write goes through watson.core as me('board'). Writes are JSON POSTs
+that must carry the X-Watson header (a CSRF guard: cross-site forms can't set it).
+Access control (Cloudflare Access JWT) is applied in watson.web.auth.
+"""
+import sqlite3
+import threading
+from datetime import date, timedelta
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+
+from watson import db
+from watson.core import WatsonError, activity, agenda, projects, reviews, runs, tasks
+from watson.model import OPEN_STATUSES, PRIORITIES, PRIORITY_RANK, PROJECT_TYPES, STATUSES, me
+
+ME = me("board")
+HERE = Path(__file__).parent
+templates = Jinja2Templates(directory=HERE / "templates")
+templates.env.globals.update(STATUSES=STATUSES, PRIORITIES=PRIORITIES, PROJECT_TYPES=PROJECT_TYPES,
+                             OPEN_STATUSES=OPEN_STATUSES)
+
+router = APIRouter()
+
+
+def get_conn():
+    conn = db.connect()
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+def _relative_day(value: str | None) -> str:
+    if not value:
+        return ""
+    d, t = date.fromisoformat(value), date.fromisoformat(db.today())
+    delta = (d - t).days
+    if delta == 0:
+        return "today"
+    if delta == 1:
+        return "tomorrow"
+    if delta == -1:
+        return "yesterday"
+    if 1 < delta < 7:
+        return d.strftime("%a")
+    return d.strftime("%-d %b")
+
+
+templates.env.filters["relday"] = _relative_day
+templates.env.filters["ago"] = lambda ts: (ts or "")[:16].replace("T", " ") + (" UTC" if ts else "")
+
+
+def page(request: Request, conn: sqlite3.Connection, name: str, **ctx) -> HTMLResponse:
+    ctx.update(request=request, health=agenda.health(conn),
+               review_count=len(reviews.list_reviews(conn)), active=ctx.get("active", name))
+    return templates.TemplateResponse(request, f"{name}.html", ctx)
+
+
+# -- pages -------------------------------------------------------------------
+
+@router.get("/")
+def home():
+    return RedirectResponse("/today", status_code=302)
+
+
+@router.get("/today", response_class=HTMLResponse)
+def today_page(request: Request, conn=Depends(get_conn)):
+    return page(request, conn, "today", agenda=agenda.agenda(conn))
+
+
+@router.get("/projects", response_class=HTMLResponse)
+def projects_page(request: Request, conn=Depends(get_conn)):
+    return page(request, conn, "projects", projects=projects.list_projects(conn, include_archived=True))
+
+
+@router.get("/projects/new", response_class=HTMLResponse)
+def new_project_page(request: Request, conn=Depends(get_conn)):
+    return page(request, conn, "project_new", active="projects")
+
+
+@router.get("/projects/{ref}", response_class=HTMLResponse)
+def project_page(ref: str, request: Request, conn=Depends(get_conn)):
+    project = _or_404(projects.get_project, conn, ref)
+    return page(request, conn, "project", active="projects", project=project,
+                tasks=tasks.list_tasks(conn, project=project["id"]),
+                log=activity.recent(conn, "project", project["id"], limit=15))
+
+
+@router.get("/board", response_class=HTMLResponse)
+def board_page(request: Request, project: str | None = None, conn=Depends(get_conn)):
+    proj = _or_404(projects.get_project, conn, project) if project else None
+    rows = tasks.list_tasks(conn, project=proj["id"] if proj else None, include_closed=True)
+    recent = (date.fromisoformat(db.today()) - timedelta(days=14)).isoformat()
+    columns = {s: [] for s in ("todo", "in_progress", "blocked", "deferred", "done")}
+    for t in rows:
+        if t["status"] == "done" and (t["completed_at"] or "") < recent:
+            continue  # Done column shows the last 14 days
+        if t["status"] in columns:
+            columns[t["status"]].append(t)
+    return page(request, conn, "board", columns=columns, project=proj,
+                projects=projects.list_projects(conn))
+
+
+SORTS = {
+    "id": lambda t: (t["project_key"], t["number"]),
+    "title": lambda t: t["title"].lower(),
+    "project": lambda t: (t["project_name"] or "").lower(),
+    "status": lambda t: list(STATUSES).index(t["status"]),
+    "priority": lambda t: PRIORITY_RANK.get(t["priority"] or "", 4),
+    "due": lambda t: t["due_date"] or "9999",
+    "planned": lambda t: t["planned_date"] or "9999",
+    "updated": lambda t: t["updated_at"],
+}
+
+
+@router.get("/list", response_class=HTMLResponse)
+def list_page(request: Request, project: str = "", status: str = "open", priority: str = "",
+              q: str = "", origin: str = "", sort: str = "", dir: str = "asc",
+              conn=Depends(get_conn)):
+    statuses = {"open": None, "all": list(STATUSES), "closed": ["done", "archived"],
+                "review": None}.get(status, [status] if status in STATUSES else None)
+    rows = tasks.list_tasks(conn, project=project or None, status=statuses,
+                            removed_only=status == "review", search=q or None,
+                            include_closed=status in ("all", "closed"))
+    if priority:
+        rows = [t for t in rows if (t["priority"] or "none") == priority]
+    if origin:
+        rows = [t for t in rows if t["auto_detected"] == (origin == "auto")]
+    if sort in SORTS:
+        rows.sort(key=SORTS[sort], reverse=dir == "desc")
+    return page(request, conn, "list", rows=rows, projects=projects.list_projects(conn),
+                f={"project": project, "status": status, "priority": priority, "q": q,
+                   "origin": origin, "sort": sort, "dir": dir})
+
+
+@router.get("/tasks/new", response_class=HTMLResponse)
+def new_task_page(request: Request, project: str = "", conn=Depends(get_conn)):
+    return page(request, conn, "task_new", active="list", projects=projects.list_projects(conn),
+                project=project)
+
+
+@router.get("/tasks/{ref}", response_class=HTMLResponse)
+def task_page(ref: str, request: Request, conn=Depends(get_conn)):
+    task = _or_404(tasks.get_task, conn, ref)
+    if task["ref"] != ref.upper():
+        return RedirectResponse(f"/tasks/{task['ref']}", status_code=302)  # old alias
+    links = [dict(r) for r in conn.execute(
+        "SELECT l.*, s.name AS source_name FROM task_links l JOIN sources s ON s.id = l.source_id"
+        " WHERE l.task_id = ?", (task["id"],))]
+    return page(request, conn, "task", active="list", task=task, links=links,
+                projects=projects.list_projects(conn),
+                log=activity.recent(conn, "task", task["id"], limit=30))
+
+
+@router.get("/review", response_class=HTMLResponse)
+def review_page(request: Request, conn=Depends(get_conn)):
+    return page(request, conn, "review", items=reviews.list_reviews(conn))
+
+
+@router.get("/activity", response_class=HTMLResponse)
+def activity_page(request: Request, conn=Depends(get_conn)):
+    log = activity.recent(conn, limit=100)
+    refs = {r["id"]: f"{r['key']}-{r['number']}" for r in conn.execute(
+        "SELECT t.id, p.key, t.number FROM tasks t JOIN projects p ON p.id = t.project_id")}
+    return page(request, conn, "activity", log=log, refs=refs, runs=runs.recent(conn, 20))
+
+
+# -- JSON API ----------------------------------------------------------------
+
+def _csrf(x_watson: str | None = Header(None)):
+    if x_watson != "1":
+        raise HTTPException(403, "missing X-Watson header")
+
+
+api = APIRouter(prefix="/api", dependencies=[Depends(_csrf)])
+
+
+def _call(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except WatsonError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+def _or_404(fn, *args):
+    try:
+        return fn(*args)
+    except WatsonError as e:
+        raise HTTPException(404, str(e)) from None
+
+
+@api.post("/tasks")
+async def api_add_task(request: Request, conn=Depends(get_conn)):
+    body = await request.json()
+    title, project = body.pop("title", ""), body.pop("project", None)
+    task = _call(tasks.add_task, conn, ME, title, project=project, **body)
+    return {"ref": task["ref"]}
+
+
+@api.post("/tasks/{ref}")
+async def api_update_task(ref: str, request: Request, conn=Depends(get_conn)):
+    applied = _call(tasks.update_task, conn, ME, ref, **(await request.json()))
+    task = tasks.get_task(conn, ref)
+    return {"ref": task["ref"], "applied": {k: v[1] for k, v in applied.items()},
+            "status": task["status"]}
+
+
+@api.post("/projects")
+async def api_add_project(request: Request, conn=Depends(get_conn)):
+    b = await request.json()
+    repos = [r.strip() for r in (b.get("repos") or "").replace(",", "\n").splitlines() if r.strip()]
+    p = _call(projects.create_project, conn, ME, b.get("name", ""), b.get("type", ""),
+              b.get("priority") or "medium", b.get("context") or "", repos, key=b.get("key") or None)
+    if repos:
+        _sync_soon()
+    return {"slug": p["slug"]}
+
+
+@api.post("/projects/{ref}")
+async def api_update_project(ref: str, request: Request, conn=Depends(get_conn)):
+    p = _call(projects.update_project, conn, ME, ref, **(await request.json()))
+    return {"slug": p["slug"]}
+
+
+@api.post("/projects/{ref}/repos")
+async def api_link_repo(ref: str, request: Request, conn=Depends(get_conn)):
+    src = _call(projects.link_repo, conn, ME, ref, (await request.json()).get("repo", ""))
+    _sync_soon()
+    return {"locator": src["locator"]}
+
+
+@api.post("/reviews/{review_id}")
+async def api_resolve(review_id: int, request: Request, conn=Depends(get_conn)):
+    r = _call(reviews.resolve, conn, ME, review_id, (await request.json()).get("decision", ""))
+    return {"resolution": r["resolution"]}
+
+
+@api.post("/sync")
+def api_sync():
+    _sync_soon()
+    return {"ok": True, "message": "Sync started"}
+
+
+def _sync_soon():
+    from watson import service
+    threading.Thread(target=service.request_sync, daemon=True).start()
+
+
+router.include_router(api)

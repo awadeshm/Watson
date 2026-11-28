@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% from "_macros.html" import chips %}
+{% block title %}Board{% endblock %}
+{% block content %}
+<div class="row" style="margin-bottom:.75rem">
+  <h1 style="margin:0">Board</h1>
+  <select onchange="location.href = this.value ? '/board?project=' + this.value : '/board'" style="width:auto">
+    <option value="">All projects</option>
+    {% for p in projects %}<option value="{{ p.slug }}" {{ 'selected' if project and project.id == p.id }}>{{ p.name }}</option>{% endfor %}
+  </select>
+  <span class="spacer"></span>
+  <a class="btn primary" href="/tasks/new{{ '?project=' ~ project.slug if project }}">+ Task</a>
+</div>
+<p class="muted small" style="margin-top:0">Drag cards between columns (long-press on a phone, or use the menu on each card). Done shows the last 14 days.</p>
+<div class="kanban">
+  {% for status, cards in columns.items() %}
+  <section class="col" data-status="{{ status }}" data-label="{{ STATUSES[status] }}">
+    <div class="col-head"><span>{{ STATUSES[status] }}</span><span class="count muted">{{ cards|length }}</span></div>
+    <div class="col-body">
+      {% for t in cards %}
+      <article class="kcard {{ 'is-overdue' if t.overdue }}" data-ref="{{ t.ref }}">
+        <a class="t" href="/tasks/{{ t.ref }}">{{ t.title }}</a>
+        <div class="meta">{{ chips(t, show_project=not project) }}</div>
+        {% if t.blocked_reason and t.status in ('blocked', 'deferred') %}<div class="muted small">{{ t.blocked_reason }}</div>{% endif %}
+        <select aria-label="Status">{% for s in ['todo','in_progress','blocked','deferred','done'] %}<option value="{{ s }}" {{ 'selected' if s == t.status }}>{{ STATUSES[s] }}</option>{% endfor %}</select>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}
