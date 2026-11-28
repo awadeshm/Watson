@@ -6,7 +6,7 @@ manual tasks), keeps them in one SQLite database, and serves them through a
 board web app and a remote MCP server used from claude.ai.
 
 The name "watson" is used everywhere: folder, `data/watson.db`, launchd labels
-(`com.krankykoder.watson.*`), service names.
+(`com.watson.service`, `com.watson.cloudflared`), service names.
 
 ## Architecture
 
@@ -47,9 +47,19 @@ watson/
     reviews.py     Needs review queue (archive/keep, confirm task files, duplicates)
     activity.py    activity log (actor me|watson, via board|mcp|cli|git|...)
     runs.py        run log for every sync / AI run
-  sources/         pluggable source adapters (one module per kind)
+  sources/         pluggable source adapters
+    base.py        SourceAdapter contract (check -> extract), SourceItem, Snapshot
+    registry.py    kind -> adapter; register new adapters here
+    git.py         GitHub repos: bare mirrors, fetch + blob-hash check, TASKS.md or AI
+    tasksmd.py     TASKS.md parser
+    matching.py    reconcile items <-> tasks: fingerprint, then AI; removed -> review
+    sync.py        sync_source / sync_all / sync_locator (webhook); run log, locks
+  ai.py            claude -p wrapper: ask_json(prompt, schema), no tools
+  service.py       always-on process: scheduler thread + FastAPI app (127.0.0.1:8766)
+  logs.py          data/logs/watson.log
   migrations/      NNN_name.sql
   cli.py           `watson` admin CLI (acts as me, via 'cli')
+deploy/            launchd installers (install-service.sh)
 tests/             pytest; run `.venv/bin/pytest -q`
 data/              gitignored: watson.db, repos/ (mirrors), logs/
 ```
@@ -98,8 +108,34 @@ data/              gitignored: watson.db, repos/ (mirrors), logs/
 ## Source adapters
 
 Each source kind is a module in `watson/sources/`. Adding a source (Gmail,
-Google Drive meeting notes, WhatsApp Desktop DB read-only) means adding an
-adapter and registering it. The core doesn't change.
+Google Drive meeting notes, WhatsApp Desktop DB read-only) means writing a
+`SourceAdapter` and registering it in `registry.py`. The core doesn't change.
+
+A sync (`sync.sync_source`) is:
+1. `adapter.check()`: cheap change detection. Returns None if nothing
+   task-related changed, and then no AI runs (run logged as `skipped`).
+2. `adapter.extract()`: snapshot -> `SourceItem`s (parser or AI).
+3. `matching.reconcile()`: exact fingerprint match against this source's
+   `task_links`; leftovers go to one AI call that also sees open tasks of the
+   same project from other sources/manual (cross-source dedup). Confidence
+   >= 0.8 links; 0.5-0.8 creates the task plus a `possible_duplicate` review.
+   Unmatched links -> `removed_from_source` review.
+4. Snapshot + new content hash saved. All AI calls happen before the write
+   transaction, so a failed run changes nothing and the next run retries.
+
+Only the task's primary source (`tasks.source_id`) may change its title or
+details or clear fields; other sources only add evidence (e.g. status forward).
+
+Triggers: scheduler every 10 min (`WATSON_SYNC_INTERVAL`), on demand
+(`watson sync`, MCP `sync_now`), GitHub push webhook at `/hooks/github`
+(enabled by `WATSON_GITHUB_WEBHOOK_SECRET`; it wakes the scheduler).
+
+Git specifics: mirrors are `git clone --mirror` in `data/repos/<owner>__<repo>.git`,
+read with `git show`; auth via the gh credential helper. Repos without TASKS.md:
+first run AI picks the files (`task_files_status: proposed`) and opens a
+`confirm_task_files` review; confirm -> stored in `sources.config.task_files`
+and reused on every scan; reject -> source paused until
+`watson source files <id> <paths>`.
 
 ## TASKS.md standard (repos)
 
@@ -126,7 +162,7 @@ Read TASKS.md plus every file under `task_files`. No IDs in the files.
 Built in this order, each step tested end to end before the next:
 
 1. [x] Data store + core + CLI
-2. [ ] Git source (mirror, 10-min fetch, hash check, TASKS.md parser, AI fallback, dedup)
+2. [x] Git source (mirror, 10-min fetch, hash check, TASKS.md parser, AI fallback, dedup)
 3. [ ] Board web app
 4. [ ] Cloudflare Tunnel + Access (watson.awade.sh) with JWT check in app
 5. [ ] MCP server (watson-mcp.awade.sh/mcp, OAuth)

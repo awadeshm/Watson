@@ -220,7 +220,7 @@ def update_task(conn: sqlite3.Connection, actor: Actor, ref: str | int, run_id: 
     owned = set(task["user_fields"])
     applied = {}
     for field, value in changes.items():
-        if task[field] == value:
+        if task[field] == value or (not actor.is_me and _same_text(task[field], value)):
             continue
         if actor.is_me:
             if field in USER_OWNED_FIELDS:
@@ -242,6 +242,12 @@ def update_task(conn: sqlite3.Connection, actor: Actor, ref: str | int, run_id: 
         action = "archive" if sets.get("status") == "archived" else "update"
         activity.log(conn, actor, "task", task["id"], action, applied, run_id=run_id, note=note)
     return applied
+
+
+def _same_text(a, b) -> bool:
+    """Ignore case/whitespace-only differences from AI re-reads of the same source."""
+    return (isinstance(a, str) and isinstance(b, str)
+            and " ".join(a.lower().split()) == " ".join(b.lower().split()))
 
 
 def touch_seen(conn: sqlite3.Connection, task_id: int) -> None:

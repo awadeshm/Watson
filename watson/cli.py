@@ -1,10 +1,11 @@
 """Admin CLI: `watson <command>`. Acts as me (actor 'me', via 'cli')."""
 import argparse
 import json
+import logging
 import sys
 
-from watson import db
-from watson.core import WatsonError, activity, projects, reviews, tasks
+from watson import db, logs
+from watson.core import WatsonError, activity, projects, reviews, runs, tasks
 from watson.model import PRIORITIES, PROJECT_TYPES, me
 
 ME = me("cli")
@@ -80,10 +81,25 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("review_id", type=int)
     s.add_argument("decision")
 
+    s = sub.add_parser("sync", help="sync sources now")
+    s.add_argument("--source", type=int, help="source id (default: all)")
+    s.add_argument("--force", action="store_true", help="re-read even if nothing changed")
+
+    src = sub.add_parser("source", help="sources (linked repos)")
+    ssub = src.add_subparsers(dest="sub", required=True)
+    ssub.add_parser("list")
+    s = ssub.add_parser("files", help="set a repo's task files (no TASKS.md)")
+    s.add_argument("source_id", type=int)
+    s.add_argument("paths", nargs="+")
+
+    s = sub.add_parser("runs", help="recent sync runs")
+    s.add_argument("--limit", type=int, default=15)
+
     s = sub.add_parser("activity", help="recent activity log")
     s.add_argument("--limit", type=int, default=30)
 
     args = ap.parse_args(argv)
+    logs.setup(logging.WARNING)
     conn = db.connect()
     try:
         return _run(conn, args)
@@ -139,6 +155,27 @@ def _run(conn, args) -> int:
         else:
             r = reviews.resolve(conn, ME, args.review_id, args.decision)
             print(f"Review #{r['id']} resolved: {r['resolution']}")
+    elif args.cmd == "sync":
+        from watson.sources import sync
+        results = ([sync.sync_source(conn, args.source, "manual", args.force)] if args.source
+                   else sync.sync_all(conn, "manual", args.force))
+        for r in results:
+            print(f"{r['source']}: {r['status']}, {r['summary']}")
+    elif args.cmd == "source":
+        if args.sub == "list":
+            for s in projects.list_sources(conn):
+                print(f"{s['id']:>3} {s['kind']:<4} {s['locator']:<36} last ok {s['last_success_at'] or '-'}"
+                      f"  {('ERROR ' + s['last_error']) if s['last_error'] else ''}")
+                print(f"      config {json.dumps(s['config'])}  state {json.dumps(s['state'])[:100]}")
+        else:
+            from watson.sources import registry
+            src = projects.get_source(conn, args.source_id)
+            registry.adapter(src["kind"]).set_task_files(conn, ME, src["id"], args.paths)
+            print(f"Task files for {src['name']}: {', '.join(args.paths)}")
+    elif args.cmd == "runs":
+        for r in reversed(runs.recent(conn, args.limit)):
+            print(f"#{r['id']:<4} {r['started_at']} {r['kind']} src {r['source_id']} {r['trigger']:<8}"
+                  f" {r['status']:<7} {r['summary'] or r['error'] or ''}")
     elif args.cmd == "activity":
         for a in reversed(activity.recent(conn, limit=args.limit)):
             print(f"{a['at']} {a['actor']:<6} via {a['via']:<6} {a['entity']} {a['entity_id']} "
