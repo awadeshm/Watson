@@ -1,0 +1,113 @@
+import pytest
+
+from watson import db
+from watson.core import WatsonError, activity, projects, reviews, tasks
+from watson.model import me, watson
+
+ME = me("test")
+W = watson("git")
+
+
+@pytest.fixture
+def conn(tmp_path):
+    c = db.connect(tmp_path / "watson.db")
+    yield c
+    c.close()
+
+
+@pytest.fixture
+def project(conn):
+    return projects.create_project(conn, ME, "pdfEddie", "product", "medium",
+                                   repos=["https://github.com/8apps-co/pdfEddie"])
+
+
+def _source_task(conn, project, **fields):
+    src = project["sources"][0]
+    return tasks.create_source_task(conn, W, title="Ship 1.2.1", project_id=project["id"],
+                                    source_id=src["id"], source_url="https://x", **fields)
+
+
+def test_project_onboarding(conn, project):
+    assert project["type"] == "own_product"
+    assert project["sources"][0]["locator"] == "github.com/8apps-co/pdfEddie"
+    assert projects.get_project(conn, "PDFEDDIE")["id"] == project["id"]
+    with pytest.raises(WatsonError):
+        projects.create_project(conn, ME, "pdfeddie", "client")
+    projects.update_project(conn, ME, "pdfeddie", priority="high", type="client")
+    assert projects.get_project(conn, "pdfeddie")["priority"] == "high"
+
+
+def test_watson_follows_source_until_i_set_a_field(conn, project):
+    t = _source_task(conn, project, status="todo", priority="medium")
+    assert t["auto_detected"] and t["user_fields"] == []
+    tasks.update_task(conn, W, t["id"], status="blocked", priority="high", title="Ship 1.2.1 (9)")
+    t = tasks.get_task(conn, t["id"])
+    assert (t["status"], t["priority"], t["title"]) == ("blocked", "high", "Ship 1.2.1 (9)")
+
+    tasks.update_task(conn, ME, t["id"], priority="low", status="in_progress", notes="mine")
+    assert set(tasks.get_task(conn, t["id"])["user_fields"]) == {"priority", "status", "notes"}
+
+    # Watson can't override my priority, notes, or move my status backwards/sideways...
+    assert tasks.update_task(conn, W, t["id"], priority="urgent", status="todo") == {}
+    assert tasks.update_task(conn, W, t["id"], status="blocked") == {}
+    # ...but may move it forward on source evidence, and still owns the title.
+    applied = tasks.update_task(conn, W, t["id"], status="done", title="Ship it")
+    t = tasks.get_task(conn, t["id"])
+    assert set(applied) == {"status", "title"}
+    assert (t["status"], t["priority"], t["notes"]) == ("done", "low", "mine")
+    assert t["completed_at"]
+
+
+def test_watson_never_archives_or_unarchives(conn, project):
+    t = _source_task(conn, project)
+    assert tasks.update_task(conn, W, t["id"], status="archived") == {}
+    tasks.update_task(conn, ME, t["id"], status="archived")
+    assert tasks.update_task(conn, W, t["id"], status="done") == {}
+    assert tasks.update_task(conn, W, t["id"], notes="x", planned_date="2026-12-01") == {}
+
+
+def test_removed_from_source_goes_to_review(conn, project):
+    t = _source_task(conn, project)
+    tasks.mark_removed_from_source(conn, W, t["id"])
+    tasks.mark_removed_from_source(conn, W, t["id"])  # idempotent
+    queue = reviews.list_reviews(conn)
+    assert len(queue) == 1 and queue[0]["task_ref"] == t["ref"]
+
+    tasks.mark_back_in_source(conn, W, t["id"])
+    assert reviews.list_reviews(conn) == []
+
+    tasks.mark_removed_from_source(conn, W, t["id"])
+    reviews.approve_archive(conn, ME, t["ref"])
+    assert tasks.get_task(conn, t["id"])["status"] == "archived"
+    assert reviews.list_reviews(conn) == []
+
+
+def test_keep_leaves_task_open(conn, project):
+    t = _source_task(conn, project)
+    tasks.mark_removed_from_source(conn, W, t["id"])
+    reviews.resolve(conn, ME, reviews.list_reviews(conn)[0]["id"], "keep")
+    t = tasks.get_task(conn, t["id"])
+    assert t["status"] == "todo" and t["removed_from_source"]
+
+
+def test_manual_task_and_activity_log(conn, project):
+    t = tasks.add_task(conn, ME, "Call the accountant", project="pdfeddie",
+                       priority="High", due_date="2026-11-01", status="To do")
+    assert t["ref"] == f"W-{t['id']}" and not t["auto_detected"]
+    assert set(t["user_fields"]) == {"priority", "due_date", "status", "project_id"}
+    assert t["overdue"]
+    with pytest.raises(WatsonError):
+        tasks.update_task(conn, ME, t["ref"], due_date="next week")
+    log = activity.recent(conn, "task", t["id"])
+    assert log[0]["actor"] == "me" and log[0]["action"] == "create"
+
+
+def test_list_sorting_and_filters(conn, project):
+    other = projects.create_project(conn, ME, "Curate", "client", "urgent")
+    tasks.add_task(conn, ME, "low prio", project="pdfeddie", priority="low")
+    tasks.add_task(conn, ME, "urgent project", project=other["id"])
+    done = tasks.add_task(conn, ME, "finished", project="pdfeddie", status="done")
+    titles = [t["title"] for t in tasks.list_tasks(conn)]
+    assert titles == ["urgent project", "low prio"]
+    assert done["id"] in [t["id"] for t in tasks.list_tasks(conn, include_closed=True)]
+    assert [t["title"] for t in tasks.list_tasks(conn, project="curate")] == ["urgent project"]

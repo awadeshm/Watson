@@ -1,0 +1,110 @@
+"""Needs review queue: decisions Watson leaves to me.
+
+Kinds:
+  removed_from_source  a task vanished from its source -> Archive or Keep
+  confirm_task_files   AI picked task files in a repo without TASKS.md -> Confirm
+  possible_duplicate   AI unsure whether two items are the same task
+"""
+import json
+import sqlite3
+
+from watson.core import WatsonError, activity
+from watson.db import now, transaction
+from watson.model import Actor, task_ref
+
+
+def open_review(conn: sqlite3.Connection, kind: str, task_id: int | None = None,
+                source_id: int | None = None, payload: dict | None = None) -> int:
+    """Open a review unless an identical one is already open."""
+    existing = conn.execute(
+        "SELECT id FROM reviews WHERE status = 'open' AND kind = ?"
+        " AND task_id IS ? AND source_id IS ?",
+        (kind, task_id, source_id),
+    ).fetchone()
+    if existing:
+        return existing["id"]
+    with transaction(conn):
+        cur = conn.execute(
+            "INSERT INTO reviews (kind, task_id, source_id, payload, created_at) VALUES (?,?,?,?,?)",
+            (kind, task_id, source_id, json.dumps(payload or {}), now()),
+        )
+    return cur.lastrowid
+
+
+def list_reviews(conn: sqlite3.Connection, status: str = "open") -> list[dict]:
+    rows = conn.execute(
+        "SELECT r.*, t.title AS task_title, t.status AS task_status, t.source_url,"
+        " p.name AS project_name, s.name AS source_name"
+        " FROM reviews r LEFT JOIN tasks t ON t.id = r.task_id"
+        " LEFT JOIN projects p ON p.id = COALESCE(t.project_id,"
+        "   (SELECT project_id FROM sources WHERE id = r.source_id))"
+        " LEFT JOIN sources s ON s.id = r.source_id"
+        " WHERE r.status = ? ORDER BY r.id",
+        (status,),
+    ).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["payload"] = json.loads(d["payload"])
+        d["task_ref"] = task_ref(d["task_id"]) if d["task_id"] else None
+        out.append(d)
+    return out
+
+
+def get_review(conn: sqlite3.Connection, review_id: int) -> dict:
+    row = conn.execute("SELECT * FROM reviews WHERE id = ?", (review_id,)).fetchone()
+    if not row:
+        raise WatsonError(f"No review item {review_id}")
+    return {**dict(row), "payload": json.loads(row["payload"])}
+
+
+def resolve(conn: sqlite3.Connection, actor: Actor, review_id: int, decision: str) -> dict:
+    """Apply my decision on a review item.
+
+    removed_from_source: 'archive' (task -> Archived) or 'keep' (stays, as a manual task)
+    confirm_task_files:  'confirm' (store the file list) or 'reject'
+    possible_duplicate:  'merge' or 'keep'
+    """
+    from watson.core import tasks  # circular: tasks opens reviews
+
+    review = get_review(conn, review_id)
+    if review["status"] != "open":
+        raise WatsonError(f"Review item {review_id} is already resolved ({review['resolution']})")
+    valid = {"removed_from_source": {"archive", "keep"},
+             "confirm_task_files": {"confirm", "reject"},
+             "possible_duplicate": {"merge", "keep"}}.get(review["kind"], {"dismiss"})
+    if decision not in valid:
+        raise WatsonError(f"For {review['kind']} choose one of: {', '.join(sorted(valid))}")
+    with transaction(conn):
+        if review["kind"] == "removed_from_source" and decision == "archive":
+            tasks.update_task(conn, actor, review["task_id"], status="archived",
+                              note="archived from Needs review")
+        elif review["kind"] == "confirm_task_files":
+            from watson.sources import registry
+            registry.resolve_review(conn, actor, review, decision)
+        elif review["kind"] == "possible_duplicate":
+            from watson.sources import matching
+            matching.resolve_duplicate(conn, actor, review, decision)
+        conn.execute("UPDATE reviews SET status = 'resolved', resolution = ?, resolved_at = ?"
+                     " WHERE id = ?", (decision, now(), review_id))
+        activity.log(conn, actor, "review", review_id, "resolve",
+                     {"resolution": [None, decision]}, note=review["kind"])
+    return get_review(conn, review_id)
+
+
+def approve_archive(conn: sqlite3.Connection, actor: Actor, task_ref_or_id: str | int) -> dict:
+    """Archive a task that's waiting in Needs review (the MCP approve_archive tool)."""
+    from watson.core import tasks
+
+    task = tasks.get_task(conn, task_ref_or_id)
+    row = conn.execute("SELECT id FROM reviews WHERE status = 'open' AND kind = 'removed_from_source'"
+                       " AND task_id = ?", (task["id"],)).fetchone()
+    if not row:
+        raise WatsonError(f"{task['ref']} isn't waiting for archive approval")
+    return resolve(conn, actor, row["id"], "archive")
+
+
+def auto_resolve(conn: sqlite3.Connection, kind: str, task_id: int, resolution: str) -> None:
+    conn.execute("UPDATE reviews SET status = 'resolved', resolution = ?, resolved_at = ?"
+                 " WHERE status = 'open' AND kind = ? AND task_id = ?",
+                 (resolution, now(), kind, task_id))

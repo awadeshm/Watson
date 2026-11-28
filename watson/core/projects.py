@@ -1,0 +1,182 @@
+"""Projects and the sources linked to them. Project fields are always mine."""
+import json
+import re
+import sqlite3
+
+from watson.core import WatsonError, activity
+from watson.db import now, today, transaction
+from watson.model import PRIORITIES, PRIORITY_RANK, PROJECT_TYPES, Actor
+
+PROJECT_FIELDS = {"name", "type", "priority", "context", "status"}
+
+
+def slugify(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "project"
+
+
+def normalize_type(value: str) -> str:
+    v = value.strip().lower().replace(" ", "_").replace("-", "_")
+    v = {"product": "own_product", "own": "own_product", "ownproduct": "own_product"}.get(v, v)
+    if v not in PROJECT_TYPES:
+        raise WatsonError(f"Unknown project type {value!r}; use one of {', '.join(PROJECT_TYPES.values())}")
+    return v
+
+
+def normalize_priority(value: str | None) -> str | None:
+    if value is None or value == "":
+        return None
+    v = value.strip().lower()
+    v = {"p0": "urgent", "p1": "high", "p2": "medium", "p3": "low", "med": "medium"}.get(v, v)
+    if v not in PRIORITIES:
+        raise WatsonError(f"Unknown priority {value!r}; use urgent, high, medium or low")
+    return v
+
+
+def parse_repo(repo: str) -> tuple[str, str]:
+    """'owner/repo', a GitHub URL or an SSH remote -> (locator, clone URL)."""
+    s = repo.strip().removesuffix("/").removesuffix(".git")
+    m = re.match(r"^(?:https?://|git@)?(?:github\.com[/:])?([\w.-]+)/([\w.-]+)$", s)
+    if not m:
+        raise WatsonError(f"Can't read {repo!r} as a GitHub repo; use owner/repo")
+    owner, name = m.groups()
+    return f"github.com/{owner}/{name}", f"https://github.com/{owner}/{name}.git"
+
+
+def get_project(conn: sqlite3.Connection, ref: str | int) -> dict:
+    """Find a project by id, slug or name (case-insensitive)."""
+    s = str(ref).strip()
+    row = conn.execute(
+        "SELECT * FROM projects WHERE id = ? OR slug = ? OR lower(name) = lower(?)",
+        (int(s) if s.isdigit() else -1, slugify(s), s),
+    ).fetchone()
+    if not row:
+        raise WatsonError(f"No project {ref!r}")
+    project = dict(row)
+    project["sources"] = list_sources(conn, project_id=project["id"])
+    return project
+
+
+def list_projects(conn: sqlite3.Connection, include_archived: bool = False) -> list[dict]:
+    rows = conn.execute(
+        "SELECT p.*,"
+        " SUM(t.status = 'todo') AS n_todo, SUM(t.status = 'in_progress') AS n_in_progress,"
+        " SUM(t.status = 'blocked') AS n_blocked, SUM(t.status = 'deferred') AS n_deferred,"
+        " SUM(t.status = 'done') AS n_done,"
+        " SUM(t.status IN ('todo','in_progress','blocked') AND t.due_date < ?)"
+        "   AS n_overdue,"
+        " SUM(t.removed_from_source = 1 AND t.status != 'archived') AS n_removed"
+        " FROM projects p LEFT JOIN tasks t ON t.project_id = p.id"
+        + ("" if include_archived else " WHERE p.status != 'archived'")
+        + " GROUP BY p.id",
+        (today(),),
+    ).fetchall()
+    projects = [{k: (v or 0) if k.startswith("n_") else v for k, v in dict(r).items()} for r in rows]
+    for p in projects:
+        p["sources"] = list_sources(conn, project_id=p["id"])
+    projects.sort(key=lambda p: (p["status"] != "active", PRIORITY_RANK[p["priority"]], p["name"].lower()))
+    return projects
+
+
+def create_project(conn: sqlite3.Connection, actor: Actor, name: str, type: str,
+                   priority: str = "medium", context: str = "", repos: list[str] = ()) -> dict:
+    name = name.strip()
+    if not name:
+        raise WatsonError("Project name is required")
+    slug = slugify(name)
+    if conn.execute("SELECT 1 FROM projects WHERE slug = ?", (slug,)).fetchone():
+        raise WatsonError(f"A project called {name!r} already exists")
+    values = {"name": name, "type": normalize_type(type),
+              "priority": normalize_priority(priority) or "medium", "context": context.strip()}
+    with transaction(conn):
+        ts = now()
+        cur = conn.execute(
+            "INSERT INTO projects (slug, name, type, priority, context, created_at, updated_at)"
+            " VALUES (?,?,?,?,?,?,?)",
+            (slug, values["name"], values["type"], values["priority"], values["context"], ts, ts),
+        )
+        activity.log(conn, actor, "project", cur.lastrowid, "create", values)
+        for repo in repos:
+            link_repo(conn, actor, cur.lastrowid, repo)
+    return get_project(conn, cur.lastrowid)
+
+
+def update_project(conn: sqlite3.Connection, actor: Actor, ref: str | int, **changes) -> dict:
+    project = get_project(conn, ref)
+    unknown = set(changes) - PROJECT_FIELDS
+    if unknown:
+        raise WatsonError(f"Can't change {', '.join(sorted(unknown))} on a project")
+    if "type" in changes:
+        changes["type"] = normalize_type(changes["type"])
+    if "priority" in changes:
+        changes["priority"] = normalize_priority(changes["priority"]) or "medium"
+    if "status" in changes and changes["status"] not in ("active", "paused", "archived"):
+        raise WatsonError("Project status is active, paused or archived")
+    if "name" in changes:
+        changes["name"] = changes["name"].strip()
+        if not changes["name"]:
+            raise WatsonError("Project name can't be empty")
+    diff = {k: (project[k], v) for k, v in changes.items() if project[k] != v}
+    if not diff:
+        return project
+    with transaction(conn):
+        sets = ", ".join(f"{k} = ?" for k in diff)
+        conn.execute(f"UPDATE projects SET {sets}, updated_at = ? WHERE id = ?",
+                     (*[v for _, v in diff.values()], now(), project["id"]))
+        activity.log(conn, actor, "project", project["id"], "update", diff)
+    return get_project(conn, project["id"])
+
+
+def link_repo(conn: sqlite3.Connection, actor: Actor, project_ref: str | int, repo: str) -> dict:
+    project_id = get_project(conn, project_ref)["id"]
+    locator, url = parse_repo(repo)
+    existing = conn.execute(
+        "SELECT * FROM sources WHERE kind = 'git' AND locator = ? AND project_id = ?",
+        (locator, project_id),
+    ).fetchone()
+    if existing:
+        return _source_dict(existing)
+    with transaction(conn):
+        cur = conn.execute(
+            "INSERT INTO sources (kind, locator, name, project_id, config, created_at)"
+            " VALUES ('git', ?, ?, ?, ?, ?)",
+            (locator, locator.split("/", 1)[1], project_id, json.dumps({"url": url}), now()),
+        )
+        activity.log(conn, actor, "source", cur.lastrowid, "link",
+                     {"project_id": [None, project_id], "locator": [None, locator]})
+    return get_source(conn, cur.lastrowid)
+
+
+def get_source(conn: sqlite3.Connection, source_id: int) -> dict:
+    row = conn.execute("SELECT * FROM sources WHERE id = ?", (source_id,)).fetchone()
+    if not row:
+        raise WatsonError(f"No source {source_id}")
+    return _source_dict(row)
+
+
+def list_sources(conn: sqlite3.Connection, kind: str | None = None,
+                 project_id: int | None = None, enabled_only: bool = False) -> list[dict]:
+    sql, args = "SELECT * FROM sources WHERE 1=1", []
+    if kind:
+        sql, args = sql + " AND kind = ?", [*args, kind]
+    if project_id is not None:
+        sql, args = sql + " AND project_id = ?", [*args, project_id]
+    if enabled_only:
+        sql += " AND enabled = 1"
+    return [_source_dict(r) for r in conn.execute(sql + " ORDER BY id", args)]
+
+
+def update_source(conn: sqlite3.Connection, source_id: int, **fields) -> None:
+    """Adapter bookkeeping (state, config, run timestamps, last_error)."""
+    for k in ("state", "config"):
+        if k in fields and not isinstance(fields[k], str):
+            fields[k] = json.dumps(fields[k])
+    with transaction(conn):
+        sets = ", ".join(f"{k} = ?" for k in fields)
+        conn.execute(f"UPDATE sources SET {sets} WHERE id = ?", (*fields.values(), source_id))
+
+
+def _source_dict(row: sqlite3.Row) -> dict:
+    d = dict(row)
+    d["config"] = json.loads(d["config"])
+    d["state"] = json.loads(d["state"])
+    return d

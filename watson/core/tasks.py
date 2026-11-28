@@ -1,0 +1,275 @@
+"""Tasks and the ownership rules.
+
+Watson creates tasks and keeps title / details / source / source link / last
+seen in sync with the source. Status, priority, due, planned, blocked reason,
+effort and notes become mine as soon as I set them (tracked in
+tasks.user_fields). Watson never overrides a field I own, with one exception:
+it may move a status I set *forward* (see model.STATUS_RANK) on source
+evidence, e.g. the repo marks the task done. Watson never archives.
+"""
+import json
+import sqlite3
+from datetime import date
+
+from watson.core import WatsonError, activity, reviews
+from watson.core.projects import get_project, normalize_priority
+from watson.db import now, today, transaction
+from watson.model import (
+    EDITABLE_TASK_FIELDS, OPEN_STATUSES, PRIORITY_RANK, STATUS_RANK, STATUSES, USER_OWNED_FIELDS,
+    Actor, parse_task_ref, task_ref,
+)
+
+# Fields Watson may only set when it creates the task, never afterwards.
+WATSON_NEVER_UPDATES = {"notes", "planned_date", "project_id"}
+WATSON_UPDATABLE = USER_OWNED_FIELDS | {"title", "details", "source_id", "source_url"}
+
+_STATUS_ALIASES = {"to_do": "todo", "inprogress": "in_progress", "doing": "in_progress",
+                   "wip": "in_progress", "complete": "done", "completed": "done",
+                   "finished": "done", "later": "deferred", "on_hold": "deferred"}
+
+
+def normalize_status(value: str) -> str:
+    v = value.strip().lower().replace(" ", "_").replace("-", "_")
+    v = _STATUS_ALIASES.get(v, v)
+    if v not in STATUSES:
+        raise WatsonError(f"Unknown status {value!r}; use {', '.join(STATUSES.values())}")
+    return v
+
+
+def _normalize(conn: sqlite3.Connection, changes: dict) -> dict:
+    out = {}
+    for field, value in changes.items():
+        if isinstance(value, str):
+            value = value.strip()
+        if field == "status":
+            value = normalize_status(value)
+        elif field == "priority":
+            value = normalize_priority(value)
+        elif field in ("due_date", "planned_date"):
+            value = _parse_date(value)
+        elif field == "effort_hours":
+            value = None if value in (None, "") else float(value)
+            if value is not None and value < 0:
+                raise WatsonError("Effort can't be negative")
+        elif field == "project_id":
+            value = None if value in (None, "") else get_project(conn, value)["id"]
+        elif field == "title":
+            if not value:
+                raise WatsonError("Task title can't be empty")
+        elif field in ("notes", "details"):
+            value = value or ""
+        elif field == "blocked_reason":
+            value = value or None
+        out[field] = value
+    return out
+
+
+def _parse_date(value) -> str | None:
+    if value in (None, ""):
+        return None
+    if isinstance(value, date):
+        return value.isoformat()
+    try:
+        return date.fromisoformat(str(value)).isoformat()
+    except ValueError:
+        raise WatsonError(f"Dates are YYYY-MM-DD, got {value!r}") from None
+
+
+def watson_may_set(task: dict, field: str, value) -> bool:
+    """The ownership rule for one field change proposed by Watson."""
+    if field in WATSON_NEVER_UPDATES:
+        return False
+    if field not in USER_OWNED_FIELDS:
+        return True
+    owned = field in task["user_fields"]
+    if field == "status":
+        if value == "archived" or task["status"] == "archived":
+            return False
+        if not owned:
+            return True
+        return STATUS_RANK[value] > STATUS_RANK[task["status"]]
+    return not owned
+
+
+def _task_dict(row: sqlite3.Row) -> dict:
+    d = dict(row)
+    d["ref"] = task_ref(d["id"])
+    d["user_fields"] = json.loads(d["user_fields"])
+    d["auto_detected"] = bool(d["auto_detected"])
+    d["removed_from_source"] = bool(d["removed_from_source"])
+    d["status_label"] = STATUSES[d["status"]]
+    t = today()
+    d["overdue"] = bool(d["due_date"] and d["due_date"] < t and d["status"] in OPEN_STATUSES)
+    return d
+
+
+_SELECT = (
+    "SELECT t.*, p.name AS project_name, p.slug AS project_slug, p.priority AS project_priority,"
+    " p.type AS project_type, s.kind AS source_kind, s.name AS source_name"
+    " FROM tasks t LEFT JOIN projects p ON p.id = t.project_id"
+    " LEFT JOIN sources s ON s.id = t.source_id"
+)
+
+
+def get_task(conn: sqlite3.Connection, ref: str | int) -> dict:
+    try:
+        task_id = parse_task_ref(ref)
+    except ValueError:
+        raise WatsonError(f"{ref!r} isn't a task id (W-123)") from None
+    row = conn.execute(_SELECT + " WHERE t.id = ?", (task_id,)).fetchone()
+    if not row:
+        raise WatsonError(f"No task {task_ref(task_id)}")
+    return _task_dict(row)
+
+
+def list_tasks(conn: sqlite3.Connection, project: str | int | None = None,
+               status: str | list[str] | None = None, include_closed: bool = False,
+               due_by: str | None = None, planned_by: str | None = None,
+               removed_only: bool = False, search: str | None = None,
+               source_id: int | None = None) -> list[dict]:
+    """Filtered task list, sorted by project priority, task priority, due date."""
+    sql, args = _SELECT + " WHERE 1=1", []
+    if project is not None:
+        sql, args = sql + " AND t.project_id = ?", [*args, get_project(conn, project)["id"]]
+    if status:
+        statuses = [normalize_status(s) for s in ([status] if isinstance(status, str) else status)]
+        sql += f" AND t.status IN ({','.join('?' * len(statuses))})"
+        args += statuses
+    elif not include_closed:
+        sql += " AND t.status NOT IN ('done','archived')"
+    if due_by:
+        sql, args = sql + " AND t.due_date <= ?", [*args, _parse_date(due_by)]
+    if planned_by:
+        sql, args = sql + " AND t.planned_date <= ?", [*args, _parse_date(planned_by)]
+    if removed_only:
+        sql += " AND t.removed_from_source = 1"
+    if source_id is not None:
+        sql, args = sql + " AND t.source_id = ?", [*args, source_id]
+    if search:
+        sql += " AND (t.title LIKE ? OR t.notes LIKE ? OR t.details LIKE ?)"
+        args += [f"%{search}%"] * 3
+    tasks = [_task_dict(r) for r in conn.execute(sql, args)]
+    tasks.sort(key=sort_key)
+    return tasks
+
+
+def sort_key(t: dict):
+    return (
+        PRIORITY_RANK.get(t.get("project_priority") or "low", 3),
+        PRIORITY_RANK.get(t["priority"] or "medium", 2),
+        t["due_date"] or "9999-12-31",
+        t["id"],
+    )
+
+
+def add_task(conn: sqlite3.Connection, actor: Actor, title: str, project: str | int | None = None,
+             **fields) -> dict:
+    """A manual task I add (board, chat or CLI). Everything I pass is mine."""
+    unknown = set(fields) - EDITABLE_TASK_FIELDS
+    if unknown:
+        raise WatsonError(f"Unknown task field(s): {', '.join(sorted(unknown))}")
+    fields = _normalize(conn, {k: v for k, v in fields.items() if v not in (None, "")})
+    fields["title"] = _normalize(conn, {"title": title})["title"]
+    if project not in (None, ""):
+        fields["project_id"] = get_project(conn, project)["id"]
+    owned = sorted(f for f in fields if f in USER_OWNED_FIELDS) if actor.is_me else []
+    return _insert(conn, actor, fields, owned, auto_detected=False)
+
+
+def create_source_task(conn: sqlite3.Connection, actor: Actor, *, title: str,
+                       project_id: int | None, source_id: int, source_url: str | None,
+                       run_id: int | None = None, **fields) -> dict:
+    """A task Watson detected in a source. Goes straight onto the list, flagged."""
+    fields = _normalize(conn, {k: v for k, v in fields.items() if v not in (None, "")})
+    fields.update(title=_normalize(conn, {"title": title})["title"], project_id=project_id,
+                  source_id=source_id, source_url=source_url)
+    return _insert(conn, actor, fields, [], auto_detected=True, run_id=run_id)
+
+
+def _insert(conn, actor, fields, owned, auto_detected, run_id=None) -> dict:
+    if fields.get("status") == "archived":
+        raise WatsonError("New tasks can't start archived")
+    ts = now()
+    if fields.get("status") == "done":
+        fields["completed_at"] = ts
+    fields.update(user_fields=json.dumps(owned), auto_detected=int(auto_detected),
+                  first_seen_at=ts, last_seen_at=ts, created_at=ts, updated_at=ts)
+    with transaction(conn):
+        cols = ", ".join(fields)
+        cur = conn.execute(f"INSERT INTO tasks ({cols}) VALUES ({','.join('?' * len(fields))})",
+                           list(fields.values()))
+        logged = {k: [None, v] for k, v in fields.items()
+                  if k not in ("user_fields", "first_seen_at", "last_seen_at", "created_at", "updated_at")}
+        activity.log(conn, actor, "task", cur.lastrowid, "create", logged, run_id=run_id)
+    return get_task(conn, cur.lastrowid)
+
+
+def update_task(conn: sqlite3.Connection, actor: Actor, ref: str | int, run_id: int | None = None,
+                note: str | None = None, **changes) -> dict:
+    """Apply changes under the ownership rules. Returns {field: (old, new)} actually applied.
+
+    Changes from me mark user-owned fields as mine. Changes from Watson that the
+    ownership rules reject are silently dropped (they're expected on every scan).
+    """
+    task = get_task(conn, ref)
+    allowed = EDITABLE_TASK_FIELDS if actor.is_me else WATSON_UPDATABLE
+    unknown = set(changes) - allowed
+    if unknown:
+        raise WatsonError(f"Can't change {', '.join(sorted(unknown))} on a task")
+    changes = _normalize(conn, changes)
+    owned = set(task["user_fields"])
+    applied = {}
+    for field, value in changes.items():
+        if task[field] == value:
+            continue
+        if actor.is_me:
+            if field in USER_OWNED_FIELDS:
+                owned.add(field)
+        elif not watson_may_set(task, field, value):
+            continue
+        applied[field] = (task[field], value)
+    if not applied:
+        return {}
+    sets = {k: new for k, (_, new) in applied.items()}
+    if "status" in sets:
+        sets["completed_at"] = now() if sets["status"] == "done" else (
+            task["completed_at"] if sets["status"] == "archived" else None)
+    sets["user_fields"] = json.dumps(sorted(owned))
+    sets["updated_at"] = now()
+    with transaction(conn):
+        conn.execute(f"UPDATE tasks SET {', '.join(f'{k} = ?' for k in sets)} WHERE id = ?",
+                     (*sets.values(), task["id"]))
+        action = "archive" if sets.get("status") == "archived" else "update"
+        activity.log(conn, actor, "task", task["id"], action, applied, run_id=run_id, note=note)
+    return applied
+
+
+def touch_seen(conn: sqlite3.Connection, task_id: int) -> None:
+    """Source still shows the task: bump last_seen (not logged; it changes every scan)."""
+    conn.execute("UPDATE tasks SET last_seen_at = ? WHERE id = ?", (now(), task_id))
+
+
+def mark_removed_from_source(conn: sqlite3.Connection, actor: Actor, task_id: int,
+                             run_id: int | None = None, detail: dict | None = None) -> None:
+    """The source no longer shows this task. Never delete: flag it and ask me."""
+    task = get_task(conn, task_id)
+    if task["removed_from_source"] or task["status"] == "archived":
+        return
+    with transaction(conn):
+        conn.execute("UPDATE tasks SET removed_from_source = 1, updated_at = ? WHERE id = ?",
+                     (now(), task_id))
+        activity.log(conn, actor, "task", task_id, "removed_from_source",
+                     {"removed_from_source": [False, True]}, run_id=run_id)
+        reviews.open_review(conn, "removed_from_source", task_id=task_id,
+                            source_id=task["source_id"], payload=detail or {})
+
+
+def mark_back_in_source(conn: sqlite3.Connection, actor: Actor, task_id: int,
+                        run_id: int | None = None) -> None:
+    """A task flagged as removed has reappeared in its source."""
+    with transaction(conn):
+        conn.execute("UPDATE tasks SET removed_from_source = 0, updated_at = ? WHERE id = ?",
+                     (now(), task_id))
+        activity.log(conn, actor, "task", task_id, "back_in_source",
+                     {"removed_from_source": [True, False]}, run_id=run_id)
+        reviews.auto_resolve(conn, "removed_from_source", task_id, "reappeared in source")
