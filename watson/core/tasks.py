@@ -8,15 +8,16 @@ it may move a status I set *forward* (see model.STATUS_RANK) on source
 evidence, e.g. the repo marks the task done. Watson never archives.
 """
 import json
+import re
 import sqlite3
 from datetime import date
 
 from watson.core import WatsonError, activity, reviews
-from watson.core.projects import get_project, normalize_priority
+from watson.core.projects import get_project, inbox, normalize_priority
 from watson.db import now, today, transaction
 from watson.model import (
     EDITABLE_TASK_FIELDS, OPEN_STATUSES, PRIORITY_RANK, STATUS_RANK, STATUSES, USER_OWNED_FIELDS,
-    Actor, parse_task_ref, task_ref,
+    Actor,
 )
 
 # Fields Watson may only set when it creates the task, never afterwards.
@@ -93,7 +94,7 @@ def watson_may_set(task: dict, field: str, value) -> bool:
 
 def _task_dict(row: sqlite3.Row) -> dict:
     d = dict(row)
-    d["ref"] = task_ref(d["id"])
+    d["ref"] = f"{d['project_key']}-{d['number']}"
     d["user_fields"] = json.loads(d["user_fields"])
     d["auto_detected"] = bool(d["auto_detected"])
     d["removed_from_source"] = bool(d["removed_from_source"])
@@ -105,21 +106,40 @@ def _task_dict(row: sqlite3.Row) -> dict:
 
 _SELECT = (
     "SELECT t.*, p.name AS project_name, p.slug AS project_slug, p.priority AS project_priority,"
+    " p.key AS project_key,"
     " p.type AS project_type, s.kind AS source_kind, s.name AS source_name"
     " FROM tasks t LEFT JOIN projects p ON p.id = t.project_id"
     " LEFT JOIN sources s ON s.id = t.source_id"
 )
 
 
+def resolve_ref(conn: sqlite3.Connection, ref: str | int) -> int:
+    """'PE-12' (or an old alias of it) -> internal tasks.id. Ints are internal ids."""
+    if isinstance(ref, int):
+        return ref
+    s = str(ref).strip().upper()
+    m = re.fullmatch(r"([A-Z][A-Z0-9]*)-(\d+)", s)
+    if not m:
+        raise WatsonError(f"{ref!r} isn't a task ID like PE-12")
+    row = conn.execute("SELECT t.id FROM tasks t JOIN projects p ON p.id = t.project_id"
+                       " WHERE p.key = ? AND t.number = ?", (m[1], int(m[2]))).fetchone()
+    row = row or conn.execute("SELECT task_id AS id FROM task_aliases WHERE ref = ?", (s,)).fetchone()
+    if not row:
+        raise WatsonError(f"No task {s}")
+    return row["id"]
+
+
 def get_task(conn: sqlite3.Connection, ref: str | int) -> dict:
-    try:
-        task_id = parse_task_ref(ref)
-    except ValueError:
-        raise WatsonError(f"{ref!r} isn't a task id (W-123)") from None
+    task_id = resolve_ref(conn, ref)
     row = conn.execute(_SELECT + " WHERE t.id = ?", (task_id,)).fetchone()
     if not row:
-        raise WatsonError(f"No task {task_ref(task_id)}")
+        raise WatsonError(f"No task {ref}")
     return _task_dict(row)
+
+
+def _next_number(conn: sqlite3.Connection, project_id: int) -> int:
+    return conn.execute("UPDATE projects SET next_task_number = next_task_number + 1 WHERE id = ?"
+                        " RETURNING next_task_number - 1", (project_id,)).fetchone()[0]
 
 
 def list_tasks(conn: sqlite3.Connection, project: str | int | None = None,
@@ -172,6 +192,8 @@ def add_task(conn: sqlite3.Connection, actor: Actor, title: str, project: str | 
     fields["title"] = _normalize(conn, {"title": title})["title"]
     if project not in (None, ""):
         fields["project_id"] = get_project(conn, project)["id"]
+    elif not fields.get("project_id"):
+        fields["project_id"] = inbox(conn, actor)["id"]
     owned = sorted(f for f in fields if f in USER_OWNED_FIELDS) if actor.is_me else []
     return _insert(conn, actor, fields, owned, auto_detected=False)
 
@@ -195,6 +217,9 @@ def _insert(conn, actor, fields, owned, auto_detected, run_id=None) -> dict:
     fields.update(user_fields=json.dumps(owned), auto_detected=int(auto_detected),
                   first_seen_at=ts, last_seen_at=ts, created_at=ts, updated_at=ts)
     with transaction(conn):
+        if not fields.get("project_id"):
+            fields["project_id"] = inbox(conn, actor)["id"]
+        fields["number"] = _next_number(conn, fields["project_id"])
         cols = ", ".join(fields)
         cur = conn.execute(f"INSERT INTO tasks ({cols}) VALUES ({','.join('?' * len(fields))})",
                            list(fields.values()))
@@ -237,6 +262,10 @@ def update_task(conn: sqlite3.Connection, actor: Actor, ref: str | int, run_id: 
     sets["user_fields"] = json.dumps(sorted(owned))
     sets["updated_at"] = now()
     with transaction(conn):
+        if "project_id" in sets:  # new number in the new project; the old ID stays an alias
+            conn.execute("INSERT OR IGNORE INTO task_aliases (ref, task_id, created_at)"
+                         " VALUES (?,?,?)", (task["ref"], task["id"], now()))
+            sets["number"] = _next_number(conn, sets["project_id"])
         conn.execute(f"UPDATE tasks SET {', '.join(f'{k} = ?' for k in sets)} WHERE id = ?",
                      (*sets.values(), task["id"]))
         action = "archive" if sets.get("status") == "archived" else "update"

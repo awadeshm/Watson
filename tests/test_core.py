@@ -17,7 +17,7 @@ def conn(tmp_path):
 
 @pytest.fixture
 def project(conn):
-    return projects.create_project(conn, ME, "pdfEddie", "product", "medium",
+    return projects.create_project(conn, ME, "pdfEddie", "product", "medium", key="pe",
                                    repos=["https://github.com/8apps-co/pdfEddie"])
 
 
@@ -93,7 +93,7 @@ def test_keep_leaves_task_open(conn, project):
 def test_manual_task_and_activity_log(conn, project):
     t = tasks.add_task(conn, ME, "Call the accountant", project="pdfeddie",
                        priority="High", due_date="2026-11-01", status="To do")
-    assert t["ref"] == f"W-{t['id']}" and not t["auto_detected"]
+    assert t["ref"] == "PE-1" and not t["auto_detected"]
     assert set(t["user_fields"]) == {"priority", "due_date", "status", "project_id"}
     assert t["overdue"]
     with pytest.raises(WatsonError):
@@ -111,3 +111,29 @@ def test_list_sorting_and_filters(conn, project):
     assert titles == ["urgent project", "low prio"]
     assert done["id"] in [t["id"] for t in tasks.list_tasks(conn, include_closed=True)]
     assert [t["title"] for t in tasks.list_tasks(conn, project="curate")] == ["urgent project"]
+
+
+def test_project_specific_ids(conn, project):
+    curate = projects.create_project(conn, ME, "Curate App", "client")
+    assert curate["key"] == "CA"
+    a = tasks.add_task(conn, ME, "a", project="pe")
+    b = tasks.add_task(conn, ME, "b", project="pe")
+    c = tasks.add_task(conn, ME, "c", project="CA")
+    assert (a["ref"], b["ref"], c["ref"]) == ("PE-1", "PE-2", "CA-1")
+    assert tasks.get_task(conn, "pe-2")["id"] == b["id"]
+
+    # Moving a task: next number in the new project; the old ID still resolves.
+    tasks.update_task(conn, ME, "PE-2", project_id="curate-app")
+    assert tasks.get_task(conn, "PE-2")["ref"] == "CA-2"
+    assert tasks.add_task(conn, ME, "d", project="pe")["ref"] == "PE-3"  # never reused
+
+    # Renaming a key: old IDs keep working.
+    projects.update_project(conn, ME, "pdfeddie", key="EDDIE")
+    assert tasks.get_task(conn, "PE-1")["ref"] == "EDDIE-1"
+    with pytest.raises(WatsonError):
+        projects.update_project(conn, ME, "pdfeddie", key="CA")
+
+    # No project -> Inbox (IN).
+    assert tasks.add_task(conn, ME, "loose end")["ref"] == "IN-1"
+    with pytest.raises(WatsonError):
+        tasks.get_task(conn, "PE-99")

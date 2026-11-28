@@ -8,3 +8,4 @@ data/
 # Secrets
 .env
 .DS_Store
+Watson.app/

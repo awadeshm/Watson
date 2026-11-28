@@ -10,7 +10,7 @@ import sqlite3
 
 from watson.core import WatsonError, activity
 from watson.db import now, transaction
-from watson.model import Actor, task_ref
+from watson.model import Actor
 
 
 def open_review(conn: sqlite3.Connection, kind: str, task_id: int | None = None,
@@ -34,8 +34,10 @@ def open_review(conn: sqlite3.Connection, kind: str, task_id: int | None = None,
 def list_reviews(conn: sqlite3.Connection, status: str = "open") -> list[dict]:
     rows = conn.execute(
         "SELECT r.*, t.title AS task_title, t.status AS task_status, t.source_url,"
+        " pt.key || '-' || t.number AS task_ref,"
         " p.name AS project_name, s.name AS source_name"
         " FROM reviews r LEFT JOIN tasks t ON t.id = r.task_id"
+        " LEFT JOIN projects pt ON pt.id = t.project_id"
         " LEFT JOIN projects p ON p.id = COALESCE(t.project_id,"
         "   (SELECT project_id FROM sources WHERE id = r.source_id))"
         " LEFT JOIN sources s ON s.id = r.source_id"
@@ -46,7 +48,6 @@ def list_reviews(conn: sqlite3.Connection, status: str = "open") -> list[dict]:
     for r in rows:
         d = dict(r)
         d["payload"] = json.loads(d["payload"])
-        d["task_ref"] = task_ref(d["task_id"]) if d["task_id"] else None
         out.append(d)
     return out
 

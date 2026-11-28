@@ -29,7 +29,7 @@ def _print_tasks(rows: list[dict]) -> None:
             "*" if t["auto_detected"] else "",
         ])
         due = f" due {t['due_date']}" if t["due_date"] else ""
-        print(f"{t['ref']:>6} {flags:3} [{t['status_label']:<11}] {(t['priority'] or '-'):<6} "
+        print(f"{t['ref']:>7} {flags:3} [{t['status_label']:<11}] {(t['priority'] or '-'):<6} "
               f"{(t['project_name'] or '-')[:14]:<14} {t['title']}{due}")
     print(f"({len(rows)} tasks; * auto-detected, × removed from source, ! overdue)")
 
@@ -48,6 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--priority", default="medium", help=", ".join(PRIORITIES))
     a.add_argument("--repo", action="append", default=[], help="owner/repo (repeatable)")
     a.add_argument("--context", default="")
+    a.add_argument("--key", help="task ID prefix, e.g. PE (default: derived from the name)")
     psub.add_parser("list")
     s = psub.add_parser("show")
     s.add_argument("project")
@@ -70,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     ls.add_argument("--all", action="store_true", help="include done and archived")
     s = tsub.add_parser("show")
     s.add_argument("task")
-    s = tsub.add_parser("set", help="watson task set W-3 status=done priority=high")
+    s = tsub.add_parser("set", help="watson task set PE-3 status=done priority=high")
     s.add_argument("task")
     s.add_argument("fields", nargs="+")
 
@@ -114,12 +115,12 @@ def _run(conn, args) -> int:
     elif args.cmd == "project":
         if args.sub == "add":
             pr = projects.create_project(conn, ME, args.name, args.type, args.priority,
-                                         args.context, args.repo)
-            print(f"Created project {pr['name']} ({pr['slug']})")
+                                         args.context, args.repo, key=args.key)
+            print(f"Created project {pr['name']} (key {pr['key']})")
         elif args.sub == "list":
             for pr in projects.list_projects(conn):
                 repos = ", ".join(s["locator"] for s in pr["sources"]) or "no repos"
-                print(f"{pr['slug']:<16} {PROJECT_TYPES[pr['type']]:<12} {pr['priority']:<7} "
+                print(f"{pr['key']:<5} {pr['slug']:<16} {PROJECT_TYPES[pr['type']]:<12} {pr['priority']:<7} "
                       f"todo {pr['n_todo']} · doing {pr['n_in_progress']} · blocked {pr['n_blocked']}"
                       f" · overdue {pr['n_overdue']} · {repos}")
         elif args.sub == "show":
@@ -150,7 +151,7 @@ def _run(conn, args) -> int:
     elif args.cmd == "review":
         if args.sub == "list":
             for r in reviews.list_reviews(conn):
-                print(f"#{r['id']:<4} {r['kind']:<20} {r['task_ref'] or '':<6} "
+                print(f"#{r['id']:<4} {r['kind']:<20} {r['task_ref'] or '':<7} "
                       f"{r['project_name'] or ''}: {r['task_title'] or json.dumps(r['payload'])}")
         else:
             r = reviews.resolve(conn, ME, args.review_id, args.decision)

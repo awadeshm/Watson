@@ -7,11 +7,31 @@ from watson.core import WatsonError, activity
 from watson.db import now, today, transaction
 from watson.model import PRIORITIES, PRIORITY_RANK, PROJECT_TYPES, Actor
 
-PROJECT_FIELDS = {"name", "type", "priority", "context", "status"}
+PROJECT_FIELDS = {"name", "key", "type", "priority", "context", "status"}
+INBOX = "Inbox"
 
 
 def slugify(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "project"
+
+
+def normalize_key(value: str) -> str:
+    k = value.strip().upper()
+    if not re.fullmatch(r"[A-Z][A-Z0-9]{1,5}", k):
+        raise WatsonError(f"Project key {value!r} must be 2-6 letters/digits, starting with a letter")
+    return k
+
+
+def derive_key(conn: sqlite3.Connection, name: str) -> str:
+    """Initials for multi-word names ('Curate App' -> CA), else the first 4 letters."""
+    words = re.findall(r"[A-Za-z0-9]+", name)
+    base = "".join(w[0] for w in words) if len(words) > 1 else (words[0] if words else "P")
+    base = re.sub(r"^[^A-Za-z]+", "", base.upper())[:4] or "P"
+    base = base if len(base) > 1 else (base + "X")
+    key, n = base, 2
+    while conn.execute("SELECT 1 FROM projects WHERE key = ?", (key,)).fetchone():
+        key, n = f"{base}{n}", n + 1
+    return key
 
 
 def normalize_type(value: str) -> str:
@@ -46,8 +66,8 @@ def get_project(conn: sqlite3.Connection, ref: str | int) -> dict:
     """Find a project by id, slug or name (case-insensitive)."""
     s = str(ref).strip()
     row = conn.execute(
-        "SELECT * FROM projects WHERE id = ? OR slug = ? OR lower(name) = lower(?)",
-        (int(s) if s.isdigit() else -1, slugify(s), s),
+        "SELECT * FROM projects WHERE id = ? OR slug = ? OR lower(name) = lower(?) OR key = upper(?)",
+        (int(s) if s.isdigit() else -1, slugify(s), s, s),
     ).fetchone()
     if not row:
         raise WatsonError(f"No project {ref!r}")
@@ -78,21 +98,25 @@ def list_projects(conn: sqlite3.Connection, include_archived: bool = False) -> l
 
 
 def create_project(conn: sqlite3.Connection, actor: Actor, name: str, type: str,
-                   priority: str = "medium", context: str = "", repos: list[str] = ()) -> dict:
+                   priority: str = "medium", context: str = "", repos: list[str] = (),
+                   key: str | None = None) -> dict:
     name = name.strip()
     if not name:
         raise WatsonError("Project name is required")
     slug = slugify(name)
     if conn.execute("SELECT 1 FROM projects WHERE slug = ?", (slug,)).fetchone():
         raise WatsonError(f"A project called {name!r} already exists")
-    values = {"name": name, "type": normalize_type(type),
+    key = normalize_key(key) if key else derive_key(conn, name)
+    if conn.execute("SELECT 1 FROM projects WHERE key = ?", (key,)).fetchone():
+        raise WatsonError(f"Project key {key} is already used")
+    values = {"name": name, "key": key, "type": normalize_type(type),
               "priority": normalize_priority(priority) or "medium", "context": context.strip()}
     with transaction(conn):
         ts = now()
         cur = conn.execute(
-            "INSERT INTO projects (slug, name, type, priority, context, created_at, updated_at)"
-            " VALUES (?,?,?,?,?,?,?)",
-            (slug, values["name"], values["type"], values["priority"], values["context"], ts, ts),
+            "INSERT INTO projects (slug, name, key, type, priority, context, created_at, updated_at)"
+            " VALUES (?,?,?,?,?,?,?,?)",
+            (slug, values["name"], key, values["type"], values["priority"], values["context"], ts, ts),
         )
         activity.log(conn, actor, "project", cur.lastrowid, "create", values)
         for repo in repos:
@@ -109,6 +133,11 @@ def update_project(conn: sqlite3.Connection, actor: Actor, ref: str | int, **cha
         changes["type"] = normalize_type(changes["type"])
     if "priority" in changes:
         changes["priority"] = normalize_priority(changes["priority"]) or "medium"
+    if "key" in changes:
+        changes["key"] = normalize_key(changes["key"])
+        if conn.execute("SELECT 1 FROM projects WHERE key = ? AND id != ?",
+                        (changes["key"], project["id"])).fetchone():
+            raise WatsonError(f"Project key {changes['key']} is already used")
     if "status" in changes and changes["status"] not in ("active", "paused", "archived"):
         raise WatsonError("Project status is active, paused or archived")
     if "name" in changes:
@@ -119,11 +148,24 @@ def update_project(conn: sqlite3.Connection, actor: Actor, ref: str | int, **cha
     if not diff:
         return project
     with transaction(conn):
+        if "key" in diff:  # old task IDs keep resolving
+            conn.execute("INSERT OR IGNORE INTO task_aliases (ref, task_id, created_at)"
+                         " SELECT ? || '-' || number, id, ? FROM tasks WHERE project_id = ?",
+                         (project["key"], now(), project["id"]))
         sets = ", ".join(f"{k} = ?" for k in diff)
         conn.execute(f"UPDATE projects SET {sets}, updated_at = ? WHERE id = ?",
                      (*[v for _, v in diff.values()], now(), project["id"]))
         activity.log(conn, actor, "project", project["id"], "update", diff)
     return get_project(conn, project["id"])
+
+
+def inbox(conn: sqlite3.Connection, actor: Actor) -> dict:
+    """The project for tasks added without one (key IN)."""
+    try:
+        return get_project(conn, INBOX)
+    except WatsonError:
+        return create_project(conn, actor, INBOX, "personal", "low",
+                              context="Tasks added without a project", key="IN")
 
 
 def link_repo(conn: sqlite3.Connection, actor: Actor, project_ref: str | int, repo: str) -> dict:

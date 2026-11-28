@@ -201,7 +201,7 @@ def _ai_match(conn, source, pending, links, used_links):
             continue
         seen_items.add(m["item"])
         seen_tasks.add(m["task_id"])
-        log.info("AI match %.2f: %r -> W-%s (%s)", m["confidence"], item.title, m["task_id"], m["reason"])
+        log.info("AI match %.2f: %r -> task %s (%s)", m["confidence"], item.title, m["task_id"], m["reason"])
         if m["confidence"] >= MATCH_CONFIDENT:
             matches.append((item, m["task_id"], cand["link"]))
         elif m["confidence"] >= MATCH_UNSURE:
@@ -220,5 +220,6 @@ def resolve_duplicate(conn, actor: Actor, review: dict, decision: str) -> None:
     if not taken:
         conn.execute("UPDATE task_links SET task_id = ? WHERE task_id = ? AND source_id = ?",
                      (old_id, new_id, review["source_id"]))
-    tasks.update_task(conn, actor, new_id, status="archived", note=f"merged into W-{old_id}")
+    tasks.update_task(conn, actor, new_id, status="archived",
+                      note=f"merged into {tasks.get_task(conn, old_id)['ref']}")
     activity.log(conn, actor, "task", old_id, "merge", {"merged_from": [None, new_id]})

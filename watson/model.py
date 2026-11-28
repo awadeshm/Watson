@@ -53,11 +53,3 @@ def me(via: str) -> Actor:
 def watson(via: str) -> Actor:
     return Actor("watson", via)
 
-
-def task_ref(task_id: int) -> str:
-    return f"W-{task_id}"
-
-
-def parse_task_ref(ref: str | int) -> int:
-    s = str(ref).strip().upper()
-    return int(s[2:] if s.startswith("W-") else s)
