@@ -1,6 +1,8 @@
 ## In progress
 
 ## To do
+- [ ] Don't open a confirm-task-files review when AI finds no task files in a repo · priority: medium
+  - Seen on Workspace AddOns: 5 reviews asking to confirm an empty file list
 
 ## Blocked
 
