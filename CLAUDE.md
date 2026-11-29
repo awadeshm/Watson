@@ -198,7 +198,7 @@ Built in this order, each step tested end to end before the next:
   `watson/web/auth.py` routes by Host.
 - `watson.awade.sh` (board): Cloudflare Access app `watson`, team
   `simplifys.cloudflareaccess.com`, policy "Only Awadesh"
-  (awadesh@simplifys.com). Login: one-time PIN (Google IdP can be added later
+  (awadesh@simplifys.com). Session 1 week. Login: one-time PIN (Google IdP can be added later
   without app changes). The app re-verifies the `Cf-Access-Jwt-Assertion` JWT
   (signature via team JWKS, `aud`, `iss`, owner email); config in `.env`:
   `WATSON_ACCESS_TEAM_DOMAIN`, `WATSON_ACCESS_AUD`, `WATSON_OWNER_EMAIL`.
