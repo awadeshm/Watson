@@ -4,6 +4,7 @@ Every write goes through watson.core as me('board'). Writes are JSON POSTs
 that must carry the X-Watson header (a CSRF guard: cross-site forms can't set it).
 Access control (Cloudflare Access JWT) is applied in watson.web.auth.
 """
+import re
 import sqlite3
 import threading
 from urllib.parse import quote
@@ -70,7 +71,8 @@ def home():
 
 @router.get("/today", response_class=HTMLResponse)
 def today_page(request: Request, conn=Depends(get_conn)):
-    return page(request, conn, "today", agenda=agenda.agenda(conn))
+    from watson.sources import calendar
+    return page(request, conn, "today", agenda=agenda.agenda(conn), missing_notes=calendar.missing_notes(conn))
 
 
 @router.get("/projects", response_class=HTMLResponse)
@@ -163,11 +165,47 @@ def review_page(request: Request, conn=Depends(get_conn)):
 
 
 @router.get("/meetings", response_class=HTMLResponse)
-def meetings_page(request: Request, connected: str = "", error: str = "", conn=Depends(get_conn)):
+def meetings_page(request: Request, conn=Depends(get_conn)):
     from watson.sources import meetings
-    accounts = [s for s in projects.list_sources(conn, kind="google") if s["enabled"]]
     return page(request, conn, "meetings", items=meetings.list_meetings(conn),
-                waiting=meetings.pending_notes(conn), accounts=accounts, connected=connected, error=error)
+                waiting=meetings.pending_notes(conn),
+                has_google=bool([s for s in projects.list_sources(conn, kind="google") if s["enabled"]]))
+
+
+def _code_hosts(conn) -> list[dict]:
+    """GitHub (gh CLI login) and GitLab (Keychain token): connected? how many repos use each."""
+    import subprocess
+    from watson.sources.git import keychain_service
+    from watson.core.projects import GITLAB_HOSTS
+    repos = projects.list_sources(conn, kind="git")
+    out = []
+    gh = subprocess.run(["/opt/homebrew/bin/gh", "auth", "status", "--hostname", "github.com"],
+                        capture_output=True, text=True)
+    m = re.search(r"account (\S+)", gh.stdout + gh.stderr)
+    out.append({"name": "GitHub", "host": "github.com", "ok": gh.returncode == 0,
+                "detail": f"signed in as {m[1]} (gh CLI)" if gh.returncode == 0 and m else "gh CLI not signed in",
+                "repos": sum(1 for r in repos if r["locator"].startswith("github.com/"))})
+    for host in sorted(GITLAB_HOSTS):
+        ok = subprocess.run(["/usr/bin/security", "find-generic-password", "-a", "watson", "-s",
+                             keychain_service(host)], capture_output=True).returncode == 0
+        out.append({"name": "GitLab", "host": host, "ok": ok,
+                    "detail": "read_repository token in Keychain" if ok else "no token in Keychain",
+                    "repos": sum(1 for r in repos if r["locator"].startswith(host + "/"))})
+    return out
+
+
+@router.get("/settings", response_class=HTMLResponse)
+def settings_page(request: Request, connected: str = "", error: str = "", conn=Depends(get_conn)):
+    import os
+    from watson import service
+    from watson.core import oauth
+    google_accounts = [s for s in projects.list_sources(conn, kind="google") if s["enabled"]]
+    return page(request, conn, "settings", google_accounts=google_accounts, code_hosts=_code_hosts(conn),
+                grants=oauth.list_grants(conn), connected=connected, error=error,
+                access={"team": os.environ.get("WATSON_ACCESS_TEAM_DOMAIN", "-"),
+                        "owner": os.environ.get("WATSON_OWNER_EMAIL", "-")},
+                automation={"sync_minutes": service.SYNC_INTERVAL // 60,
+                            "archive_days": service.AUTO_ARCHIVE_DAYS})
 
 
 @router.get("/google/connect")
@@ -176,20 +214,20 @@ def google_connect(login_hint: str = ""):
     try:
         return RedirectResponse(google.auth_url(login_hint or None), status_code=302)
     except WatsonError as e:
-        return RedirectResponse(f"/meetings?error={quote(str(e))}", status_code=302)
+        return RedirectResponse(f"/settings?error={quote(str(e))}", status_code=302)
 
 
 @router.get("/oauth/google/callback")
 def google_callback(code: str = "", state: str = "", error: str = "", conn=Depends(get_conn)):
     from watson.sources import google
     if error:
-        return RedirectResponse(f"/meetings?error={quote('Google: ' + error)}", status_code=302)
+        return RedirectResponse(f"/settings?error={quote('Google: ' + error)}", status_code=302)
     try:
         src = google.finish_connect(conn, ME, code, state)
     except WatsonError as e:
-        return RedirectResponse(f"/meetings?error={quote(str(e))}", status_code=302)
+        return RedirectResponse(f"/settings?error={quote(str(e))}", status_code=302)
     _sync_soon()
-    return RedirectResponse(f"/meetings?connected={quote(src['locator'])}", status_code=302)
+    return RedirectResponse(f"/settings?connected={quote(src['locator'])}", status_code=302)
 
 
 @router.get("/meetings/{meeting_id}", response_class=HTMLResponse)
@@ -297,6 +335,20 @@ def api_google_disconnect(source_id: int, conn=Depends(get_conn)):
     from watson.sources import google
     _call(google.disconnect, conn, ME, source_id)
     return {"message": "Disconnected"}
+
+
+@api.post("/connector/{client_id}/revoke")
+def api_revoke_connector(client_id: str, conn=Depends(get_conn)):
+    from watson.core import oauth
+    n = _call(oauth.revoke_client, conn, ME, client_id)
+    return {"message": f"Revoked ({n} tokens)"}
+
+
+@api.post("/calendar/{event_id}/dismiss")
+def api_dismiss_event(event_id: int, conn=Depends(get_conn)):
+    from watson.sources import calendar
+    calendar.dismiss(conn, event_id)
+    return {"message": "Marked as no notes needed"}
 
 
 @api.post("/meetings/notes/{note_id}/retry")

@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from watson import db, logs
 from watson.core import WatsonError
 from watson.core import tasks
-from watson.sources import meetings, projectmeta, sync
+from watson.sources import calendar, meetings, projectmeta, sync
 from starlette.routing import Route
 
 from watson import mcp_server
@@ -53,6 +53,7 @@ def _scheduler() -> None:
         try:
             for r in meetings.process_pending(conn):
                 log.info("meeting notes %s: %s", r["note"], r.get("summary") or r["status"])
+            calendar.link(conn)
         except Exception:
             log.exception("meeting notes pass failed")
         try:

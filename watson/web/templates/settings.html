@@ -1,0 +1,71 @@
+{% extends "base.html" %}{% from "_macros.html" import page_header, icon %}
+{% block title %}Settings{% endblock %}
+{% macro status(ok) %}<span class="dot {{ 'bg-emerald-500' if ok else 'bg-red-500' }}"></span>{% endmacro %}
+{% macro scope_chip(on, label) %}<span class="chip {{ '' if on else 'line-through opacity-50' }}">{{ label }}</span>{% endmacro %}
+{% block content %}
+{% call page_header('Settings') %}{% endcall %}
+{% if connected %}<div class="mb-4 rounded-xl bg-emerald-50 px-3.5 py-2 text-sm text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-500/20">Connected <b>{{ connected }}</b>. Watson is reading the last 14 days of meeting notes and calendar now.</div>{% endif %}
+{% if error %}<div class="mb-4 rounded-xl bg-red-50 px-3.5 py-2 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-200 dark:ring-red-500/20">{{ error }}</div>{% endif %}
+
+<div class="max-w-4xl space-y-6">
+  <section>
+    <div class="mb-1.5 flex items-center gap-3">
+      <h2 class="section-title m-0!">Google accounts</h2><span class="flex-1"></span>
+      <a class="btn h-8 text-xs" href="/google/connect">{{ icon('plus', 'size-3.5') }}Connect account</a>
+    </div>
+    <p class="mb-2 text-xs muted">Read-only Gmail (meeting emails), Drive (Gemini notes) and Calendar (which meetings happened). Checked every {{ automation.sync_minutes }} minutes.</p>
+    <div class="surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
+      {% for a in google_accounts %}
+      {% set sc = a.config.get('scopes', []) %}
+      <div class="flex flex-wrap items-center gap-2 px-3.5 py-2.5" data-remove-on-done>
+        {{ status(not a.last_error) }}<span class="font-medium">{{ a.locator }}</span>
+        {{ scope_chip('https://www.googleapis.com/auth/gmail.readonly' in sc, 'Gmail') }}
+        {{ scope_chip('https://www.googleapis.com/auth/drive.readonly' in sc, 'Drive') }}
+        {{ scope_chip('https://www.googleapis.com/auth/calendar.readonly' in sc, 'Calendar') }}
+        <span class="text-xs muted">{% if a.last_error %}<span class="text-red-600 dark:text-red-400">{{ a.last_error|truncate(110) }}</span>{% else %}checked {{ a.last_success_at | ago or 'not yet' }}{% endif %}</span>
+        <span class="flex-1"></span>
+        <a class="btn h-7 text-xs {{ '' if a.last_error else 'btn-ghost' }}" href="/google/connect?login_hint={{ a.locator|urlencode }}">Reconnect</a>
+        <button class="btn btn-ghost h-7 text-xs" data-post="/api/google/{{ a.id }}/disconnect" data-confirm="Tap again to disconnect">Disconnect</button>
+      </div>
+      {% else %}<div class="px-3.5 py-3 text-sm muted">No Google accounts connected yet.</div>{% endfor %}
+    </div>
+  </section>
+
+  <section>
+    <h2 class="section-title mt-0!">Code hosts</h2>
+    <div class="surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
+      {% for h in code_hosts %}
+      <div class="flex flex-wrap items-center gap-2 px-3.5 py-2.5">{{ status(h.ok) }}<span class="font-medium">{{ h.name }}</span>
+        <span class="text-xs muted">{{ h.host }} · {{ h.detail }}</span><span class="flex-1"></span>
+        <span class="chip">{{ h.repos }} repo{{ 's' if h.repos != 1 }}</span></div>
+      {% endfor %}
+    </div>
+    <p class="mt-1.5 text-xs muted">Repos are linked per project (Projects → Edit / Repos).</p>
+  </section>
+
+  <section>
+    <h2 class="section-title mt-0!">Claude connector</h2>
+    <p class="mb-2 text-xs muted">Clients connected to watson-mcp.awade.sh/mcp. Revoking signs them out; reconnect from Claude's connector settings.</p>
+    <div class="surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
+      {% for g in grants %}
+      <div class="flex flex-wrap items-center gap-2 px-3.5 py-2.5" data-remove-on-done>{{ status(true) }}
+        <span class="font-medium">{{ g.client_name or 'Client' }}</span>
+        <span class="text-xs muted">{{ g.email }} · connected {{ g.created_at | ago }} · last used {{ g.last_used_at | ago or 'never' }}</span>
+        <span class="flex-1"></span>
+        <button class="btn btn-ghost h-7 text-xs" data-post="/api/connector/{{ g.client_id }}/revoke" data-confirm="Tap again to revoke">Revoke</button>
+      </div>
+      {% else %}<div class="px-3.5 py-3 text-sm muted">No Claude clients connected.</div>{% endfor %}
+    </div>
+  </section>
+
+  <section>
+    <h2 class="section-title mt-0!">Access &amp; automation</h2>
+    <dl class="surface grid gap-x-6 gap-y-2 p-3.5 text-sm sm:grid-cols-2">
+      <div><dt class="text-xs muted">Board login</dt><dd>Cloudflare Access ({{ access.team }}), only {{ access.owner }}, email PIN, 1-week session</dd></div>
+      <div><dt class="text-xs muted">Sync</dt><dd>Every {{ automation.sync_minutes }} minutes (repos, Google accounts, meeting notes)</dd></div>
+      <div><dt class="text-xs muted">Auto-archive</dt><dd>{{ 'Done tasks after ' ~ automation.archive_days ~ ' days' if automation.archive_days else 'Off' }}</dd></div>
+      <div><dt class="text-xs muted">Activity</dt><dd><a class="underline" href="/activity">Changes and sync runs</a></dd></div>
+    </dl>
+  </section>
+</div>
+{% endblock %}

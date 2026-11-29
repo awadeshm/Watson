@@ -170,6 +170,24 @@ and project key (else Inbox). Each meeting has its own `sources` row (kind
 so repeats and tasks already tracked in that project are matched, not duplicated.
 Failed notes retry up to 3 times. Board: Meetings (read-only list + detail).
 
+### Google accounts (`sources/google.py`, `sources/calendar.py`)
+
+Connected once per account in Settings (OAuth web client "Watson" in the
+email-eddie Cloud project, published unverified; scopes gmail.readonly,
+drive.readonly, calendar.readonly; refresh tokens in Keychain
+`watson-google-<email>`, client secret `watson-google-client-secret`, read via
+/usr/bin/security). Each account is a `google` source whose check() ingests new
+Gemini notes docs and meeting-notes emails into the meeting pipeline (returns no
+snapshot) and refreshes the last 14 days of calendar events into
+`calendar_events`. `calendar.link` (each scheduler pass) ties events to meetings
+(attached Gemini doc, else same day + start within 1 h + similar title or shared
+attendees); `calendar.missing_notes` = past meetings with no notes (Today card,
+MCP get_open_work), dismissable as "no notes needed".
+
+Settings (`/settings`) lists every connector: Google accounts (connect /
+reconnect / disconnect), code hosts (gh login, GitLab Keychain token), Claude
+MCP clients (revoke), access and automation.
+
 Triggers: scheduler every 10 min (`WATSON_SYNC_INTERVAL`), on demand
 (`watson sync`, MCP `sync_now`), GitHub push webhook at `/hooks/github`
 (enabled by `WATSON_GITHUB_WEBHOOK_SECRET`; it wakes the scheduler).

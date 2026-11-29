@@ -111,7 +111,8 @@ def _call(fn, *args, **kwargs):
 def get_open_work(project: str | None = None) -> dict:
     """Everything open, most urgent first: overdue, due/planned today, in progress,
     due this week, blocked, plus the next to-dos, per-project counts, how many
-    items wait in the review queue, and sources that failed to sync.
+    items wait in the review queue, sources that failed to sync, and calendar
+    meetings of the last 7 days whose notes Watson hasn't received.
     Optionally limit to one project (name, slug or key like PE)."""
     with _conn() as conn:
         a = agenda.agenda(conn)
@@ -130,6 +131,11 @@ def get_open_work(project: str | None = None) -> dict:
         out["projects"] = [_project(p) for p in projects.list_projects(conn) if not pid or p["id"] == pid]
         out["review_queue"] = len(reviews.list_reviews(conn))
         out["source_errors"] = agenda.health(conn)
+        from watson.sources import calendar
+        missing = calendar.missing_notes(conn)
+        if missing and not pid:
+            out["meeting_notes_missing"] = [{"meeting": e["title"], "when": f"{e['date']} {e['start_time']}",
+                                             "calendar": e["account"]} for e in missing]
         return out
 
 

@@ -2,27 +2,8 @@
 {% block title %}Meetings{% endblock %}
 {% block content %}
 {% call page_header('Meetings', (items|length ~ ' meetings') if items) %}
-  <a class="btn" href="/google/connect">{{ icon('plus', 'size-4') }}Connect Google account</a>
+  {% if not has_google %}<a class="btn" href="/settings">Connect Google account</a>{% endif %}
 {% endcall %}
-{% if connected %}<div class="mb-3 rounded-xl bg-emerald-50 px-3.5 py-2 text-sm text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-500/20">Connected <b>{{ connected }}</b>. Watson is looking for meeting notes from the last 14 days now.</div>{% endif %}
-{% if error %}<div class="mb-3 rounded-xl bg-red-50 px-3.5 py-2 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-200 dark:ring-red-500/20">{{ error }}</div>{% endif %}
-{% if accounts %}
-<details class="fold mb-3" {{ 'open' if connected or accounts|selectattr('last_error')|list }}>
-  <summary>Google accounts <span class="fold-meta">· {{ accounts|length }} connected{% if accounts|selectattr('last_error')|list %} · {{ accounts|selectattr('last_error')|list|length }} failing{% endif %}</span></summary>
-  <div class="fold-body surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
-    {% for a in accounts %}
-    <div class="flex flex-wrap items-center gap-2 px-3.5 py-2" data-remove-on-done>
-      <span class="dot {{ 'bg-red-500' if a.last_error else 'bg-emerald-500' }}"></span>
-      <span class="font-medium">{{ a.locator }}</span>
-      <span class="text-xs muted">{% if a.last_error %}<span class="text-red-600 dark:text-red-400">{{ a.last_error|truncate(120) }}</span>{% else %}checked {{ a.last_success_at | ago or 'not yet' }}{% endif %}</span>
-      <span class="flex-1"></span>
-      {% if a.last_error %}<a class="btn h-7 text-xs" href="/google/connect?login_hint={{ a.locator|urlencode }}">Reconnect</a>{% endif %}
-      <button class="btn btn-ghost h-7 text-xs" data-post="/api/google/{{ a.id }}/disconnect" data-confirm="Tap again to disconnect">Disconnect</button>
-    </div>
-    {% endfor %}
-  </div>
-</details>
-{% endif %}
 {% if waiting %}
 <div class="mb-4 surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
   {% for n in waiting %}
@@ -52,6 +33,6 @@
   {% endfor %}
 </ul>
 {% else %}
-<div class="empty py-10!">No meeting notes yet. Connect a Google account (Gemini notes and meeting emails are picked up automatically), or paste notes into Claude and say “send these to Watson”.</div>
+<div class="empty py-10!">No meeting notes yet. Connect a Google account in <a class="underline" href="/settings">Settings</a> (Gemini notes and meeting emails are picked up automatically), or paste notes into Claude and say “send these to Watson”.</div>
 {% endif %}
 {% endblock %}

@@ -16,6 +16,21 @@
   {% endfor %}
 </div>
 
+{% if missing_notes %}
+<h2 class="section-title">Meeting notes missing <span class="normal-case tracking-normal font-normal">· last 7 days</span></h2>
+<ul class="surface divide-y divide-zinc-100 dark:divide-white/5">
+  {% for e in missing_notes %}
+  <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2 text-sm" data-remove-on-done>
+    <span class="w-24 shrink-0 text-xs tabular-nums muted">{{ e.date | relday }} {{ e.start_time }}</span>
+    <span class="min-w-0 flex-1 truncate font-medium">{{ e.title }}</span>
+    <span class="hidden text-xs muted sm:inline">{{ e.attendees|length }} people · {{ e.account }}</span>
+    <button class="btn btn-ghost h-7 text-xs" data-post="/api/calendar/{{ e.id }}/dismiss" title="This meeting won't have notes">No notes needed</button>
+  </li>
+  {% endfor %}
+</ul>
+<p class="mt-1 text-xs muted">Paste the notes into Claude and say “send these to Watson”; this list updates itself.</p>
+{% endif %}
+
 {% if agenda.overdue %}<h2 class="section-title text-red-600! dark:text-red-400!">Overdue</h2>{{ task_rows(agenda.overdue) }}{% endif %}
 <h2 class="section-title">Due or planned today</h2>{{ task_rows(agenda.due_today) }}
 <h2 class="section-title">In progress</h2>{{ task_rows(agenda.in_progress, show_status=false) }}

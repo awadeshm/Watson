@@ -1,5 +1,5 @@
 ## In progress
-- [ ] Google accounts source: connect once on the board (read-only Gmail + Drive via the email-eddie Cloud project), Gemini notes docs and meeting emails -> meeting pipeline · priority: high
+- [ ] Google accounts source: connect in Settings (read-only Gmail, Drive, Calendar via the email-eddie Cloud project); Gemini docs and meeting emails -> meeting pipeline; calendar flags meetings with missing notes · priority: high
 - [ ] Meeting notes as a task source: core pipeline, Meetings page, intake via Claude (MCP) · priority: high
   - AI extracts action items, owner (me / other / unclear -> Review), project (else Inbox); same meeting from several sources is grouped and deduped
 

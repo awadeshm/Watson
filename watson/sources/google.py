@@ -44,8 +44,11 @@ log = logging.getLogger(__name__)
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
-SCOPES = ["openid", "email", "https://www.googleapis.com/auth/gmail.readonly",
-          "https://www.googleapis.com/auth/drive.readonly"]
+GMAIL = "https://www.googleapis.com/auth/gmail.readonly"
+DRIVE = "https://www.googleapis.com/auth/drive.readonly"
+CALENDAR = "https://www.googleapis.com/auth/calendar.readonly"
+SCOPES = ["openid", "email", GMAIL, DRIVE, CALENDAR]
+REQUIRED = [GMAIL, DRIVE]  # calendar is optional: without it there's just no "notes missing" check
 REDIRECT = f"{config.BOARD_URL}/oauth/google/callback"
 LOOKBACK = timedelta(days=int(os.environ.get("WATSON_GOOGLE_LOOKBACK_DAYS", "14")))
 OVERLAP = timedelta(hours=2)          # each pass re-reads a little; ingest ignores repeats
@@ -116,7 +119,7 @@ def finish_connect(conn, actor, code: str, state: str) -> dict:
         raise WatsonError(f"Google refused the sign-in: {r.text[:200]}")
     tok = r.json()
     granted = set(tok.get("scope", "").split())
-    missing = [s for s in SCOPES[2:] if s not in granted]
+    missing = [s for s in REQUIRED if s not in granted]
     if missing:
         raise WatsonError("Google didn't grant: " + ", ".join(s.rsplit("/", 1)[1] for s in missing)
                           + ". Tick both boxes on Google's consent screen.")
@@ -132,8 +135,10 @@ def finish_connect(conn, actor, code: str, state: str) -> dict:
         else:
             sid = conn.execute("INSERT INTO sources (kind, locator, name, project_id, config, created_at)"
                                " VALUES ('google', ?, ?, NULL, ?, ?)",
-                               (email, email, json.dumps({"scopes": SCOPES[2:]}), now())).lastrowid
+                               (email, email, json.dumps({}), now())).lastrowid
         activity.log(conn, actor, "source", sid, "connect", {"google": [None, email]})
+    src = projects.get_source(conn, sid)
+    projects.update_source(conn, sid, config={**src["config"], "scopes": sorted(granted & set(SCOPES[2:]))})
     return projects.get_source(conn, sid)
 
 
@@ -235,6 +240,20 @@ def _meeting_emails(g: GoogleSession, since: datetime) -> list[dict]:
     return out
 
 
+def _calendar_events(g: GoogleSession, since: datetime) -> list[dict]:
+    """My primary calendar from `since` to the end of tomorrow (single events)."""
+    until = datetime.now(UTC) + timedelta(days=2)
+    events, token = [], None
+    while True:
+        page = g.get("https://www.googleapis.com/calendar/v3/calendars/primary/events",
+                     timeMin=_rfc3339(since), timeMax=_rfc3339(until), singleEvents="true", orderBy="startTime",
+                     maxResults=250, **({"pageToken": token} if token else {})).json()
+        events += page.get("items", [])
+        token = page.get("nextPageToken")
+        if not token or len(events) > 2000:
+            return events
+
+
 class GoogleAdapter(SourceAdapter):
     kind = "google"
 
@@ -256,8 +275,15 @@ class GoogleAdapter(SourceAdapter):
                 new += 0 if note["duplicate"] else 1
             except WatsonError as e:
                 log.warning("google %s: skipped %s: %s", source["locator"], n["external_id"], e)
+        n_events = None
+        if CALENDAR in source["config"].get("scopes", []):
+            from watson.sources import calendar
+            # Events can be added/moved after the fact: always re-read the last 14 days.
+            n_events = calendar.upsert(conn, source["id"], source["locator"],
+                                       _calendar_events(g, datetime.now(UTC) - LOOKBACK))
         projects.update_source(conn, source["id"], state={**state, "checked_through": _rfc3339(started),
-                                                           "last_found": len(found), "last_new": new})
+                                                           "last_found": len(found), "last_new": new,
+                                                           "calendar_events": n_events})
         if new:
             log.info("google %s: %d new meeting notes (of %d found)", source["locator"], new, len(found))
         return None  # notes go to the meeting pipeline; nothing to reconcile here
