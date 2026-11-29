@@ -39,6 +39,8 @@ function setupKanban(board) {
     try {
       const r = await api(`/api/tasks/${card.dataset.ref}`, { status: col.dataset.status });
       card.querySelector("select").value = col.dataset.status;
+      // A finished task is never overdue: hide its due / overdue / planned chips.
+      card.querySelectorAll("[data-due]").forEach(c => c.classList.toggle("hidden", col.dataset.status === "done"));
       toast(Object.keys(r.applied).length ? `${card.dataset.ref} → ${col.dataset.label}` : "No change");
     } catch (e) {
       from.prepend(card); recount(); toast(e.message, true);
@@ -219,3 +221,84 @@ document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll("form[data-edit]").forEach(setupEditForm);
   document.querySelectorAll("form[data-create]").forEach(setupCreateForm);
 });
+
+// -- Inbox triage: move a task by picking a project; bulk move; AI suggestions --
+
+async function moveTasks(rows, project) {
+  let moved = 0;
+  for (const row of rows) {
+    try {
+      const r = await api(`/api/tasks/${row.dataset.ref}`, { project_id: project });
+      row.style.transition = "opacity .25s";
+      row.style.opacity = "0";
+      setTimeout(() => row.remove(), 250);
+      moved++;
+      if (rows.length === 1) toast(`Moved to ${r.ref}`);
+    } catch (err) {
+      toast(`${row.dataset.ref}: ${err.message}`, true);
+    }
+  }
+  if (rows.length > 1) toast(`Moved ${moved} of ${rows.length} tasks`);
+  setTimeout(() => { if (!document.querySelector(".inbox-row")) location.reload(); }, 400);
+}
+
+function setupInbox(root) {
+  const picked = () => [...root.querySelectorAll("[data-inbox-pick]:checked")].map(c => c.closest(".inbox-row"));
+  const label = root.querySelector("[data-inbox-picked]");
+  const refresh = () => { const n = picked().length; label.textContent = n ? `${n} selected` : "None selected"; };
+  root.addEventListener("change", e => {
+    const el = e.target;
+    if (el.matches("[data-inbox-move]") && el.value) moveTasks([el.closest(".inbox-row")], el.value);
+    if (el.matches("[data-inbox-all]")) root.querySelectorAll("[data-inbox-pick]").forEach(c => { c.checked = el.checked; });
+    if (el.matches("[data-inbox-pick], [data-inbox-all]")) refresh();
+    if (el.matches("[data-inbox-bulk]") && el.value) {
+      const rows = picked();
+      if (!rows.length) { toast("Tick some tasks first", true); el.value = ""; return; }
+      moveTasks(rows, el.value);
+      el.value = "";
+    }
+  });
+  root.addEventListener("click", e => {
+    const chip = e.target.closest("[data-inbox-suggestion]");
+    if (chip) moveTasks([chip.closest(".inbox-row")], chip.dataset.slug);
+    if (e.target.closest("[data-inbox-accept-all]")) {
+      const rows = [...root.querySelectorAll("[data-inbox-suggestion]:not(.hidden)")];
+      const byProject = {};
+      rows.forEach(c => (byProject[c.dataset.slug] ||= []).push(c.closest(".inbox-row")));
+      Object.entries(byProject).forEach(([slug, rs]) => moveTasks(rs, slug));
+    }
+  });
+}
+
+document.addEventListener("click", async e => {
+  const btn = e.target.closest("[data-inbox-suggest]");
+  if (!btn) return;
+  const label = btn.querySelector("span");
+  btn.disabled = true;
+  label.textContent = "Thinking…";
+  try {
+    const { suggestions } = await api("/api/inbox/suggest");
+    let n = 0;
+    document.querySelectorAll(".inbox-row").forEach(row => {
+      const s = suggestions[row.dataset.ref];
+      if (!s) return;
+      const opt = row.querySelector(`[data-inbox-move] option[data-key="${s.key}"]`);
+      if (!opt) return;
+      const chip = row.querySelector("[data-inbox-suggestion]");
+      chip.dataset.slug = opt.value;
+      chip.querySelector("span").textContent = `→ ${opt.textContent}`;
+      chip.title = `${s.reason} (${Math.round(s.confidence * 100)}%). Click to move.`;
+      chip.classList.remove("hidden");
+      n++;
+    });
+    document.querySelector("[data-inbox-accept-all]")?.classList.toggle("hidden", !n);
+    toast(n ? `${n} suggestions. Click one to move it, or Accept all.` : "No confident suggestions");
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+    label.textContent = "Suggest projects";
+  }
+});
+
+document.addEventListener("DOMContentLoaded", () => document.querySelectorAll(".inbox").forEach(setupInbox));

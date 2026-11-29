@@ -17,6 +17,8 @@ task_files:
 ## Deferred
 
 ## Done
+- [x] Inbox triage page: move tasks to projects one by one, in bulk, or from AI suggestions · done: 2026-11-29
+- [x] Done tasks no longer show as overdue · done: 2026-11-29
 - [x] Move Activity & logs into Settings · done: 2026-11-29
 - [x] Settings split into tabs: People & access, Google, Code hosts, Claude, General · done: 2026-11-29
 - [x] Enable or disable projects per person; the owner sees all projects · done: 2026-11-29

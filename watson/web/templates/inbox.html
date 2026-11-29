@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% from "_macros.html" import page_header, chips, pri_attr, icon, new_task_btn %}
+{% block title %}Inbox{% endblock %}
+{% block content %}
+{% call page_header('Inbox', (rows|length ~ ' open, only you see these') if rows else none) %}
+  {% if rows %}<button class="btn" type="button" data-inbox-suggest>{{ icon('sparkle', 'size-4') }}<span>Suggest projects</span></button>{% endif %}
+  {{ new_task_btn() }}
+{% endcall %}
+
+{% if rows %}
+<div class="inbox">
+  {# Bulk bar: tick tasks, pick a project, move them all #}
+  <div class="surface mb-3 flex flex-wrap items-center gap-2 px-3.5 py-2 text-sm">
+    <label class="flex items-center gap-2"><input type="checkbox" class="size-4 accent-indigo-600" data-inbox-all> <span class="muted">Select all</span></label>
+    <span class="flex-1"></span>
+    <span class="text-xs muted" data-inbox-picked>None selected</span>
+    <select class="input h-8! w-auto! min-w-44 text-sm" data-inbox-bulk aria-label="Move selected to">
+      <option value="">Move selected to…</option>
+      {% for p in targets %}<option value="{{ p.slug }}">{{ p.name }} ({{ p.key }})</option>{% endfor %}
+    </select>
+    <button class="btn hidden h-8 text-xs" type="button" data-inbox-accept-all>{{ icon('check', 'size-3.5') }}Accept all suggestions</button>
+  </div>
+
+  <ol class="surface divide-y divide-zinc-100 dark:divide-white/5">
+    {% for t in rows %}
+    <li class="inbox-row task-row relative flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2" data-ref="{{ t.ref }}" {{ pri_attr(t) }}>
+      <input type="checkbox" class="size-4 shrink-0 accent-indigo-600" data-inbox-pick aria-label="Select {{ t.ref }}">
+      <div class="min-w-0 flex-1 basis-64">
+        <a class="block min-w-0 truncate text-sm font-medium hover:text-indigo-600" href="/tasks/{{ t.ref }}" title="{{ t.title }}">{{ t.title }}</a>
+        <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">{{ chips(t, show_project=false, show_source=true) }}</div>
+      </div>
+      <button type="button" class="chip hidden cursor-pointer bg-indigo-50! text-indigo-700! ring-indigo-200! hover:bg-indigo-100! dark:bg-indigo-500/10! dark:text-indigo-300! dark:ring-indigo-500/30!"
+              data-inbox-suggestion title="">{{ icon('sparkle', 'size-3') }}<span></span></button>
+      <select class="input h-8! w-auto! min-w-44 shrink-0 text-sm" data-inbox-move aria-label="Move {{ t.ref }} to">
+        <option value="">Move to…</option>
+        {% for p in targets %}<option value="{{ p.slug }}" data-key="{{ p.key }}">{{ p.name }} ({{ p.key }})</option>{% endfor %}
+      </select>
+    </li>
+    {% endfor %}
+  </ol>
+  <p class="mt-3 text-xs muted">Pick a project to move a task right away (it gets that project's next ID; the old ID still works). Suggestions come from Watson's AI and wait for your click.</p>
+</div>
+{% else %}
+<div class="empty py-12!">Inbox zero. Tasks you add without a project, and meeting actions that fit no project, land here.</div>
+{% endif %}
+{% endblock %}

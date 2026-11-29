@@ -8,14 +8,14 @@ import re
 import sqlite3
 import threading
 from urllib.parse import quote
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from watson import db
+from watson import config, db
 from watson.core import WatsonError, activity, agenda, projects, reviews, runs, tasks
 from watson.model import OPEN_STATUSES, PRIORITIES, PRIORITY_RANK, PROJECT_TYPES, STATUSES, me
 
@@ -52,7 +52,15 @@ def _relative_day(value: str | None) -> str:
     return d.strftime("%-d %b")
 
 
+def _ist_date(ts: str | None) -> str:
+    """UTC timestamp -> IST date (YYYY-MM-DD)."""
+    if not ts:
+        return ""
+    return datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone(config.TZ).date().isoformat()
+
+
 templates.env.filters["relday"] = _relative_day
+templates.env.filters["ist_date"] = _ist_date
 templates.env.filters["ago"] = lambda ts: (ts or "")[:16].replace("T", " ") + (" UTC" if ts else "")
 
 
@@ -62,6 +70,8 @@ def page(request: Request, conn: sqlite3.Connection, name: str, **ctx) -> HTMLRe
     names = users.names(conn)
     ctx.update(viewer=viewer, viewer_name=names.get(viewer, ""), user_names=names, owner_email=users.owner_email(),
                is_owner=users.is_owner(viewer) or not viewer)
+    from watson.core import inbox
+    ctx.update(inbox_count=inbox.count(conn))
     ctx.update(request=request, health=agenda.health(conn),
                review_count=len(reviews.list_reviews(conn)), active=ctx.get("active", name))
     return templates.TemplateResponse(request, f"{name}.html", ctx)
@@ -78,6 +88,12 @@ def home():
 def today_page(request: Request, conn=Depends(get_conn)):
     from watson.sources import calendar
     return page(request, conn, "today", agenda=agenda.agenda(conn), missing_notes=calendar.missing_notes(conn))
+
+
+@router.get("/inbox", response_class=HTMLResponse)
+def inbox_page(request: Request, conn=Depends(get_conn)):
+    from watson.core import inbox
+    return page(request, conn, "inbox", rows=inbox.open_tasks(conn), targets=inbox.targets(conn))
 
 
 @router.get("/projects", response_class=HTMLResponse)
@@ -363,6 +379,16 @@ async def api_link_repo(ref: str, request: Request, conn=Depends(get_conn)):
     src = _call(projects.link_repo, conn, ME, ref, (await request.json()).get("repo", ""))
     _sync_soon()
     return {"locator": src["locator"]}
+
+
+@api.post("/inbox/suggest")
+def api_inbox_suggest(conn=Depends(get_conn)):
+    from watson import ai
+    from watson.core import inbox
+    try:
+        return {"suggestions": inbox.suggest(conn)}
+    except ai.AIError as e:
+        raise HTTPException(502, f"AI suggestion failed: {e}") from None
 
 
 @api.post("/reviews/{review_id}")

@@ -120,3 +120,18 @@ def test_review_buttons(client):
     rid = reviews.list_reviews(conn)[0]["id"]
     assert c.post(f"/api/reviews/{rid}", json={"decision": "archive"}, headers=H).status_code == 200
     assert tasks.get_task(conn, t["ref"])["status"] == "archived"
+
+
+def test_inbox_page_moves_tasks_and_done_is_never_overdue(client):
+    c, conn, t = client
+    a = tasks.add_task(conn, me("t"), "Sort me", due_date="2020-01-01")
+    page = c.get("/inbox").text
+    assert a["ref"] in page and "Move to" in page and 'value="pdfeddie"' in page
+    r = c.post(f"/api/tasks/{a['ref']}", json={"project_id": "pdfeddie"}, headers=H)
+    assert r.status_code == 200 and r.json()["ref"].startswith("PE-")
+    assert "Inbox zero" in c.get("/inbox").text
+    moved = r.json()["ref"]
+    assert "Overdue" in c.get("/list").text
+    c.post(f"/api/tasks/{moved}", json={"status": "done"}, headers=H)
+    board = c.get("/board?project=pdfeddie").text
+    assert "Overdue" not in board and "Done today" in board

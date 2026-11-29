@@ -364,7 +364,9 @@ Auth (OAuth 2.1, `watson/core/oauth.py`):
 ## Board
 
 Views: Today (overdue / due or planned today / in progress / this week /
-blocked), Board (Kanban, drag; long-press on touch; status menu on touch
+blocked), Inbox (my private Inbox: per-row "Move to…" moves at once, tick +
+"Move selected to…", "Suggest projects" = one AI call via `core/inbox.py`,
+suggestions only move on click), Board (Kanban, drag; long-press on touch; status menu on touch
 cards), List (filters + sortable columns), Projects (cards) and project page
 (edit, link repos), Task detail (edit; fields I own are labelled "yours";
 source links; history), Needs review (Archive / Keep, Confirm task files,
@@ -377,7 +379,8 @@ the project page; Source / History on the task page) sits in collapsed
 `<details class="fold">` sections (`fold` macro). Task rows and board cards
 don't show the source link; the task page does. Priority is shown as a coloured
 left edge (`data-pri` + `pri_attr` macro: red urgent, orange high, indigo
-medium, grey low), with a legend on Board and List; overdue is the chip only. Pages are up to 1600px wide;
+medium, grey low), with a legend on Board and List; overdue is the chip only. Done/archived tasks
+never show due/overdue chips, only "Done <date>" (app.js hides them on drag to Done). Pages are up to 1600px wide;
 the Board uses the full window (`{% block width %}`).
 
 Edit forms send only the fields that changed, so only those become mine.
