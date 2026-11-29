@@ -35,9 +35,59 @@ def test_pages_render(client):
     assert c.get("/tasks/PE-99").status_code == 404
 
 
-def test_only_localhost_until_access_is_configured(client):
+def test_only_localhost_until_access_is_configured(client, monkeypatch):
     c, _, _ = client
+    monkeypatch.delenv("WATSON_ACCESS_AUD", raising=False)
     assert c.get("/today", headers={"Host": "watson.awade.sh"}).status_code == 403
+    assert c.get("/today", headers={"Host": "evil.example"}).status_code == 403
+    # Through the tunnel, a spoofed localhost Host is not local.
+    assert c.get("/today", headers={"Cf-Ray": "x"}).status_code == 403
+
+
+def test_board_requires_owner_access_jwt(client, monkeypatch):
+    import time
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from watson.web import auth
+    c, _, _ = client
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    team = "kk.cloudflareaccess.com"
+    monkeypatch.setenv("WATSON_ACCESS_TEAM_DOMAIN", team)
+    monkeypatch.setenv("WATSON_ACCESS_AUD", "aud123")
+    monkeypatch.setenv("WATSON_OWNER_EMAIL", "Me@Example.com")
+
+    class FakeJWKS:
+        def get_signing_key_from_jwt(self, token):
+            return type("K", (), {"key": key.public_key()})
+    monkeypatch.setattr(auth, "_jwks", lambda _team: FakeJWKS())
+
+    def token(email="me@example.com", aud="aud123", iss=f"https://{team}", signer=key, exp=3600):
+        return jwt.encode({"email": email, "aud": aud, "iss": iss, "exp": int(time.time()) + exp},
+                          signer, algorithm="RS256")
+
+    def get(tok):
+        h = {"Host": "watson.awade.sh", "Cf-Ray": "x"}
+        if tok:
+            h["Cf-Access-Jwt-Assertion"] = tok
+        return c.get("/today", headers=h).status_code
+
+    assert get(token()) == 200
+    other_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    for bad in [None, token(email="someone@else.com"), token(aud="other"), token(iss="https://x"),
+                token(exp=-10), token(signer=other_key), "garbage"]:
+        assert get(bad) == 403
+    # Cookie works too (browser navigation)
+    c.cookies.set("CF_Authorization", token())
+    assert c.get("/today", headers={"Host": "watson.awade.sh"}).status_code == 200
+    c.cookies.clear()
+
+
+def test_mcp_host_only_serves_mcp_paths(client):
+    c, _, _ = client
+    h = {"Host": "watson-mcp.awade.sh", "Cf-Ray": "x"}
+    assert c.get("/today", headers=h).status_code == 404
+    assert c.post("/api/sync", headers={**h, **H}).status_code == 404
+    assert c.post("/hooks/github", headers=h).status_code == 404  # webhook secret unset
 
 
 def test_writes_need_header_and_go_through_core(client):

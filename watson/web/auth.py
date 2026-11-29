@@ -1,16 +1,84 @@
-"""Who may reach the board.
+"""Who may reach Watson over HTTP.
 
-Step 3 (before Cloudflare Access is configured): only requests addressed to
-localhost are served. Step 4 adds Cloudflare Access JWT verification here.
+Every request arrives either locally (Host localhost / 127.0.0.1, no Cloudflare
+headers: admin access on this Mac) or through the Cloudflare Tunnel:
+
+- watson.awade.sh (board): Cloudflare Access sits in front of it. As a second
+  check we verify the Access JWT (Cf-Access-Jwt-Assertion): signature against
+  the team's JWKS, audience = the Access application's AUD tag, and the email
+  must be WATSON_OWNER_EMAIL. Missing config means nobody gets in.
+- watson-mcp.awade.sh (MCP, not behind Access): only MCP/OAuth paths and the
+  HMAC-signed GitHub webhook; the MCP server does its own OAuth.
+- anything else: 403.
 """
+import logging
+import os
+import ssl
+from functools import lru_cache
+
+import certifi
+import jwt
 from fastapi import Request
 from fastapi.responses import PlainTextResponse
 
+log = logging.getLogger("watson.auth")
+
 LOCAL_HOSTS = {"localhost", "127.0.0.1"}
+BOARD_HOST = os.environ.get("WATSON_BOARD_HOST", "watson.awade.sh")
+MCP_HOST = os.environ.get("WATSON_MCP_HOST", "watson-mcp.awade.sh")
+MCP_PATHS = ("/mcp", "/.well-known/", "/oauth/", "/hooks/")
+
+
+def _config() -> tuple[str, str, str]:
+    return (os.environ.get("WATSON_ACCESS_TEAM_DOMAIN", "").strip().removeprefix("https://").rstrip("/"),
+            os.environ.get("WATSON_ACCESS_AUD", "").strip(),
+            os.environ.get("WATSON_OWNER_EMAIL", "").strip().lower())
+
+
+@lru_cache(maxsize=4)
+def _jwks(team_domain: str) -> jwt.PyJWKClient:
+    # certifi: this Python has no system CA bundle.
+    return jwt.PyJWKClient(f"https://{team_domain}/cdn-cgi/access/certs", lifespan=3600,
+                           ssl_context=ssl.create_default_context(cafile=certifi.where()))
+
+
+def verify_access_jwt(token: str) -> str:
+    """Return the verified owner email, or raise jwt.PyJWTError / ValueError."""
+    team, aud, owner = _config()
+    if not (team and aud and owner):
+        raise ValueError("Cloudflare Access is not configured")
+    key = _jwks(team).get_signing_key_from_jwt(token)
+    claims = jwt.decode(token, key.key, algorithms=["RS256"], audience=aud,
+                        issuer=f"https://{team}", options={"require": ["exp", "aud", "iss"]})
+    email = (claims.get("email") or "").lower()
+    if email != owner:
+        raise ValueError(f"{email or 'no email'} is not the owner")
+    return email
+
+
+def _forbidden(why: str, request: Request) -> PlainTextResponse:
+    log.warning("denied %s %s%s: %s", request.method, request.headers.get("host"), request.url.path, why)
+    return PlainTextResponse("Forbidden", status_code=403)
 
 
 async def board_guard(request: Request, call_next):
     host = (request.headers.get("host") or "").split(":")[0].lower()
-    if host not in LOCAL_HOSTS:
-        return PlainTextResponse("Forbidden", status_code=403)
-    return await call_next(request)
+    via_cloudflare = "cf-connecting-ip" in request.headers or "cf-ray" in request.headers
+    path = request.url.path
+
+    if host in LOCAL_HOSTS and not via_cloudflare:
+        return await call_next(request)
+    if host == MCP_HOST:
+        if path.startswith(MCP_PATHS):
+            return await call_next(request)
+        return PlainTextResponse("Not found", status_code=404)
+    if host == BOARD_HOST:
+        token = request.headers.get("cf-access-jwt-assertion") or request.cookies.get("CF_Authorization")
+        if not token:
+            return _forbidden("no Access token", request)
+        try:
+            request.state.user = verify_access_jwt(token)
+        except (jwt.PyJWTError, ValueError) as e:
+            return _forbidden(str(e), request)
+        return await call_next(request)
+    return _forbidden("unknown host", request)

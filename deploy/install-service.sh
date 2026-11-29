@@ -1,5 +1,6 @@
 #!/bin/zsh
-# Install / reload the Watson service as a launchd agent (com.watson.service).
+# Install / reload Watson's launchd agents: com.watson.service and
+# com.watson.cloudflared (the Cloudflare Tunnel, once data/cloudflared/config.yml exists).
 #
 # launchd runs Watson.app/Contents/MacOS/Watson (a launcher inside a minimal
 # app bundle, id com.watson) so macOS lists it as "Watson" in Login Items &
@@ -9,8 +10,6 @@
 set -euo pipefail
 ROOT=${0:A:h:h}
 APP=$ROOT/Watson.app
-LABEL=com.watson.service
-PLIST=~/Library/LaunchAgents/$LABEL.plist
 
 # -- Watson.app --------------------------------------------------------------
 rm -rf "$APP"
@@ -46,28 +45,38 @@ chmod +x "$APP/Contents/MacOS/Watson"
 codesign --force --sign - "$APP" >/dev/null
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP"
 
-# -- launchd agent -----------------------------------------------------------
-cat > "$PLIST" <<PLIST
+# -- launchd agents ----------------------------------------------------------
+# install_agent LABEL MODE LOGNAME
+install_agent() {
+  local label=$1 mode=$2 logname=$3 plist=~/Library/LaunchAgents/$1.plist
+  cat > "$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>$LABEL</string>
+  <key>Label</key><string>$label</string>
   <key>AssociatedBundleIdentifiers</key><array><string>com.watson</string></array>
   <key>ProgramArguments</key>
-  <array><string>$APP/Contents/MacOS/Watson</string><string>service</string></array>
+  <array><string>$APP/Contents/MacOS/Watson</string><string>$mode</string></array>
   <key>WorkingDirectory</key><string>$ROOT</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>15</integer>
   <key>EnvironmentVariables</key>
   <dict><key>PATH</key><string>$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
-  <key>StandardOutPath</key><string>$ROOT/data/logs/service.out.log</string>
-  <key>StandardErrorPath</key><string>$ROOT/data/logs/service.err.log</string>
+  <key>StandardOutPath</key><string>$ROOT/data/logs/$logname.out.log</string>
+  <key>StandardErrorPath</key><string>$ROOT/data/logs/$logname.err.log</string>
 </dict>
 </plist>
 PLIST
-launchctl bootout gui/$(id -u)/$LABEL 2>/dev/null || true
-for i in {1..30}; do launchctl print gui/$(id -u)/$LABEL >/dev/null 2>&1 || break; sleep 1; done
-launchctl bootstrap gui/$(id -u) "$PLIST"
-echo "Loaded $LABEL via $APP"
+  launchctl bootout gui/$(id -u)/$label 2>/dev/null || true
+  for i in {1..30}; do launchctl print gui/$(id -u)/$label >/dev/null 2>&1 || break; sleep 1; done
+  launchctl bootstrap gui/$(id -u) "$plist"
+  echo "Loaded $label ($mode)"
+}
+
+install_agent com.watson.service service service
+# The tunnel agent is installed once the tunnel exists (deploy step 4).
+if [[ -f $ROOT/data/cloudflared/config.yml ]]; then
+  install_agent com.watson.cloudflared tunnel cloudflared
+fi

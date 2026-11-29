@@ -57,7 +57,7 @@ watson/
   core/agenda.py   Today / This week buckets, source health (board + MCP)
   web/             board web app (served by service.py)
     routes.py      pages (Jinja) + /api JSON writes (need X-Watson: 1 header)
-    auth.py        access guard (localhost only until Cloudflare Access JWT is configured)
+    auth.py        host/access guard: localhost, board (Access JWT), MCP host (MCP paths only)
     templates/     base.html, _macros.html, one template per view
     static/        app.css (mobile-first, light/dark), app.js (vanilla: drag, forms)
   ai.py            claude -p wrapper: ask_json(prompt, schema), no tools
@@ -178,7 +178,7 @@ Built in this order, each step tested end to end before the next:
 1. [x] Data store + core + CLI
 2. [x] Git source (mirror, 10-min fetch, hash check, TASKS.md parser, AI fallback, dedup)
 3. [x] Board web app
-4. [ ] Cloudflare Tunnel + Access (watson.awade.sh) with JWT check in app
+4. [x] Cloudflare Tunnel + Access (watson.awade.sh) with JWT check in app
 5. [ ] MCP server (watson-mcp.awade.sh/mcp, OAuth)
 6. [ ] claude.ai Project "Watson" + 8:00 IST morning task
 
@@ -188,7 +188,25 @@ Built in this order, each step tested end to end before the next:
   `AssociatedBundleIdentifiers = com.watson`, so App Background Activity
   shows "Watson". Re-run `deploy/install-service.sh` after changing it.
 - Restart after code changes: `launchctl kickstart -k gui/$(id -u)/com.watson.service`.
-- Logs: `data/logs/watson.log`, `data/logs/service.*.log`.
+- Logs: `data/logs/watson.log`, `data/logs/service.*.log`, `data/logs/cloudflared.*.log`.
+
+## Public access (Cloudflare)
+
+- Tunnel `watson` (id ee2b1ed8-a595-4107-be7b-46090463f5c7, account SimplifyS
+  Digital, zone awade.sh). Config, credentials and origin cert live in
+  `data/cloudflared/` (gitignored). Both hostnames go to `127.0.0.1:8766`;
+  `watson/web/auth.py` routes by Host.
+- `watson.awade.sh` (board): Cloudflare Access app `watson`, team
+  `simplifys.cloudflareaccess.com`, policy "Only Awadesh"
+  (awadesh@simplifys.com). Login: one-time PIN (Google IdP can be added later
+  without app changes). The app re-verifies the `Cf-Access-Jwt-Assertion` JWT
+  (signature via team JWKS, `aud`, `iss`, owner email); config in `.env`:
+  `WATSON_ACCESS_TEAM_DOMAIN`, `WATSON_ACCESS_AUD`, `WATSON_OWNER_EMAIL`.
+  Missing config = nobody gets in.
+- `watson-mcp.awade.sh` (MCP): not behind Access; only `/mcp`, `/.well-known/`,
+  `/oauth/`, `/hooks/` are served, everything else 404.
+- Requests carrying Cloudflare headers (`Cf-Ray`, `Cf-Connecting-IP`) are never
+  treated as local, whatever their Host.
 
 ## Board
 

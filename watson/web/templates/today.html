@@ -1,6 +1,5 @@
 {% extends "base.html" %}{% from "_macros.html" import task_rows %}
-{% block title %}Today<p class="small muted" style="margin-top:2rem"><a href="/activity">Activity &amp; sync runs</a></p>
-{% endblock %}
+{% block title %}Today{% endblock %}
 {% block content %}
 <div class="row"><h1>Today <span class="muted small">{{ agenda.today }}</span></h1><span class="spacer"></span>
   <a class="btn primary" href="/tasks/new">+ Task</a></div>
