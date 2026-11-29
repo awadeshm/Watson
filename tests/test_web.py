@@ -80,12 +80,13 @@ def test_board_requires_owner_access_jwt(client, monkeypatch):
     c.cookies.set("CF_Authorization", token())
     assert c.get("/today", headers={"Host": "watson.awade.sh"}).status_code == 200
     c.cookies.clear()
-    # A board user sees the board but not Settings or the MCP consent page
+    # A board user gets the board and the MCP consent page, but not Settings
     monkeypatch.setenv("WATSON_BOARD_USERS", "pal@example.com")
     h = {"Host": "watson.awade.sh", "Cf-Ray": "x", "Cf-Access-Jwt-Assertion": token(email="pal@example.com")}
     assert c.get("/today", headers=h).status_code == 200
     assert c.get("/settings", headers=h).status_code == 403
-    assert c.get("/oauth/authorize", headers=h).status_code == 403
+    assert c.get("/oauth/google/callback", headers=h).status_code == 403
+    assert c.get("/oauth/authorize", headers=h).status_code != 403
     assert get(token(email="someone@else.com")) == 403
 
 

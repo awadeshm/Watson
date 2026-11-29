@@ -301,8 +301,9 @@ Every task file (and TASKS.md below the frontmatter) uses these sections:
   `simplifys.cloudflareaccess.com`, policy "Awadesh + Sanchit"
   (awadesh@simplifys.com, sanchit@neo42.co). Other emails must be in both the
   policy and `WATSON_BOARD_USERS` (.env, comma-separated); they get the board
-  but not Settings, Google connect or the MCP consent page (owner only), and
-  their edits are logged as me/board. Session 1 week. Login: one-time PIN (Google IdP can be added later
+  and can connect their own Claude (MCP consent page), but not Settings or
+  Google connect (owner only); their edits are logged as me. Their MCP
+  connections show (and can be revoked) in Settings. Session 1 week. Login: one-time PIN (Google IdP can be added later
   without app changes). The app re-verifies the `Cf-Access-Jwt-Assertion` JWT
   (signature via team JWKS, `aud`, `iss`, owner or board-user email); config in `.env`:
   `WATSON_ACCESS_TEAM_DOMAIN`, `WATSON_ACCESS_AUD`, `WATSON_OWNER_EMAIL`, `WATSON_BOARD_USERS`.

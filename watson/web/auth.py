@@ -7,7 +7,7 @@ headers: admin access on this Mac) or through the Cloudflare Tunnel:
   check we verify the Access JWT (Cf-Access-Jwt-Assertion): signature against
   the team's JWKS, audience = the Access application's AUD tag, and the email
   must be WATSON_OWNER_EMAIL or in WATSON_BOARD_USERS (comma-separated; board
-  only: Settings, Google connect and the MCP consent page stay owner-only).
+  and the MCP consent page; Settings and Google connect stay owner-only).
   Missing config means nobody gets in.
 - watson-mcp.awade.sh (MCP, not behind Access): only OAuth metadata, client
   registration, the token endpoint, the HMAC-signed GitHub webhook and /mcp,
@@ -34,7 +34,7 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1"}
 BOARD_HOST = os.environ.get("WATSON_BOARD_HOST", "watson.awade.sh")
 MCP_HOST = os.environ.get("WATSON_MCP_HOST", "watson-mcp.awade.sh")
 MCP_OPEN_PATHS = ("/.well-known/oauth-", "/oauth/register", "/oauth/token", "/hooks/")
-OWNER_ONLY_PATHS = ("/settings", "/oauth/", "/google/", "/api/google/", "/api/connector/")
+OWNER_ONLY_PATHS = ("/settings", "/oauth/google/", "/google/", "/api/google/", "/api/connector/")
 
 
 def _config() -> tuple[str, str, str]:
