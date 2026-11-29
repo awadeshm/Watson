@@ -4,6 +4,7 @@
 {% block content %}
 <div class="mb-2 flex items-center gap-1.5 text-sm muted">
   <a class="inline-flex items-center gap-1.5 hover:text-zinc-900 dark:hover:text-white" href="/projects/{{ task.project_slug }}">{{ project_mark(task.project_icon, task.project_key, 'size-5 rounded-md text-[8px]') }}{{ task.project_name }}</a>
+  {% if task.parent_ref %}{{ icon('chevron', 'size-3.5') }}<a class="min-w-0 truncate hover:text-zinc-900 dark:hover:text-white" href="/tasks/{{ task.parent_ref }}" title="Parent task"><span class="font-mono text-xs">{{ task.parent_ref }}</span> {{ task.parent_title }}</a>{% endif %}
   {{ icon('chevron', 'size-3.5') }}<span class="font-mono text-xs">{{ task.ref }}</span>
 </div>
 <h1 class="page-title max-w-3xl leading-tight">{{ task.title }}</h1>
@@ -18,6 +19,27 @@
 {% endif %}
 
 <div class="grid items-start gap-6 lg:grid-cols-[1fr_360px]">
+  <div class="min-w-0 space-y-6">
+  {% if not task.parent_id %}
+  <section>
+    <h2 class="section-title mt-0! mb-2">Subtasks{% if subtasks %} <span class="normal-case tracking-normal muted">· {{ subtasks|selectattr('status', 'equalto', 'done')|list|length }} of {{ subtasks|length }} done</span>{% endif %}</h2>
+    <div class="surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
+      {% for s in subtasks %}{% set done = s.status == 'done' %}
+      <div class="flex items-center gap-2.5 px-3.5 py-2">
+        <button type="button" class="grid size-5 shrink-0 place-items-center rounded-md ring-1 {{ 'bg-emerald-500 text-white ring-emerald-500' if done else 'text-transparent ring-zinc-300 hover:ring-zinc-500 dark:ring-white/20' }}"
+          data-post="/api/tasks/{{ s.ref }}" data-body='{{ {"status": "todo" if done else "done"}|tojson }}' title="{{ 'Mark not done' if done else 'Mark done' }}">{{ icon('check', 'size-3.5') }}</button>
+        <a class="min-w-0 flex-1 truncate {{ 'muted line-through' if done }} hover:text-indigo-600" href="/tasks/{{ s.ref }}">{{ s.title }}</a>
+        <span class="flex shrink-0 flex-wrap items-center gap-1.5">{{ chips(s, show_project=false) }}{% if s.status not in ('todo', 'done') %}{{ status_pill(s) }}{% endif %}</span>
+      </div>
+      {% endfor %}
+      <form class="flex gap-2 px-3.5 py-2" data-create data-endpoint="/api/tasks" data-redirect="/tasks/{{ task.ref }}">
+        <input type="hidden" name="parent" value="{{ task.ref }}">
+        <input class="input h-8! text-sm" name="title" required placeholder="Add a subtask…">
+        <button class="btn h-8 shrink-0 text-xs" type="submit">{{ icon('plus', 'size-3.5') }}Add</button>
+      </form>
+    </div>
+  </section>
+  {% endif %}
   <form class="surface grid grid-cols-2 gap-4 p-5" data-edit data-endpoint="/api/tasks/{{ task.ref }}" data-redirect="/tasks/{ref}">
     <div class="col-span-2">{{ lbl('title', 'Title') }}<input class="input" name="title" value="{{ task.title }}" required>
       {% if task.source_id %}<p class="mt-1.5 text-xs muted">Watson keeps the title in sync with the source.</p>{% endif %}</div>
@@ -34,6 +56,7 @@
       <span class="text-xs muted">Fields marked <span class="font-semibold text-indigo-600 dark:text-indigo-300">YOURS</span> are never changed by Watson (it may only move status forward).</span>
     </div>
   </form>
+  </div>
 
   <div class="space-y-3">
     {% if task.details %}

@@ -193,3 +193,27 @@ def test_auto_archive_after_a_week(conn):
 def test_done_date_from_task_file():
     items = tasksmd.parse_file("TASKS.md", "## Done\n- [x] Shipped · done: 2026-06-22\n- [x] Other\n")
     assert [i.done_date for i in items] == ["2026-06-22", None]
+
+
+def test_subtasks(conn, project):
+    from watson.core import WatsonError
+    pdf_key = lambda _c: "PE"
+    projects.create_project(conn, me("t"), "Other", "client", key="OT")
+    parent = tasks.add_task(conn, me("board"), "Launch site", project=pdf_key(conn))
+    s1 = tasks.add_task(conn, me("board"), "Write copy", parent=parent["ref"])
+    s2 = tasks.add_task(conn, me("board"), "Pick fonts", parent=parent["ref"], project="OT")  # parent's project wins
+    assert s1["parent_ref"] == parent["ref"] and s2["project_id"] == parent["project_id"]
+    with pytest.raises(WatsonError):  # one level deep
+        tasks.add_task(conn, me("board"), "Too deep", parent=s1["ref"])
+    tasks.update_task(conn, me("board"), s1["ref"], status="done")
+    p = tasks.get_task(conn, parent["ref"])
+    assert (p["n_subtasks"], p["n_subtasks_done"]) == (2, 1)
+    assert parent["id"] in {t["id"] for t in tasks.list_tasks(conn, top_level=True)}
+    assert s2["id"] not in {t["id"] for t in tasks.list_tasks(conn, top_level=True)}
+    # Moving the parent takes its subtasks along (new IDs, still its subtasks)
+    tasks.update_task(conn, me("board"), parent["ref"], project_id="OT")
+    kids = tasks.list_tasks(conn, parent=parent["id"], include_closed=True)
+    assert {k["ref"][:2] for k in kids} == {"OT"} and all(k["parent_id"] == parent["id"] for k in kids)
+    # Moving a subtask on its own makes it a top-level task there
+    tasks.update_task(conn, me("board"), kids[0]["ref"], project_id=pdf_key(conn))
+    assert tasks.get_task(conn, kids[0]["id"])["parent_id"] is None

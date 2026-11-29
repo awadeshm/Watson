@@ -12,7 +12,6 @@
     <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-zinc-400">{{ icon('search', 'size-4') }}</span>
     <input class="input pl-9" name="q" value="{{ f.q }}" placeholder="Search tasks">
   </label>
-  <select class="input lg:w-40" name="project" onchange="this.form.submit()"><option value="">All projects</option>{% for p in projects %}<option value="{{ p.slug }}" {{ 'selected' if f.project == p.slug }}>{{ p.name }}</option>{% endfor %}</select>
   <select class="input lg:w-40" name="status" onchange="this.form.submit()">
     {% for k, v in [('open','Open'),('all','All'),('review','Removed from source'),('closed','Done + archived')] %}<option value="{{ k }}" {{ 'selected' if f.status == k }}>{{ v }}</option>{% endfor %}
     {% for k, v in STATUSES.items() %}<option value="{{ k }}" {{ 'selected' if f.status == k }}>{{ v }}</option>{% endfor %}

@@ -135,3 +135,27 @@ def test_inbox_page_moves_tasks_and_done_is_never_overdue(client):
     c.post(f"/api/tasks/{moved}", json={"status": "done"}, headers=H)
     board = c.get("/board?project=pdfeddie").text
     assert "Overdue" not in board and "Done today" in board
+
+
+def test_project_pick_persists_across_pages(client):
+    c, conn, t = client
+    other = tasks.add_task(conn, me("t"), "Inbox thing")
+    assert other["ref"] in c.get("/list").text
+    c.get("/board?project=pdfeddie")  # pick in the header
+    for path in ("/list", "/today", "/board"):
+        html = c.get(path).text
+        assert other["ref"] not in html, path
+    assert 'value="pdfeddie" selected' in c.get("/projects").text  # shown on every page
+    c.get("/list?project=")  # All projects
+    assert other["ref"] in c.get("/list").text
+
+
+def test_subtasks_on_task_page_and_board(client):
+    c, conn, t = client
+    r = c.post("/api/tasks", json={"title": "Check fonts", "parent": t["ref"]}, headers=H)
+    sub = r.json()["ref"]
+    page = c.get(f"/tasks/{t['ref']}").text
+    assert "Check fonts" in page and "Add a subtask" in page and "0/1" in page
+    assert t["ref"] in c.get(f"/tasks/{sub}").text  # breadcrumb back to the parent
+    board = c.get("/board").text
+    assert t["ref"] in board and f'data-ref="{sub}"' not in board  # board shows parents only

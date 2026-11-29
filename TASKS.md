@@ -17,6 +17,8 @@ task_files:
 ## Deferred
 
 ## Done
+- [x] Subtasks: add and tick them on the task page, progress on board cards · done: 2026-11-29
+- [x] Project picker in the top bar, remembered across pages · done: 2026-11-29
 - [x] Inbox triage page: move tasks to projects one by one, in bulk, or from AI suggestions · done: 2026-11-29
 - [x] Done tasks no longer show as overdue · done: 2026-11-29
 - [x] Move Activity & logs into Settings · done: 2026-11-29

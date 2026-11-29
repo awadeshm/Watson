@@ -98,6 +98,7 @@ def watson_may_set(task: dict, field: str, value) -> bool:
 def _task_dict(row: sqlite3.Row) -> dict:
     d = dict(row)
     d["ref"] = f"{d['project_key']}-{d['number']}"
+    d["parent_ref"] = f"{d['project_key']}-{d['parent_number']}" if d.get("parent_number") else None
     d["user_fields"] = json.loads(d["user_fields"])
     d["auto_detected"] = bool(d["auto_detected"])
     d["removed_from_source"] = bool(d["removed_from_source"])
@@ -110,8 +111,12 @@ def _task_dict(row: sqlite3.Row) -> dict:
 _SELECT = (
     "SELECT t.*, p.name AS project_name, p.slug AS project_slug, p.priority AS project_priority,"
     " p.key AS project_key, p.icon AS project_icon, p.url AS project_url,"
-    " p.type AS project_type, s.kind AS source_kind, s.name AS source_name"
+    " p.type AS project_type, s.kind AS source_kind, s.name AS source_name,"
+    " pt.number AS parent_number, pt.title AS parent_title,"
+    " (SELECT COUNT(*) FROM tasks c WHERE c.parent_id = t.id AND c.status != 'archived') AS n_subtasks,"
+    " (SELECT COUNT(*) FROM tasks c WHERE c.parent_id = t.id AND c.status = 'done') AS n_subtasks_done"
     " FROM tasks t LEFT JOIN projects p ON p.id = t.project_id"
+    " LEFT JOIN tasks pt ON pt.id = t.parent_id"
     " LEFT JOIN sources s ON s.id = t.source_id"
 )
 
@@ -151,7 +156,8 @@ def list_tasks(conn: sqlite3.Connection, project: str | int | None = None,
                status: str | list[str] | None = None, include_closed: bool = False,
                due_by: str | None = None, planned_by: str | None = None,
                removed_only: bool = False, search: str | None = None,
-               source_id: int | None = None) -> list[dict]:
+               source_id: int | None = None, top_level: bool = False,
+               parent: str | int | None = None) -> list[dict]:
     """Filtered task list, sorted by project priority, task priority, due date.
     Other people's private projects (their Inbox) are left out."""
     from watson.core import users
@@ -173,6 +179,10 @@ def list_tasks(conn: sqlite3.Connection, project: str | int | None = None,
         sql += " AND t.removed_from_source = 1"
     if source_id is not None:
         sql, args = sql + " AND t.source_id = ?", [*args, source_id]
+    if top_level:
+        sql += " AND t.parent_id IS NULL"
+    if parent is not None:
+        sql, args = sql + " AND t.parent_id = ?", [*args, resolve_ref(conn, parent)]
     if search:
         sql += " AND (t.title LIKE ? OR t.notes LIKE ? OR t.details LIKE ?)"
         args += [f"%{search}%"] * 3
@@ -191,14 +201,20 @@ def sort_key(t: dict):
 
 
 def add_task(conn: sqlite3.Connection, actor: Actor, title: str, project: str | int | None = None,
-             **fields) -> dict:
-    """A manual task I add (board, chat or CLI). Everything I pass is mine."""
+             parent: str | int | None = None, **fields) -> dict:
+    """A manual task I add (board, chat or CLI). Everything I pass is mine.
+    parent: a task ID; the new task becomes its subtask, in the same project."""
     unknown = set(fields) - EDITABLE_TASK_FIELDS
     if unknown:
         raise WatsonError(f"Unknown task field(s): {', '.join(sorted(unknown))}")
     fields = _normalize(conn, {k: v for k, v in fields.items() if v not in (None, "")})
     fields["title"] = _normalize(conn, {"title": title})["title"]
-    if project not in (None, ""):
+    if parent not in (None, ""):
+        p = get_task(conn, parent)
+        if p["parent_id"]:
+            raise WatsonError(f"{p['ref']} is itself a subtask; add it to {p['parent_ref']} instead")
+        fields["parent_id"], fields["project_id"] = p["id"], p["project_id"]
+    elif project not in (None, ""):
         fields["project_id"] = get_project(conn, project)["id"]
     elif not fields.get("project_id"):
         fields["project_id"] = inbox(conn, actor)["id"]
@@ -276,6 +292,8 @@ def update_task(conn: sqlite3.Connection, actor: Actor, ref: str | int, run_id: 
             conn.execute("INSERT OR IGNORE INTO task_aliases (ref, task_id, created_at)"
                          " VALUES (?,?,?)", (task["ref"], task["id"], now()))
             sets["number"] = _next_number(conn, sets["project_id"])
+            if task["parent_id"]:  # a subtask moved on its own becomes a top-level task there
+                sets["parent_id"] = None
         conn.execute(f"UPDATE tasks SET {', '.join(f'{k} = ?' for k in sets)} WHERE id = ?",
                      (*sets.values(), task["id"]))
         action = "archive" if sets.get("status") == "archived" else "update"
@@ -284,6 +302,11 @@ def update_task(conn: sqlite3.Connection, actor: Actor, ref: str | int, run_id: 
             # I closed it myself: the "removed from source" question is answered.
             reviews.auto_resolve(conn, "removed_from_source", task["id"],
                                  "done" if sets["status"] == "done" else "archive")
+    if "project_id" in sets:  # subtasks follow their parent
+        for child in conn.execute("SELECT id FROM tasks WHERE parent_id = ?", (task["id"],)).fetchall():
+            update_task(conn, actor, child["id"], run_id=run_id, project_id=sets["project_id"])
+            with transaction(conn):
+                conn.execute("UPDATE tasks SET parent_id = ? WHERE id = ?", (task["id"], child["id"]))
     return applied
 
 

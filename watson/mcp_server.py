@@ -60,7 +60,8 @@ def _task(t: dict, detail: bool = False) -> dict:
            "due": t["due_date"], "planned": t["planned_date"], "effort_hours": t["effort_hours"],
            "overdue": t["overdue"] or None, "blocked_reason": t["blocked_reason"],
            "removed_from_source": t["removed_from_source"] or None,
-           "source_url": t["source_url"]}
+           "source_url": t["source_url"], "parent": t.get("parent_ref"),
+           "subtasks_done": f"{t['n_subtasks_done']}/{t['n_subtasks']}" if t.get("n_subtasks") else None}
     if detail:
         out.update(notes=t["notes"] or None, details=t["details"] or None,
                    yours=sorted(FIELD_NAMES.get(f, f) for f in t["user_fields"]) or None, auto_detected=t["auto_detected"],
@@ -168,9 +169,15 @@ def get_project(project: str, include_done: bool = False) -> dict:
 
 @server.tool(annotations=READ)
 def get_task(task: str) -> dict:
-    """Full detail of one task by ID (e.g. PE-12): notes, source details, which fields are yours."""
+    """Full detail of one task by ID (e.g. PE-12): notes, source details, which fields
+    are yours, its parent and its subtasks."""
     with _conn() as conn:
-        return _task(_call(tasks.get_task, conn, task), detail=True)
+        t = _call(tasks.get_task, conn, task)
+        out = _task(t, detail=True)
+        if t["n_subtasks"]:
+            out["subtasks"] = [_task(s) for s in tasks.list_tasks(conn, parent=t["id"], include_closed=True)
+                               if s["status"] != "archived"]
+        return out
 
 
 @server.tool(annotations=READ)
@@ -238,12 +245,13 @@ def plan_day(hours: float, constraints: str = "") -> dict:
 def add_task(title: str, project: str | None = None, priority: str | None = None,
              due: str | None = None, planned: str | None = None, status: str = "todo",
              notes: str | None = None, effort_hours: float | None = None,
-             blocked_reason: str | None = None) -> dict:
-    """Add a task. project: name, slug or key (omit for Inbox). priority:
+             blocked_reason: str | None = None, parent: str | None = None) -> dict:
+    """Add a task. parent: a task ID (e.g. PE-12) to add this as its subtask (same
+    project; one level deep). project: name, slug or key (omit for Inbox). priority:
     urgent/high/medium/low. due/planned: YYYY-MM-DD. status: todo, in_progress,
     blocked, deferred or done. Returns the new task with its ID."""
     with _conn() as conn:
-        t = _call(tasks.add_task, conn, ME, title, project=project, priority=priority, due_date=due,
+        t = _call(tasks.add_task, conn, ME, title, project=project, parent=parent, priority=priority, due_date=due,
                   planned_date=planned, status=status, notes=notes, effort_hours=effort_hours,
                   blocked_reason=blocked_reason)
         return _task(t, detail=True)

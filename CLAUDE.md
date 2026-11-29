@@ -154,6 +154,11 @@ data/              gitignored: watson.db, repos/ (mirrors), logs/
   `project_id` (NULL for cross-project sources like a mailbox), `config` (JSON,
   incl. my confirmed task-file list), `state` (JSON cursor), health fields.
 - `tasks`: statuses `todo|in_progress|blocked|deferred|done|archived`.
+  `parent_id` (migration 010): subtasks, one level deep, always in the parent's
+  project (`add_task(parent=...)`); they are ordinary tasks with their own IDs.
+  Moving a parent moves its subtasks; moving a subtask alone detaches it. The
+  Board shows top-level tasks with a done/total chip; the task page lists and
+  adds subtasks.
 - `task_links`: ID mapping task <-> source item (ref, source title, fingerprint, raw).
 - `snapshots`: raw source content, stored only when the content hash changes.
 - `runs`, `activity`, `reviews`.
@@ -382,6 +387,10 @@ left edge (`data-pri` + `pri_attr` macro: red urgent, orange high, indigo
 medium, grey low), with a legend on Board and List; overdue is the chip only. Done/archived tasks
 never show due/overdue chips, only "Done <date>" (app.js hides them on drag to Done). Pages are up to 1600px wide;
 the Board uses the full window (`{% block width %}`).
+
+Header project picker (all pages): scopes Today, Board and List to one project;
+`?project=<slug>` sets it and a cookie (`watson_project`) remembers it; on other
+pages picking a project opens the Board. `routes._scope()`.
 
 Edit forms send only the fields that changed, so only those become mine.
 History shows who made each change (`who` macro: "You" or the person's first name).

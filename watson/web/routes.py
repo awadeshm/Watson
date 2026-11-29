@@ -64,6 +64,23 @@ templates.env.filters["ist_date"] = _ist_date
 templates.env.filters["ago"] = lambda ts: (ts or "")[:16].replace("T", " ") + (" UTC" if ts else "")
 
 
+SCOPE_COOKIE = "watson_project"
+
+
+def _scope(request: Request, conn: sqlite3.Connection) -> dict | None:
+    """The project picked in the header (?project=slug, else remembered in a cookie);
+    None = all projects. Today, Board and List show only that project."""
+    ref = request.query_params.get("project")
+    if ref is None:
+        ref = request.cookies.get(SCOPE_COOKIE, "")
+    if not ref:
+        return None
+    try:
+        return projects.get_project(conn, ref)
+    except WatsonError:
+        return None  # gone, or not visible to me
+
+
 def page(request: Request, conn: sqlite3.Connection, name: str, **ctx) -> HTMLResponse:
     from watson.core import users
     viewer = users.acting_user()
@@ -72,9 +89,19 @@ def page(request: Request, conn: sqlite3.Connection, name: str, **ctx) -> HTMLRe
                is_owner=users.is_owner(viewer) or not viewer)
     from watson.core import inbox
     ctx.update(inbox_count=inbox.count(conn))
+    scope = _scope(request, conn)
+    ctx.update(scope=scope, scope_projects=projects.list_projects(conn), scoped=name in ("today", "board", "list"))
     ctx.update(request=request, health=agenda.health(conn),
                review_count=len(reviews.list_reviews(conn)), active=ctx.get("active", name))
-    return templates.TemplateResponse(request, f"{name}.html", ctx)
+    response = templates.TemplateResponse(request, f"{name}.html", ctx)
+    if "project" in request.query_params:  # remember the pick across pages (a year; "" clears it)
+        slug = scope["slug"] if scope else ""
+        if slug:
+            response.set_cookie(SCOPE_COOKIE, slug, max_age=365 * 86400, httponly=True, samesite="lax",
+                                secure="cf-ray" in request.headers)
+        else:
+            response.delete_cookie(SCOPE_COOKIE)
+    return response
 
 
 # -- pages -------------------------------------------------------------------
@@ -87,7 +114,9 @@ def home():
 @router.get("/today", response_class=HTMLResponse)
 def today_page(request: Request, conn=Depends(get_conn)):
     from watson.sources import calendar
-    return page(request, conn, "today", agenda=agenda.agenda(conn), missing_notes=calendar.missing_notes(conn))
+    scope = _scope(request, conn)
+    return page(request, conn, "today", agenda=agenda.agenda(conn, project_id=scope["id"] if scope else None),
+                missing_notes=[] if scope else calendar.missing_notes(conn))
 
 
 @router.get("/inbox", response_class=HTMLResponse)
@@ -118,9 +147,9 @@ def project_page(ref: str, request: Request, conn=Depends(get_conn)):
 
 
 @router.get("/board", response_class=HTMLResponse)
-def board_page(request: Request, project: str | None = None, conn=Depends(get_conn)):
-    proj = _or_404(projects.get_project, conn, project) if project else None
-    rows = tasks.list_tasks(conn, project=proj["id"] if proj else None, include_closed=True)
+def board_page(request: Request, conn=Depends(get_conn)):
+    proj = _scope(request, conn)
+    rows = tasks.list_tasks(conn, project=proj["id"] if proj else None, include_closed=True, top_level=True)
     recent = (date.fromisoformat(db.today()) - timedelta(days=14)).isoformat()
     columns = {s: [] for s in ("todo", "in_progress", "blocked", "deferred", "done")}
     for t in rows:
@@ -128,8 +157,7 @@ def board_page(request: Request, project: str | None = None, conn=Depends(get_co
             continue  # Done column shows the last 14 days
         if t["status"] in columns:
             columns[t["status"]].append(t)
-    return page(request, conn, "board", columns=columns, project=proj,
-                projects=projects.list_projects(conn))
+    return page(request, conn, "board", columns=columns, project=proj)
 
 
 SORTS = {
@@ -145,12 +173,14 @@ SORTS = {
 
 
 @router.get("/list", response_class=HTMLResponse)
-def list_page(request: Request, project: str = "", status: str = "open", priority: str = "",
+def list_page(request: Request, status: str = "open", priority: str = "",
               q: str = "", origin: str = "", sort: str = "", dir: str = "asc",
               conn=Depends(get_conn)):
     statuses = {"open": None, "all": list(STATUSES), "closed": ["done", "archived"],
                 "review": None}.get(status, [status] if status in STATUSES else None)
-    rows = tasks.list_tasks(conn, project=project or None, status=statuses,
+    scope = _scope(request, conn)
+    project = scope["slug"] if scope else ""
+    rows = tasks.list_tasks(conn, project=scope["id"] if scope else None, status=statuses,
                             removed_only=status == "review", search=q or None,
                             include_closed=status in ("all", "closed"))
     if priority:
@@ -178,7 +208,9 @@ def task_page(ref: str, request: Request, conn=Depends(get_conn)):
     links = [dict(r) for r in conn.execute(
         "SELECT l.*, s.name AS source_name FROM task_links l JOIN sources s ON s.id = l.source_id"
         " WHERE l.task_id = ?", (task["id"],))]
-    return page(request, conn, "task", active="list", task=task, links=links,
+    subtasks = [] if task["parent_id"] else tasks.list_tasks(conn, parent=task["id"], include_closed=True)
+    subtasks = [s for s in subtasks if s["status"] != "archived"]
+    return page(request, conn, "task", active="list", task=task, links=links, subtasks=subtasks,
                 projects=projects.list_projects(conn),
                 log=activity.recent(conn, "task", task["id"], limit=30))
 

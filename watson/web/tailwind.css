@@ -49,6 +49,7 @@
   a.chip { @apply hover:bg-zinc-200 dark:hover:bg-white/10; }
   .chip-overdue { @apply bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300; }
   .chip-due { @apply bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300; }
+  .chip-done { @apply bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/20; }
   .chip-warn { @apply bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300; }
   .chip-source { @apply bg-transparent ring-1 ring-zinc-200 ring-inset dark:bg-transparent dark:ring-white/10; }
   .ref { @apply font-mono text-[11px] font-medium whitespace-nowrap text-zinc-400 dark:text-zinc-500; }

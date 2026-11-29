@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Watson">
 <title>{% block title %}Watson{% endblock %} · Watson</title>
-<link rel="stylesheet" href="/static/app.css?v=24">
+<link rel="stylesheet" href="/static/app.css?v=25">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2318181b'/><text x='16' y='22.5' font-size='17' font-family='-apple-system,Helvetica,sans-serif' font-weight='700' text-anchor='middle' fill='white'>W</text></svg>">
 <script src="/static/app.js?v=7" defer></script>
 </head>
@@ -31,6 +31,13 @@
       {% endfor %}
     </nav>
     <span class="flex-1 md:hidden"></span>
+    {# Project scope for Today / Board / List; remembered across pages (cookie, set by the server) #}
+    <select class="input h-8! w-auto! max-w-44 min-w-0 shrink text-sm {{ 'ring-indigo-300! bg-indigo-50/60! dark:bg-indigo-500/10!' if scope }}"
+            aria-label="Project" title="Show one project on Today, Board and List"
+            onchange="location.href = ({{ 'location.pathname' if scoped else "'/board'" }}) + '?project=' + encodeURIComponent(this.value)">
+      <option value="">All projects</option>
+      {% for p in scope_projects %}<option value="{{ p.slug }}" {{ 'selected' if scope and scope.id == p.id }}>{{ p.name }}</option>{% endfor %}
+    </select>
     {% if is_owner %}<a href="/settings" class="btn btn-ghost size-9 px-0 {{ 'bg-zinc-100 dark:bg-white/10' if active == 'settings' }}" title="Settings & connectors">{{ icon('gear', 'size-5') }}</a>{% endif %}
     {% if viewer_name and user_names|length > 1 %}<span class="hidden rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium sm:inline dark:bg-white/10" title="Signed in as {{ viewer }}">{{ viewer_name }}</span>{% endif %}
     <button class="btn" data-post="/api/sync" title="Check all sources now">{{ icon('refresh', 'size-4') }}<span>Sync</span></button>
