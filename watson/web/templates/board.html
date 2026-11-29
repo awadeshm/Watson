@@ -1,8 +1,9 @@
-{% extends "base.html" %}{% from "_macros.html" import chips, page_header, new_task_btn %}
+{% extends "base.html" %}{% from "_macros.html" import chips, page_header, new_task_btn, pri_attr, pri_legend %}
 {% block title %}Board{% endblock %}
 {% block width %}max-w-none{% endblock %}
 {% block content %}
 {% call page_header('Board') %}
+  <span class="hidden md:inline-flex">{{ pri_legend() }}</span>
   <select class="input w-auto! min-w-44" onchange="location.href = this.value ? '/board?project=' + this.value : '/board'">
     <option value="">All projects</option>
     {% for p in projects %}<option value="{{ p.slug }}" {{ 'selected' if project and project.id == p.id }}>{{ p.name }}</option>{% endfor %}
@@ -18,7 +19,7 @@
     </div>
     <div class="col-body">
       {% for t in cards %}
-      <article class="kcard {{ 'is-overdue' if t.overdue }}" data-ref="{{ t.ref }}">
+      <article class="kcard" data-ref="{{ t.ref }}" {{ pri_attr(t) }}>
         <a class="block text-[13px] leading-[1.35] font-medium text-zinc-900 hover:text-indigo-600 dark:text-zinc-100 dark:hover:text-indigo-400" href="/tasks/{{ t.ref }}">{{ t.title }}</a>
         <div class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">{{ chips(t, show_project=not project) }}</div>
         {% if t.blocked_reason and t.status in ('blocked', 'deferred') %}<p class="mt-1 line-clamp-2 text-[11px] leading-snug muted">↳ {{ t.blocked_reason }}</p>{% endif %}

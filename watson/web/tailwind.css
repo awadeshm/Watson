@@ -81,7 +81,17 @@
   /* task rows */
   .task-row { @apply relative flex items-start gap-2.5 px-3.5 py-2 transition hover:bg-zinc-50/80 dark:hover:bg-white/[.03]; }
   .task-row + .task-row { @apply border-t border-zinc-100 dark:border-white/5; }
-  .task-row.is-overdue::before { content: ""; @apply absolute inset-y-2 left-0 w-0.5 rounded-full bg-red-500; }
+  /* priority edge: a coloured bar on the left of task rows, cards and table rows */
+  .task-row[data-pri]::before { content: ""; @apply absolute inset-y-1.5 left-0 w-[3px] rounded-r-full; }
+  .kcard[data-pri] { @apply relative overflow-hidden; }
+  .kcard[data-pri]::before { content: ""; @apply absolute inset-y-0 left-0 w-[3px]; }
+  .tbl tr[data-pri] td:first-child { box-shadow: inset 3px 0 0 var(--pri); }
+  [data-pri="urgent"] { --pri: var(--color-red-500); }
+  [data-pri="high"] { --pri: var(--color-orange-500); }
+  [data-pri="medium"] { --pri: var(--color-indigo-500); }
+  [data-pri="low"] { --pri: var(--color-zinc-300); }
+  [data-pri]::before { background: var(--pri); }
+  .pri-swatch { @apply inline-block h-3 w-[3px] rounded-full; background: var(--pri); }
 
   /* kanban (hooks used by app.js: .kanban .col .col-body .kcard .count) */
   .kanban { @apply -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:px-6
@@ -93,7 +103,6 @@
                   dark:bg-zinc-900 dark:ring-white/10 dark:hover:ring-white/20;
           touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; }
   .kcard a, .kcard img { -webkit-user-drag: none; }
-  .kcard.is-overdue { @apply ring-red-300 dark:ring-red-500/40; }
   .kcard.dragging { @apply opacity-30; }
   .kcard select { @apply mt-2 hidden h-8 text-xs; }
   @media (hover: none) { .kcard select { @apply block; } .kcard { @apply cursor-default; } }
@@ -105,7 +114,6 @@
   .tbl th a { @apply inline-flex items-center gap-1 hover:text-zinc-900 dark:hover:text-zinc-100; }
   .tbl td { @apply border-t border-zinc-100 px-4 py-3 align-top dark:border-white/5; }
   .tbl tbody tr { @apply transition hover:bg-zinc-50/80 dark:hover:bg-white/[.03]; }
-  .tbl tr.is-overdue td:first-child { @apply shadow-[inset_2px_0_0_var(--color-red-500)]; }
 
   /* fold: secondary details (repos, history, source) hidden until expanded */
   .fold > summary { @apply flex cursor-pointer list-none items-center gap-1.5 py-1.5 text-xs font-semibold tracking-wider text-zinc-500 uppercase select-none hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100; }

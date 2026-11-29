@@ -50,7 +50,6 @@
 
 {% macro chips(t, show_project=true, show_source=false) -%}
   <span class="ref">{{ t.ref }}</span>
-  {% if t.priority %}<span class="prio prio-{{ t.priority }}">{{ PRIORITIES[t.priority] }}</span>{% endif %}
   {% if show_project and t.project_name %}<a class="chip pl-1" href="/projects/{{ t.project_slug }}">{% if t.project_icon and t.project_icon != 'none' %}<img src="/icons/{{ t.project_icon }}" alt="" class="size-3.5 rounded-sm bg-white object-contain" loading="lazy">{% else %}<span class="pl-1"></span>{% endif %}{{ t.project_name }}</a>{% endif %}
   {% if t.overdue %}<span class="chip chip-overdue">Overdue · {{ t.due_date | relday }}</span>
   {% elif t.due_date %}<span class="chip chip-due">Due {{ t.due_date | relday }}</span>{% endif %}
@@ -58,6 +57,17 @@
   {% if t.effort_hours %}<span class="chip">{{ '%g' % t.effort_hours }}h</span>{% endif %}
   {% if t.removed_from_source %}<span class="chip chip-warn">Removed from source</span>{% endif %}
   {% if show_source and t.auto_detected and t.source_url %}<a class="chip chip-source" href="{{ t.source_url }}" target="_blank" rel="noopener" title="Auto-detected from {{ t.source_name }}">{{ icon('external', 'size-3') }}source</a>{% endif %}
+{%- endmacro %}
+
+{# Priority as a coloured left edge (see .task-row/.kcard[data-pri]); name on hover. #}
+{% macro pri_attr(t) -%}
+{% if t.priority %}data-pri="{{ t.priority }}" title="{{ PRIORITIES[t.priority] }} priority"{% endif %}
+{%- endmacro %}
+
+{% macro pri_legend() -%}
+<span class="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] muted">
+  {% for k, v in PRIORITIES.items() %}<span class="inline-flex items-center gap-1" data-pri="{{ k }}"><span class="pri-swatch"></span>{{ v }}</span>{% endfor %}
+</span>
 {%- endmacro %}
 
 {% macro status_pill(t) -%}
@@ -68,7 +78,7 @@
   {% if rows %}
   <ul class="surface overflow-hidden">
     {% for t in rows %}
-    <li class="task-row {{ 'is-overdue' if t.overdue }}">
+    <li class="task-row" {{ pri_attr(t) }}>
       <span class="dot dot-{{ t.status }} mt-1.5" title="{{ t.status_label }}"></span>
       <div class="min-w-0 flex-1">
         <a href="/tasks/{{ t.ref }}" class="block text-sm leading-snug font-medium text-zinc-900 hover:text-indigo-600 dark:text-zinc-100 dark:hover:text-indigo-400">{{ t.title }}</a>
