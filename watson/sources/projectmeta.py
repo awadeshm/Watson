@@ -185,8 +185,30 @@ def _kind(data: bytes, ctype: str) -> str | None:
     return None
 
 
+APP_STORE = re.compile(r"apps\.apple\.com/(?:([a-z]{2})/)?app/(?:[^/]+/)?id(\d+)", re.I)
+
+
+def _app_store_icon(url: str) -> tuple[bytes, str] | None:
+    """App Store links: the app's own icon via Apple's public lookup API (the
+    page's favicon would be Apple's logo)."""
+    m = APP_STORE.search(url)
+    if not m:
+        return None
+    import json
+    data, _, _ = _get(f"https://itunes.apple.com/lookup?id={m[2]}&country={(m[1] or 'us').lower()}", 200_000)
+    results = json.loads(data or b"{}").get("results") or []
+    art = results and (results[0].get("artworkUrl512") or results[0].get("artworkUrl100"))
+    if not art:
+        return None
+    img, ctype, _ = _get(art, MAX_ICON)
+    ext = _kind(img, ctype)
+    return (img, ext) if ext and len(img) <= MAX_ICON else None
+
+
 def fetch_icon(url: str) -> tuple[bytes, str] | None:
     """Best logo for a site -> (bytes, extension), or None."""
+    if APP_STORE.search(url):
+        return _app_store_icon(url)
     html, ctype, final = _get(url, MAX_HTML)
     parser = _Icons()
     if ctype == "text/html":

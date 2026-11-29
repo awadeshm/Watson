@@ -166,3 +166,18 @@ def test_icon_picking_and_paths(monkeypatch, tmp_path):
     name = pm.save_icon({"key": "SI"}, data, ext)
     assert pm.icon_path(name) == tmp_path / name
     assert pm.icon_path("../watson.db") is None and pm.icon_path("x.html") is None
+
+
+def test_app_store_icon_uses_lookup(monkeypatch):
+    from watson.sources import projectmeta as pm
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 50
+    calls = []
+
+    def fake_get(url, limit):
+        calls.append(url)
+        if "lookup" in url:
+            return b'{"results": [{"artworkUrl512": "https://is1.mzstatic.com/a.png"}]}', "text/javascript", url
+        return png, "image/png", url
+    monkeypatch.setattr(pm, "_get", fake_get)
+    assert pm.fetch_icon("https://apps.apple.com/my/app/baby-sleep-white-noise-machine/id381501546")[1] == "png"
+    assert calls[0] == "https://itunes.apple.com/lookup?id=381501546&country=my"
