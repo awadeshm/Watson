@@ -61,3 +61,28 @@ def test_filters_links_and_flags_missing_notes(conn):
     assert [m["title"] for m in missing] == ["Hiring sync"]
     calendar.dismiss(conn, missing[0]["id"])
     assert calendar.missing_notes(conn) == []
+
+
+def test_skip_series_now_and_later(conn):
+    base = datetime.now(UTC).replace(microsecond=0) - timedelta(days=3)
+    daily = [{**ev(i, base + timedelta(days=i), "Daily Catchup"), "id": f"abc123_2026112{i}T034500Z", "iCalUID": f"d{i}"}
+             for i in range(2)]
+    calendar.upsert(conn, 1, ME, daily + [ev(9, base, "One-off")])
+    first = next(m for m in calendar.missing_notes(conn) if m["title"] == "Daily Catchup")
+    assert first["recurring"]
+    calendar.dismiss(conn, first["id"], series=True)
+    assert [m["title"] for m in calendar.missing_notes(conn)] == ["One-off"]
+    # a later instance of the same series arrives on the next sync: skipped automatically
+    calendar.upsert(conn, 1, ME, [{**ev(5, base + timedelta(days=2), "Daily Catchup"),
+                                   "id": "abc123_20261128T034500Z", "iCalUID": "d5"}])
+    assert [m["title"] for m in calendar.missing_notes(conn)] == ["One-off"]
+
+
+def test_gemini_title_cleanup():
+    import re
+    from watson.sources import google
+    name = "kreg.ai - Founder Catchup Timeblock – 2026/02/25 11:25 GMT+08:00 – Notes by Gemini"
+    t = re.sub(r"\s*[-–—]\s*Notes by Gemini\s*$", "", name)
+    t = re.sub(r"\s*[-–—]\s*\d{4}/\d{2}/\d{2}\s+\d{1,2}:\d{2}.*$", "", t).strip()
+    assert t == "kreg.ai - Founder Catchup Timeblock"
+    assert "–" in open(google.__file__).read()

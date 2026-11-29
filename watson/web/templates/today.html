@@ -24,6 +24,7 @@
     <span class="w-24 shrink-0 text-xs tabular-nums muted">{{ e.date | relday }} {{ e.start_time }}</span>
     <span class="min-w-0 flex-1 truncate font-medium">{{ e.title }}</span>
     <span class="hidden text-xs muted sm:inline">{{ e.attendees|length }} people · {{ e.account }}</span>
+    {% if e.recurring %}<button class="btn btn-ghost h-7 text-xs" data-post="/api/calendar/{{ e.id }}/dismiss" data-body='{"series":true}' title="This recurring meeting never has notes: skip all of it, now and later">Skip series</button>{% endif %}
     <button class="btn btn-ghost h-7 text-xs" data-post="/api/calendar/{{ e.id }}/dismiss" title="This meeting won't have notes">No notes needed</button>
   </li>
   {% endfor %}

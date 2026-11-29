@@ -29,12 +29,17 @@ class FakeSession:
     def get(self, url, **params):
         FakeSession.calls.append((url, params))
         if url.endswith("/drive/v3/files"):
-            return FakeResp({"files": [{"id": "D1", "name": "Product sync - 2026/11/28 10:00 GMT+05:30 - Notes by Gemini",
+            return FakeResp({"files": [{"id": "D1" * 12, "name": "Product sync - 2026/11/28 10:00 GMT+05:30 - Notes by Gemini",
                                         "createdTime": "2026-11-28T05:00:00Z", "modifiedTime": "2026-11-28T05:40:00Z"}]})
         if url.endswith("/export"):
             return FakeResp(text="Summary\nAwadesh will ship 1.2.1 on Monday.\nNext steps\n- Awadesh: ship 1.2.1")
         if url.endswith("/messages"):
-            return FakeResp({"messages": [{"id": "M1"}]})
+            return FakeResp({"messages": [{"id": "M2", "threadId": "T1"}, {"id": "M1", "threadId": "T1"},
+                                          {"id": "G1", "threadId": "T2"}]})
+        if url.endswith("/messages/G1"):
+            return FakeResp({"internalDate": "1795900000000", "payload": {
+                "headers": [{"name": "From", "value": "gemini-notes@google.com"}], "mimeType": "text/plain",
+                "body": {"data": b64("Notes https://docs.google.com/document/d/" + "D1" * 12 + "/edit")}}})
         if "/messages/" in url:
             return FakeResp({"internalDate": "1795900000000", "payload": {
                 "headers": [{"name": "Subject", "value": "Minutes: client call"}, {"name": "From", "value": "Priya <priya@x.com>"},
@@ -59,8 +64,9 @@ def test_check_ingests_gemini_docs_and_meeting_emails(conn):
     src = projects.list_sources(conn, kind="google")[0]
     assert google.GoogleAdapter().check(conn, src) is None
     notes = conn.execute("SELECT channel, external_id, title, account FROM meeting_notes ORDER BY id").fetchall()
-    assert [tuple(n) for n in notes] == [("gemini", "gdoc:D1", "Product sync - 2026/11/28 10:00 GMT+05:30", "me@x.com"),
-                                         ("email", "gmail:<m1@x.com>", "Minutes: client call", "me@x.com")]
+    # thread T1 -> only its latest message (M2); the Gemini email for doc D1 is skipped
+    assert [tuple(n) for n in notes] == [("gemini", "gdoc:" + "D1" * 12, "Product sync", "me@x.com"),
+                                         ("email", "gmail:T1:M2", "Minutes: client call", "me@x.com")]
     email = meetings.get_note(conn, 2)
     assert "Awadesh to send the invoice" in email["content"] and "<p>" not in email["content"]
     # Next pass: same items come back from Google, nothing new is stored; cursor moved on.

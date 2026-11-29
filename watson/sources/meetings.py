@@ -331,6 +331,13 @@ def resolve_item(conn, actor: Actor, review: dict, decision: str) -> None:
                        use_ai=False, removals=False)
 
 
+def ignore(conn, note_id: int, reason: str) -> None:
+    """Skip a stored note without processing it (e.g. a duplicate copy)."""
+    with transaction(conn):
+        conn.execute("UPDATE meeting_notes SET status = 'ignored', result = ?, processed_at = ? WHERE id = ?",
+                     (json.dumps({"ignored": reason}), now(), note_id))
+
+
 def retry(conn, note_id: int) -> None:
     """Board 'Retry': give a failed or ignored note another go."""
     with transaction(conn):

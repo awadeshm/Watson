@@ -345,10 +345,11 @@ def api_revoke_connector(client_id: str, conn=Depends(get_conn)):
 
 
 @api.post("/calendar/{event_id}/dismiss")
-def api_dismiss_event(event_id: int, conn=Depends(get_conn)):
+async def api_dismiss_event(event_id: int, request: Request, conn=Depends(get_conn)):
     from watson.sources import calendar
-    calendar.dismiss(conn, event_id)
-    return {"message": "Marked as no notes needed"}
+    series = bool((await request.json()).get("series"))
+    calendar.dismiss(conn, event_id, series=series)
+    return {"message": "Skipped this series" if series else "Marked as no notes needed"}
 
 
 @api.post("/meetings/notes/{note_id}/retry")

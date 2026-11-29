@@ -64,6 +64,10 @@ def upsert(conn, source_id: int, me: str, events: list[dict]) -> int:
                  local.date().isoformat(), local.strftime("%H:%M"), json.dumps(attendees),
                  ((ev.get("organizer") or {}).get("email") or "").lower() or None, conf, json.dumps(docs), now()))
             n += 1
+        skip = json.loads(conn.execute("SELECT config FROM sources WHERE id = ?", (source_id,)).fetchone()["config"]).get("skip_series", [])
+        for key in skip:  # series I said never have notes
+            conn.execute("UPDATE calendar_events SET dismissed_at = ? WHERE source_id = ? AND dismissed_at IS NULL"
+                         " AND substr(event_id, 1, ?) = ?", (now(), source_id, len(key) + 1, key + "_"))
     return n
 
 
@@ -131,15 +135,31 @@ def missing_notes(conn, days: int = 7) -> list[dict]:
         if r["ical_uid"] in seen:
             continue
         seen.add(r["ical_uid"])
-        out.append({**dict(r), "attendees": json.loads(r["attendees"])})
+        out.append({**dict(r), "attendees": json.loads(r["attendees"]), "recurring": bool(series_key(r["event_id"]))})
     return out
 
 
-def dismiss(conn, event_id: int) -> None:
-    row = conn.execute("SELECT ical_uid FROM calendar_events WHERE id = ?", (event_id,)).fetchone()
-    if row:
-        with transaction(conn):
-            conn.execute("UPDATE calendar_events SET dismissed_at = ? WHERE ical_uid = ?", (now(), row["ical_uid"]))
+def series_key(event_id: str) -> str | None:
+    """Instances of a recurring event have ids like '<series>_20261116T034500Z'."""
+    return event_id.rsplit("_", 1)[0] if re.search(r"_\d{8}(T\d{6}Z)?$", event_id) else None
+
+
+def dismiss(conn, event_id: int, series: bool = False) -> None:
+    """'No notes needed' for one meeting, or for every meeting of its recurring
+    series (remembered on the account, so future instances are skipped too)."""
+    row = conn.execute("SELECT * FROM calendar_events WHERE id = ?", (event_id,)).fetchone()
+    if not row:
+        return
+    with transaction(conn):
+        conn.execute("UPDATE calendar_events SET dismissed_at = ? WHERE ical_uid = ?", (now(), row["ical_uid"]))
+        key = series_key(row["event_id"]) if series else None
+        if key:
+            conn.execute("UPDATE calendar_events SET dismissed_at = ? WHERE dismissed_at IS NULL"
+                         " AND substr(event_id, 1, ?) = ?", (now(), len(key) + 1, key + "_"))
+            src = conn.execute("SELECT config FROM sources WHERE id = ?", (row["source_id"],)).fetchone()
+            cfg = json.loads(src["config"])
+            cfg["skip_series"] = sorted(set(cfg.get("skip_series", [])) | {key})
+            conn.execute("UPDATE sources SET config = ? WHERE id = ?", (json.dumps(cfg), row["source_id"]))
 
 
 def for_meeting(conn, meeting_id: int) -> dict | None:

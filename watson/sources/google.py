@@ -195,7 +195,9 @@ def _gemini_docs(g: GoogleSession, since: datetime) -> list[dict]:
     out = []
     for f in files:
         text = g.get(f"https://www.googleapis.com/drive/v3/files/{f['id']}/export", mimeType="text/plain").text
-        title = re.sub(r"\s*-\s*Notes by Gemini\s*$", "", f["name"]).strip()
+        # "Title – 2026/02/25 11:25 GMT+08:00 – Notes by Gemini" (en dashes) -> "Title"
+        title = re.sub(r"\s*[-–—]\s*Notes by Gemini\s*$", "", f["name"])
+        title = re.sub(r"\s*[-–—]\s*\d{4}/\d{2}/\d{2}\s+\d{1,2}:\d{2}.*$", "", title).strip()
         out.append({"channel": "gemini", "external_id": f"gdoc:{f['id']}", "title": title,
                     "started_at": f["createdTime"], "content": text})
     return out
@@ -221,19 +223,45 @@ def _body(payload: dict) -> str:
     return html.unescape(re.sub(r"<[^>]+>", " ", text))
 
 
-def _meeting_emails(g: GoogleSession, since: datetime) -> list[dict]:
+DOC_LINK = re.compile(r"docs\.google\.com/document/d/([A-Za-z0-9_-]{20,})")
+
+
+def _raw_parts(payload: dict) -> str:
+    """All text/html parts decoded, for finding links the plain-text part drops."""
+    out = []
+
+    def walk(p):
+        data = p.get("body", {}).get("data")
+        if data and p.get("mimeType", "").startswith("text/"):
+            out.append(base64.urlsafe_b64decode(data).decode("utf-8", "replace"))
+        for c in p.get("parts", []) or []:
+            walk(c)
+    walk(payload)
+    return "\n".join(out)
+
+
+def _meeting_emails(g: GoogleSession, since: datetime, have_docs: set[str]) -> list[dict]:
+    """One note per thread (its latest message quotes the earlier ones). A Gemini
+    notes email whose doc Watson already has is skipped (same notes twice)."""
     q = f"{GMAIL_QUERY} after:{int(since.timestamp())}"
     msgs = g.get("https://gmail.googleapis.com/gmail/v1/users/me/messages", q=q,
                  maxResults=MAX_MESSAGES).json().get("messages", [])
+    latest: dict[str, dict] = {}
+    for m in msgs:  # newest first: keep the first message seen per thread
+        latest.setdefault(m["threadId"], m)
     out = []
-    for m in msgs:
+    for m in latest.values():
         full = g.get(f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{m['id']}", format="full").json()
         headers = {h["name"].lower(): h["value"] for h in full["payload"].get("headers", [])}
         sender = parseaddr(headers.get("from", ""))[1].lower()
-        content = f"Subject: {headers.get('subject', '')}\nFrom: {headers.get('from', '')}\nDate: {headers.get('date', '')}\n\n" \
-                  + _body(full["payload"]).strip()
+        body = _body(full["payload"]).strip()
+        if sender == "gemini-notes@google.com" and any(
+                d in have_docs for d in DOC_LINK.findall(_raw_parts(full["payload"]))):
+            continue
+        content = f"Subject: {headers.get('subject', '')}\nFrom: {headers.get('from', '')}\nDate: {headers.get('date', '')}\n\n" + body
         out.append({"channel": "gemini" if sender == "gemini-notes@google.com" else "email",
-                    "external_id": f"gmail:{full.get('rfc822msgid') or headers.get('message-id') or m['id']}",
+                    # thread + latest message: a new reply re-sends the thread once
+                    "external_id": f"gmail:{m['threadId']}:{m['id']}",
                     "title": headers.get("subject", ""), "sender": sender,
                     "started_at": datetime.fromtimestamp(int(full["internalDate"]) / 1000, UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
                     "content": content})
@@ -264,7 +292,10 @@ class GoogleAdapter(SourceAdapter):
             else datetime.now(UTC) - LOOKBACK
         started = datetime.now(UTC)
         g = GoogleSession(source["locator"])
-        found = _gemini_docs(g, since) + _meeting_emails(g, since)
+        docs = _gemini_docs(g, since)
+        have = {r["external_id"][5:] for r in conn.execute(
+            "SELECT external_id FROM meeting_notes WHERE external_id LIKE 'gdoc:%'")} | {d["external_id"][5:] for d in docs}
+        found = docs + _meeting_emails(g, since, have)
         new = 0
         for n in found:
             if len(n["content"].strip()) < 20:
