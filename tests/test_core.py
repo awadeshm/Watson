@@ -159,3 +159,20 @@ def test_project_url_ownership(conn):
     assert p["url"] == "https://www.saasinsights.com" and p["icon"] is None  # logo refetched for the new site
     with pytest.raises(WatsonError):
         projects.update_project(conn, me("board"), p["id"], url="not a url")
+
+
+def test_removed_task_mark_done_and_auto_clear(conn):
+    p = projects.create_project(conn, me("t"), "pdfEddie", "own_product", key="PE")
+    src = projects.link_repo(conn, me("t"), "pe", "8apps-co/pdfEddie")["id"]
+    a, b, c = (tasks.create_source_task(conn, watson("git"), title=t, project_id=p["id"], source_id=src,
+                                        source_url=None, **kw)
+               for t, kw in (("A", {}), ("B", {}), ("C", {"status": "done"})))
+    for t in (a, b, c):
+        tasks.mark_removed_from_source(conn, watson("git"), t["id"])
+    open_ = {r["task_id"]: r for r in reviews.list_reviews(conn)}
+    assert set(open_) == {a["id"], b["id"]}  # C was already done: flagged, not asked
+    reviews.resolve(conn, me("board"), open_[a["id"]]["id"], "done")
+    assert tasks.get_task(conn, a["id"])["status"] == "done"
+    tasks.update_task(conn, me("mcp"), b["id"], status="done")  # closing it myself clears the review
+    assert reviews.list_reviews(conn) == []
+    assert tasks.get_task(conn, c["id"])["removed_from_source"]

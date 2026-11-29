@@ -273,6 +273,10 @@ def update_task(conn: sqlite3.Connection, actor: Actor, ref: str | int, run_id: 
                      (*sets.values(), task["id"]))
         action = "archive" if sets.get("status") == "archived" else "update"
         activity.log(conn, actor, "task", task["id"], action, applied, run_id=run_id, note=note)
+        if actor.is_me and task["removed_from_source"] and sets.get("status") in ("done", "archived"):
+            # I closed it myself: the "removed from source" question is answered.
+            reviews.auto_resolve(conn, "removed_from_source", task["id"],
+                                 "done" if sets["status"] == "done" else "archive")
     return applied
 
 
@@ -289,17 +293,20 @@ def touch_seen(conn: sqlite3.Connection, task_id: int) -> None:
 
 def mark_removed_from_source(conn: sqlite3.Connection, actor: Actor, task_id: int,
                              run_id: int | None = None, detail: dict | None = None) -> None:
-    """The source no longer shows this task. Never delete: flag it and ask me."""
+    """The source no longer shows this task. Never delete: flag it and ask me
+    (Mark done / Keep / Archive). A task already Done is only flagged."""
     task = get_task(conn, task_id)
     if task["removed_from_source"] or task["status"] == "archived":
         return
+    ask = task["status"] != "done"
     with transaction(conn):
         conn.execute("UPDATE tasks SET removed_from_source = 1, updated_at = ? WHERE id = ?",
                      (now(), task_id))
         activity.log(conn, actor, "task", task_id, "removed_from_source",
                      {"removed_from_source": [False, True]}, run_id=run_id)
-        reviews.open_review(conn, "removed_from_source", task_id=task_id,
-                            source_id=task["source_id"], payload=detail or {})
+        if ask:
+            reviews.open_review(conn, "removed_from_source", task_id=task_id,
+                                source_id=task["source_id"], payload=detail or {})
 
 
 def mark_back_in_source(conn: sqlite3.Connection, actor: Actor, task_id: int,

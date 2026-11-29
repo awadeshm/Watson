@@ -62,7 +62,8 @@ def get_review(conn: sqlite3.Connection, review_id: int) -> dict:
 def resolve(conn: sqlite3.Connection, actor: Actor, review_id: int, decision: str) -> dict:
     """Apply my decision on a review item.
 
-    removed_from_source: 'archive' (task -> Archived) or 'keep' (stays, as a manual task)
+    removed_from_source: 'done' (task -> Done), 'archive' (-> Archived) or 'keep'
+                         (stays open, as a manual task)
     confirm_task_files:  'confirm' (store the file list) or 'reject'
     possible_duplicate:  'merge' or 'keep'
     """
@@ -71,15 +72,15 @@ def resolve(conn: sqlite3.Connection, actor: Actor, review_id: int, decision: st
     review = get_review(conn, review_id)
     if review["status"] != "open":
         raise WatsonError(f"Review item {review_id} is already resolved ({review['resolution']})")
-    valid = {"removed_from_source": {"archive", "keep"},
+    valid = {"removed_from_source": {"done", "archive", "keep"},
              "confirm_task_files": {"confirm", "reject"},
              "possible_duplicate": {"merge", "keep"}}.get(review["kind"], {"dismiss"})
     if decision not in valid:
         raise WatsonError(f"For {review['kind']} choose one of: {', '.join(sorted(valid))}")
     with transaction(conn):
-        if review["kind"] == "removed_from_source" and decision == "archive":
-            tasks.update_task(conn, actor, review["task_id"], status="archived",
-                              note="archived from Needs review")
+        if review["kind"] == "removed_from_source" and decision in ("done", "archive"):
+            tasks.update_task(conn, actor, review["task_id"], status="done" if decision == "done" else "archived",
+                              note=f"{'marked done' if decision == 'done' else 'archived'} from Needs review")
         elif review["kind"] == "confirm_task_files":
             from watson.sources import registry
             registry.resolve_review(conn, actor, review, decision)

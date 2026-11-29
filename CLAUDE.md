@@ -97,9 +97,13 @@ data/              gitignored: watson.db, repos/ (mirrors), logs/
   - Watson never sets or leaves `archived`, and never writes `notes` or
     `planned_date`.
   - Watson's rejected changes are dropped silently (they recur on every scan).
+- **Watson is the source of truth.** Repo task files (and later mail, notes,
+  chats) are inputs; my decisions in Watson outrank anything a source says later.
 - **Never delete tasks.** A task missing from its source gets
-  `removed_from_source = 1` and a `removed_from_source` review; only my
-  approval archives it. If it reappears, the flag and the review clear.
+  `removed_from_source = 1` and a `removed_from_source` review: I choose Mark
+  done, Keep open or Archive. Closing the task myself anywhere (done/archived)
+  clears the review. A task already Done is only flagged. If it reappears in
+  the source, the flag and the review clear.
 - **Never write to repos.** Watson reads mirrors in `data/repos/` only and
   never touches working copies in `~/KrankyKoder/*`.
 - **Task IDs are project-specific**: `<project key>-<number>` (e.g. `PE-12`),

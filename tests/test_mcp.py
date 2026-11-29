@@ -174,6 +174,6 @@ def test_tools_go_through_core(env):
 
     tasks.mark_removed_from_source(conn, watson("git"), t["id"])
     q = mcp_server.review_queue()
-    assert q[0]["task"] == "PE-1" and q[0]["decisions"] == ["archive", "keep"]
+    assert q[0]["task"] == "PE-1" and q[0]["decisions"] == ["done", "keep", "archive"]
     assert mcp_server.approve_archive("PE-1")["status"] == "Archived"
     assert mcp_server.review_queue() == []

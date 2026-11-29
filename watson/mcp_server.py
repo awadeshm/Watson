@@ -28,8 +28,10 @@ collected from GitHub and GitLab repos (TASKS.md files) and tasks he adds by han
 - Dates are YYYY-MM-DD in IST; get_open_work returns today's date.
 - Ownership: fields Awadesh sets (status, priority, due, planned, notes...) are his;
   Watson's syncs never override them. Changes made here count as Awadesh's.
-- Never delete. Tasks missing from their source wait in the review queue;
-  archive only after Awadesh says so (approve_archive).
+- Watson is the source of truth; repo task files are only inputs. Never delete.
+  Tasks that disappear from their repo wait in the review queue: mark done,
+  keep open or archive, only after Awadesh says which (resolve_review /
+  approve_archive). Marking such a task done with update_task also clears it.
 - Start with get_open_work for "what's on my plate"; use plan_day for a day plan."""
 
 server = MCPServer("Watson", instructions=INSTRUCTIONS, version="1.0")
@@ -79,8 +81,8 @@ def _review(r: dict) -> dict:
     out = {"review_id": r["id"], "kind": r["kind"], "task": r["task_ref"], "title": r["task_title"],
            "project": r["project_name"], "since": r["created_at"][:10]}
     if r["kind"] == "removed_from_source":
-        out["what"] = f"No longer in {r['source_name'] or 'its source'}; archive or keep?"
-        out["decisions"] = ["archive", "keep"]
+        out["what"] = f"No longer in {r['source_name'] or 'its source'}; done, keep open, or archive?"
+        out["decisions"] = ["done", "keep", "archive"]
     elif r["kind"] == "confirm_task_files":
         out["what"] = f"{r['source_name']}: use these files for tasks?"
         out["files"] = r["payload"].get("files")
@@ -163,7 +165,7 @@ def search_tasks(query: str, project: str | None = None, include_done: bool = Fa
 @server.tool(annotations=READ)
 def review_queue() -> list[dict]:
     """Items waiting for Awadesh's decision: tasks removed from their source
-    (archive or keep), task files to confirm, possible duplicates."""
+    (mark done, keep open or archive), task files to confirm, possible duplicates."""
     with _conn() as conn:
         return [_review(r) for r in reviews.list_reviews(conn)]
 
@@ -324,7 +326,8 @@ def approve_archive(task: str) -> dict:
 @server.tool(annotations=WRITE)
 def resolve_review(review_id: int, decision: str) -> dict:
     """Decide a review-queue item (see review_queue for its allowed decisions):
-    archive/keep, confirm/reject, merge/keep. Only on Awadesh's say-so."""
+    removed from source: done / keep / archive; task files: confirm / reject;
+    possible duplicate: merge / keep. Only on Awadesh's say-so."""
     with _conn() as conn:
         r = _call(reviews.resolve, conn, ME, review_id, decision)
         return {"review_id": review_id, "resolution": r["resolution"]}

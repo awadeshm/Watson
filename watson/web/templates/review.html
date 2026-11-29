@@ -25,8 +25,9 @@
     </div>
     <div class="flex shrink-0 gap-2 *:flex-1 sm:*:flex-none">
       {% if r.kind == 'removed_from_source' %}
-        <button class="btn" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"keep"}'>Keep</button>
         <button class="btn btn-danger" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"archive"}' data-confirm="Tap again to archive">Archive</button>
+        <button class="btn" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"keep"}' title="Keep it open as a manual task">Keep open</button>
+        <button class="btn btn-primary" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"done"}'>Mark done</button>
       {% elif r.kind == 'confirm_task_files' %}
         <button class="btn" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"reject"}'>Reject</button>
         <button class="btn btn-primary" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"confirm"}'>Confirm</button>
