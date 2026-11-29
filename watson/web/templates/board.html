@@ -1,15 +1,18 @@
-{% extends "base.html" %}{% from "_macros.html" import chips, page_header, new_task_btn, pri_attr, pri_legend %}
-{% block title %}Board{% endblock %}
+{% extends "base.html" %}{% from "_macros.html" import chips, new_task_btn, pri_attr, pri_legend, project_mark %}
+{% block title %}{{ project.name if project else 'Board' }}{% endblock %}
 {% block width %}max-w-none{% endblock %}
 {% block content %}
-{% call page_header('Board') %}
-  <span class="hidden md:inline-flex">{{ pri_legend() }}</span>
-  <select class="input w-auto! min-w-44" onchange="location.href = this.value ? '/board?project=' + this.value : '/board'">
+<div class="mb-4 flex flex-wrap items-center gap-3">
+  {% if project %}<a href="/projects/{{ project.slug }}" title="Open project">{{ project_mark(project.icon, project.key, 'size-8 rounded-lg text-[10px]') }}</a>{% endif %}
+  {# the title is the project switcher #}
+  <select class="title-select" aria-label="Show project" onchange="location.href = this.value ? '/board?project=' + this.value : '/board'">
     <option value="">All projects</option>
     {% for p in projects %}<option value="{{ p.slug }}" {{ 'selected' if project and project.id == p.id }}>{{ p.name }}</option>{% endfor %}
   </select>
+  <span class="flex-1"></span>
+  <span class="hidden md:inline-flex">{{ pri_legend() }}</span>
   {{ new_task_btn(project.slug if project) }}
-{% endcall %}
+</div>
 <div class="kanban -mt-2">
   {% for status, cards in columns.items() %}
   <section class="col" data-status="{{ status }}" data-label="{{ STATUSES[status] }}">
@@ -20,8 +23,13 @@
     <div class="col-body">
       {% for t in cards %}
       <article class="kcard" data-ref="{{ t.ref }}" {{ pri_attr(t) }}>
+        {% if not project %}
+        <div class="mb-1 flex min-w-0 items-center gap-1.5 text-[11px] font-medium muted">
+          {{ project_mark(t.project_icon, t.project_key, 'size-3.5 rounded-sm text-[6px]') }}<span class="truncate">{{ t.project_name }}</span>
+        </div>
+        {% endif %}
         <a class="block text-[13px] leading-[1.35] font-medium text-zinc-900 hover:text-indigo-600 dark:text-zinc-100 dark:hover:text-indigo-400" href="/tasks/{{ t.ref }}">{{ t.title }}</a>
-        <div class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">{{ chips(t, show_project=not project) }}</div>
+        <div class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">{{ chips(t, show_project=false) }}</div>
         {% if t.blocked_reason and t.status in ('blocked', 'deferred') %}<p class="mt-1 line-clamp-2 text-[11px] leading-snug muted">↳ {{ t.blocked_reason }}</p>{% endif %}
         <select class="input" aria-label="Status">{% for s in ['todo','in_progress','blocked','deferred','done'] %}<option value="{{ s }}" {{ 'selected' if s == t.status }}>{{ STATUSES[s] }}</option>{% endfor %}</select>
       </article>
