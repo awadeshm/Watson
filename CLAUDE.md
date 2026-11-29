@@ -155,6 +155,21 @@ A sync (`sync.sync_source`) is:
 Only the task's primary source (`tasks.source_id`) may change its title or
 details or clear fields; other sources only add evidence (e.g. status forward).
 
+### Meeting notes (`sources/meetings.py`)
+
+Push-based, append-only. Notes arrive via MCP `add_meeting_notes` (I paste notes
+into Claude; Claude Meetings summaries the same way) and, later, the Workspace
+collector at `/hooks/meetings` (Bearer `WATSON_INGEST_TOKEN`; 404 while unset).
+Stored as `meeting_notes` (pending) and processed by the scheduler (or inline for
+MCP): one AI call decides if it's meeting notes, which meeting it belongs to
+(meetings from the surrounding days are offered, so Gemini + Claude + email
+copies of one call become one `meetings` row), and the action items with owner
+(me -> task; other -> recorded only; unclear -> `meeting_item` review, Add/Skip)
+and project key (else Inbox). Each meeting has its own `sources` row (kind
+`meeting`, not polled) and items go through `matching.reconcile(removals=False)`,
+so repeats and tasks already tracked in that project are matched, not duplicated.
+Failed notes retry up to 3 times. Board: Meetings (read-only list + detail).
+
 Triggers: scheduler every 10 min (`WATSON_SYNC_INTERVAL`), on demand
 (`watson sync`, MCP `sync_now`), GitHub push webhook at `/hooks/github`
 (enabled by `WATSON_GITHUB_WEBHOOK_SECRET`; it wakes the scheduler).

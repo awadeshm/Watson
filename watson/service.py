@@ -16,8 +16,9 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 
 from watson import db, logs
+from watson.core import WatsonError
 from watson.core import tasks
-from watson.sources import projectmeta, sync
+from watson.sources import meetings, projectmeta, sync
 from starlette.routing import Route
 
 from watson import mcp_server
@@ -49,6 +50,11 @@ def _scheduler() -> None:
                     log.info("%s sync %s: %s %s", trigger, r["source"], r["status"], r["summary"])
         except Exception:
             log.exception("scheduler pass failed")
+        try:
+            for r in meetings.process_pending(conn):
+                log.info("meeting notes %s: %s", r["note"], r.get("summary") or r["status"])
+        except Exception:
+            log.exception("meeting notes pass failed")
         try:
             archived = tasks.auto_archive(conn, AUTO_ARCHIVE_DAYS)
             if archived:
@@ -111,6 +117,32 @@ def healthz():
         return {"ok": True, "sources": [dict(s) for s in sources]}
     finally:
         conn.close()
+
+
+@app.post("/hooks/meetings")
+async def meetings_webhook(request: Request):
+    """Meeting notes pushed by the Workspace collector (Apps Script) or other tools.
+    Auth: Authorization: Bearer $WATSON_INGEST_TOKEN. Body: {channel, content, title,
+    started_at, sender, account, external_id}. Processing happens in the scheduler."""
+    token = os.environ.get("WATSON_INGEST_TOKEN")
+    if not token:
+        raise HTTPException(404)
+    got = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+    if not hmac.compare_digest(got.encode(), token.encode()):
+        raise HTTPException(401, "bad token")
+    b = await request.json()
+    conn = db.connect()
+    try:
+        note = meetings.ingest(conn, b.get("channel", "email"), b.get("content", ""), title=b.get("title") or "",
+                               started_at=b.get("started_at"), sender=b.get("sender"), account=b.get("account"),
+                               external_id=b.get("external_id"))
+    except WatsonError as e:
+        raise HTTPException(400, str(e)) from None
+    finally:
+        conn.close()
+    if not note["duplicate"]:
+        request_sync()
+    return {"id": note["id"], "duplicate": note["duplicate"]}
 
 
 @app.post("/hooks/github")

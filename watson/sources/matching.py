@@ -49,7 +49,9 @@ def fingerprint(title: str) -> str:
 
 
 def reconcile(conn, actor: Actor, source: dict, items: list[SourceItem], run_id: int,
-              use_ai: bool = True) -> dict:
+              use_ai: bool = True, removals: bool = True) -> dict:
+    """removals=False for append-only sources (meeting notes): an item missing from
+    a later batch doesn't mean it left the source."""
     links = [dict(r) for r in conn.execute(
         "SELECT l.*, t.status AS task_status FROM task_links l JOIN tasks t ON t.id = l.task_id"
         " WHERE l.source_id = ? ORDER BY l.id", (source["id"],))]
@@ -96,7 +98,7 @@ def reconcile(conn, actor: Actor, source: dict, items: list[SourceItem], run_id:
                 reviews.open_review(conn, "possible_duplicate", task_id=task["id"],
                                     source_id=source["id"],
                                     payload={"other_task_id": dup[1], "reason": dup[2]})
-        for link in links:
+        for link in links if removals else []:
             if link["id"] in used_links or not link["present"]:
                 continue
             conn.execute("UPDATE task_links SET present = 0 WHERE id = ?", (link["id"],))
@@ -171,9 +173,13 @@ def _ai_match(conn, source, pending, links, used_links):
             candidates[link["task_id"]] = {"task_id": link["task_id"], "title": link["source_title"],
                                            "where": f"earlier scan of this source ({link['ref']})",
                                            "status": link["task_status"], "link": link}
-    if source["project_id"]:
-        linked_here = {l["task_id"] for l in links}
-        for t in tasks.list_tasks(conn, project=source["project_id"]):
+    # Cross-source dedup: open tasks of the source's project, or (cross-project
+    # sources like meetings) of the projects the new items belong to.
+    project_ids = [source["project_id"]] if source["project_id"] else \
+        sorted({it.project_id for it in pending if it.project_id})
+    linked_here = {l["task_id"] for l in links}
+    for pid in project_ids:
+        for t in tasks.list_tasks(conn, project=pid):
             if t["id"] not in linked_here and t["id"] not in candidates:
                 candidates[t["id"]] = {"task_id": t["id"], "title": t["title"],
                                        "where": "added by hand" if not t["source_id"]

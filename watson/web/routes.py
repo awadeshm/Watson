@@ -161,6 +161,22 @@ def review_page(request: Request, conn=Depends(get_conn)):
     return page(request, conn, "review", items=reviews.list_reviews(conn))
 
 
+@router.get("/meetings", response_class=HTMLResponse)
+def meetings_page(request: Request, conn=Depends(get_conn)):
+    from watson.sources import meetings
+    return page(request, conn, "meetings", items=meetings.list_meetings(conn),
+                waiting=meetings.pending_notes(conn))
+
+
+@router.get("/meetings/{meeting_id}", response_class=HTMLResponse)
+def meeting_page(meeting_id: int, request: Request, conn=Depends(get_conn)):
+    from watson.sources import meetings
+    m = _or_404(meetings.get_meeting, conn, meeting_id)
+    unclear = [r for r in reviews.list_reviews(conn)
+               if r["kind"] == "meeting_item" and r["payload"].get("meeting_id") == meeting_id]
+    return page(request, conn, "meeting", active="meetings", m=m, unclear=unclear)
+
+
 @router.get("/icons/{name}")
 def project_icon(name: str):
     from watson.sources.projectmeta import icon_path
@@ -250,6 +266,14 @@ async def api_link_repo(ref: str, request: Request, conn=Depends(get_conn)):
 async def api_resolve(review_id: int, request: Request, conn=Depends(get_conn)):
     r = _call(reviews.resolve, conn, ME, review_id, (await request.json()).get("decision", ""))
     return {"resolution": r["resolution"]}
+
+
+@api.post("/meetings/notes/{note_id}/retry")
+def api_retry_note(note_id: int, conn=Depends(get_conn)):
+    from watson.sources import meetings
+    _call(meetings.retry, conn, note_id)
+    _sync_soon()
+    return {"message": "Queued again"}
 
 
 @api.post("/sync")

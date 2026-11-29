@@ -15,7 +15,7 @@ from mcp.types import ToolAnnotations
 from watson import db
 from watson.core import WatsonError, agenda, projects, reviews, tasks
 from watson.model import PRIORITIES, PROJECT_TYPES, STATUSES, me
-from watson.sources import sync
+from watson.sources import meetings, sync
 
 ME = me("mcp")
 FIELD_NAMES = {"due_date": "due", "planned_date": "planned", "project_id": "project"}  # core -> tool args
@@ -87,6 +87,11 @@ def _review(r: dict) -> dict:
         out["what"] = f"{r['source_name']}: use these files for tasks?"
         out["files"] = r["payload"].get("files")
         out["decisions"] = ["confirm", "reject"]
+    elif r["kind"] == "meeting_item":
+        p = r["payload"]
+        out.update(title=p["title"], what=f"From meeting {p.get('meeting_title')!r}: owner unclear"
+                   + (f" ({p['owner_name']})" if p.get("owner_name") else "") + "; add as Awadesh's task?",
+                   decisions=["add", "skip"])
     elif r["kind"] == "possible_duplicate":
         out["what"] = f"Possible duplicate: {r['payload'].get('reason', '')}"
         out["decisions"] = ["merge", "keep"]
@@ -327,7 +332,8 @@ def approve_archive(task: str) -> dict:
 def resolve_review(review_id: int, decision: str) -> dict:
     """Decide a review-queue item (see review_queue for its allowed decisions):
     removed from source: done / keep / archive; task files: confirm / reject;
-    possible duplicate: merge / keep. Only on Awadesh's say-so."""
+    possible duplicate: merge / keep; meeting item with unclear owner: add / skip.
+    Only on Awadesh's say-so."""
     with _conn() as conn:
         r = _call(reviews.resolve, conn, ME, review_id, decision)
         return {"review_id": review_id, "resolution": r["resolution"]}
@@ -346,6 +352,64 @@ def sync_now(project: str | None = None) -> list[dict]:
         else:
             results = sync.sync_all(conn, trigger="on_demand")
         return [{k: r.get(k) for k in ("source", "status", "summary", "error") if r.get(k)} for r in results]
+
+
+# -- meetings ------------------------------------------------------------------
+
+def _meeting(m: dict, detail: bool = False) -> dict:
+    out = {"meeting_id": m["id"], "title": m["title"], "date": m["date"], "time": m["start_time"],
+           "attendees": m["attendees"] or None, "summary": m["summary"] or None,
+           "sources": m.get("channels") or None, "tasks": m.get("n_tasks")}
+    if detail:
+        out["tasks"] = [_task(t) for t in m["tasks"]]
+        out["notes"] = [{"channel": n["channel"], "status": n["status"], "received": n["received_at"][:16],
+                         "for_others": [f"{i['title']} ({i.get('owner_name') or 'someone else'})"
+                                        for i in n["result"].get("items", []) if i.get("owner") == "other"]
+                         or None} for n in m["notes"]]
+    return {k: v for k, v in out.items() if v not in (None, "", [])}
+
+
+@server.tool(annotations=WRITE)
+def add_meeting_notes(notes: str, title: str = "", meeting_time: str | None = None,
+                      channel: str = "manual", external_id: str | None = None) -> dict:
+    """Send meeting notes to Watson. Use this whenever Awadesh pastes or shares
+    meeting notes, minutes, a summary or a transcript (Gemini notes, Claude
+    Meetings, an email from a participant...) and wants them in Watson, or asks
+    to "send this to Watson". Pass the FULL text exactly as given, not your own
+    summary. Watson works out which meeting it is (several copies of the same
+    call are merged), creates tasks for Awadesh's action items in the right
+    project (else Inbox), skips items owned by others, queues unclear-owner
+    items for review, and dedups against existing tasks. Then tell Awadesh what
+    was created, what was skipped and what needs his decision.
+    title: the meeting's name if known. meeting_time: ISO date/time if known.
+    channel: manual (pasted, default), claude (from Claude Meetings), gemini, email.
+    external_id: the source's own id (e.g. a Claude meeting id) so re-sending is a no-op."""
+    with _conn() as conn:
+        note = _call(meetings.ingest, conn, channel, notes, title=title, started_at=meeting_time,
+                     external_id=external_id)
+        if note["duplicate"]:
+            if note["meeting_id"]:
+                return {"already_received": True, **_meeting(meetings.get_meeting(conn, note["meeting_id"]), True)}
+            return {"already_received": True, "status": note["status"]}
+        r = meetings.process_note(conn, note["id"], trigger="mcp")
+        if r["status"] != "done":
+            return {"status": r["status"], "error": r.get("error")}
+        return {"result": r["summary"], **_meeting(meetings.get_meeting(conn, r["meeting_id"]), True)}
+
+
+@server.tool(annotations=READ)
+def list_meetings(limit: int = 20) -> list[dict]:
+    """Recent meetings Watson has notes for, newest first, with how many tasks each produced."""
+    with _conn() as conn:
+        return [_meeting(m) for m in meetings.list_meetings(conn, limit)]
+
+
+@server.tool(annotations=READ)
+def get_meeting(meeting_id: int) -> dict:
+    """One meeting: summary, attendees, which notes were received, the tasks it
+    produced (or matched) and the items that were for other people."""
+    with _conn() as conn:
+        return _meeting(_call(meetings.get_meeting, conn, meeting_id), detail=True)
 
 
 def http_app():

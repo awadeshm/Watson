@@ -80,7 +80,7 @@ def sync_source(conn, source_id: int, trigger: str = "manual", force: bool = Fal
 
 def sync_all(conn, trigger: str = "schedule", force: bool = False) -> list[dict]:
     return [sync_source(conn, s["id"], trigger, force)
-            for s in list_sources(conn, enabled_only=True)]
+            for s in list_sources(conn, enabled_only=True) if s["kind"] in registry.ADAPTERS]
 
 
 def sync_locator(conn, locator: str, trigger: str = "webhook") -> list[dict]:

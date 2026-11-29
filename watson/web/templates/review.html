@@ -17,6 +17,10 @@
         <span class="chip mb-1.5">Task files</span>
         <div class="text-[15px]"><b>{{ r.source_name }}</b>: Watson found tasks in these files. Use them from now on?</div>
         <ul class="mt-2 space-y-1">{% for path, why in r.payload.files.items() %}<li><code class="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs dark:bg-white/5">{{ path }}</code> <span class="text-xs muted">{{ why }}</span></li>{% endfor %}</ul>
+      {% elif r.kind == 'meeting_item' %}
+        <span class="chip mb-1.5">From a meeting · owner unclear</span>
+        <div class="text-[15px] font-medium">{{ r.payload.title }}</div>
+        <div class="mt-1 text-xs muted"><a class="underline" href="/meetings/{{ r.payload.meeting_id }}">{{ r.payload.meeting_title }}</a>{% if r.payload.owner_name %} · mentioned: {{ r.payload.owner_name }}{% endif %}{% if r.payload.details %} · {{ r.payload.details|truncate(140) }}{% endif %}</div>
       {% elif r.kind == 'possible_duplicate' %}
         <span class="chip mb-1.5">Possible duplicate</span>
         <a href="/tasks/{{ r.task_ref }}" class="block text-[15px] font-medium hover:text-indigo-600">{{ r.task_title }}</a>
@@ -31,6 +35,9 @@
       {% elif r.kind == 'confirm_task_files' %}
         <button class="btn" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"reject"}'>Reject</button>
         <button class="btn btn-primary" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"confirm"}'>Confirm</button>
+      {% elif r.kind == 'meeting_item' %}
+        <button class="btn" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"skip"}'>Skip</button>
+        <button class="btn btn-primary" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"add"}'>Add as mine</button>
       {% elif r.kind == 'possible_duplicate' %}
         <button class="btn" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"keep"}'>Keep both</button>
         <button class="btn btn-primary" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"merge"}'>Merge</button>

@@ -1,0 +1,56 @@
+{% extends "base.html" %}{% from "_macros.html" import task_rows, fold %}
+{% block title %}{{ m.title }}{% endblock %}
+{% block content %}
+<a href="/meetings" class="mb-2 inline-flex text-sm muted hover:text-zinc-900 dark:hover:text-white">← Meetings</a>
+<h1 class="page-title">{{ m.title }}</h1>
+<div class="mt-1 mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm muted">
+  {% if m.date %}<span>{{ m.date }}{% if m.start_time %} · {{ m.start_time }}{% endif %}</span>{% endif %}
+  {% for n in m.notes %}<span class="chip">{{ n.channel|capitalize }}</span>{% endfor %}
+</div>
+<div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+  <div class="min-w-0 space-y-4">
+    {% if m.summary %}<p class="surface p-3.5 text-sm leading-relaxed">{{ m.summary }}</p>{% endif %}
+    <div>
+      <h2 class="section-title mt-0!">Your tasks <span class="tabular-nums">{{ m.tasks|length }}</span></h2>
+      {{ task_rows(m.tasks) }}
+    </div>
+    {% if unclear %}
+    <div>
+      <h2 class="section-title">Owner unclear: yours?</h2>
+      <ul class="surface divide-y divide-zinc-100 dark:divide-white/5">
+        {% for r in unclear %}
+        <li class="flex flex-col gap-2 px-3.5 py-2.5 sm:flex-row sm:items-center" data-remove-on-done>
+          <div class="min-w-0 flex-1 text-sm"><div class="font-medium">{{ r.payload.title }}</div>
+            {% if r.payload.details %}<div class="mt-0.5 line-clamp-2 text-xs muted">{{ r.payload.details }}</div>{% endif %}</div>
+          <div class="flex shrink-0 gap-2">
+            <button class="btn h-8" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"skip"}'>Skip</button>
+            <button class="btn btn-primary h-8" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"add"}'>Add as mine</button>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% set others = [] %}{% for n in m.notes %}{% for i in n.result.get('items', []) if i.owner == 'other' %}{% set _ = others.append(i) %}{% endfor %}{% endfor %}
+    {% if others %}
+    {% call fold('For others', others|length ~ ' items, no tasks created') %}
+      <ul class="surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
+        {% for i in others %}<li class="px-3.5 py-2"><span class="muted">{{ i.owner_name or 'Someone else' }}:</span> {{ i.title }}</li>{% endfor %}
+      </ul>
+    {% endcall %}
+    {% endif %}
+  </div>
+  <aside class="min-w-0 space-y-3">
+    {% if m.attendees %}
+    {% call fold('Attendees', m.attendees|length) %}
+      <div class="flex flex-wrap gap-1.5">{% for a in m.attendees %}<span class="chip">{{ a }}</span>{% endfor %}</div>
+    {% endcall %}
+    {% endif %}
+    {% for n in m.notes %}
+    {% call fold(n.channel|capitalize ~ ' notes', (n.account or n.sender or '') ~ ' · received ' ~ (n.received_at | ago)) %}
+      <div class="surface max-h-96 overflow-y-auto p-3 text-xs leading-relaxed whitespace-pre-wrap">{{ n.content }}</div>
+    {% endcall %}
+    {% endfor %}
+  </aside>
+</div>
+{% endblock %}

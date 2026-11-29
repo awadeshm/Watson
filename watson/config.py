@@ -15,3 +15,5 @@ LOG_DIR = DATA_DIR / "logs"
 
 # "Today" and due dates are in my local time.
 TZ = ZoneInfo(os.environ.get("WATSON_TZ", "Asia/Kolkata"))
+
+BOARD_URL = os.environ.get("WATSON_BOARD_URL", "https://watson.awade.sh").rstrip("/")

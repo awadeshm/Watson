@@ -85,6 +85,10 @@ def entries(conn: sqlite3.Connection, show_minor: bool = False, limit: int = 120
         elif a["entity"] == "source":
             e["title"] = sources.get(a["entity_id"], "a repo")
             e["kind"] = "repo"
+        elif a["entity"] == "meeting":
+            row = conn.execute("SELECT title FROM meetings WHERE id = ?", (a["entity_id"],)).fetchone()
+            e["title"], e["kind"], e["href"] = (row["title"] if row else "a meeting"), "meeting", f"/meetings/{a['entity_id']}"
+            e["ref"] = ""
         elif a["entity"] == "oauth_client":
             e["title"] = (a["changes"] or {}).get("client") or "Claude"
             e["kind"] = "connector"

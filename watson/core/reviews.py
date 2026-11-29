@@ -70,6 +70,7 @@ def resolve(conn: sqlite3.Connection, actor: Actor, review_id: int, decision: st
                          (stays open, as a manual task)
     confirm_task_files:  'confirm' (store the file list) or 'reject'
     possible_duplicate:  'merge' or 'keep'
+    meeting_item:        'add' (create the task, deduped) or 'skip' (owner was unclear)
     """
     from watson.core import tasks  # circular: tasks opens reviews
 
@@ -78,7 +79,8 @@ def resolve(conn: sqlite3.Connection, actor: Actor, review_id: int, decision: st
         raise WatsonError(f"Review item {review_id} is already resolved ({review['resolution']})")
     valid = {"removed_from_source": {"done", "archive", "keep"},
              "confirm_task_files": {"confirm", "reject"},
-             "possible_duplicate": {"merge", "keep"}}.get(review["kind"], {"dismiss"})
+             "possible_duplicate": {"merge", "keep"},
+             "meeting_item": {"add", "skip"}}.get(review["kind"], {"dismiss"})
     if decision not in valid:
         raise WatsonError(f"For {review['kind']} choose one of: {', '.join(sorted(valid))}")
     with transaction(conn):
@@ -91,6 +93,9 @@ def resolve(conn: sqlite3.Connection, actor: Actor, review_id: int, decision: st
         elif review["kind"] == "possible_duplicate":
             from watson.sources import matching
             matching.resolve_duplicate(conn, actor, review, decision)
+        elif review["kind"] == "meeting_item":
+            from watson.sources import meetings
+            meetings.resolve_item(conn, actor, review, decision)
         conn.execute("UPDATE reviews SET status = 'resolved', resolution = ?, resolved_at = ?"
                      " WHERE id = ?", (decision, now(), review_id))
         activity.log(conn, actor, "review", review_id, "resolve",

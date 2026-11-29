@@ -1,0 +1,345 @@
+"""Meeting notes as a task source.
+
+Notes arrive by push (Workspace collector: Gemini docs + meeting emails; Claude
+via MCP; pasted on the board) and are stored in `meeting_notes` as `pending`.
+The scheduler processes them (`process_pending`), one AI call per note:
+
+  1. Is it meeting notes at all (emails)? If not -> `ignored`.
+  2. Which meeting: the AI sees meetings from the surrounding days and may say
+     this note is about one of them (Gemini + Claude + a forwarded copy of the
+     same call end up as one meeting); otherwise a new meeting.
+  3. Action items with an owner: me -> task; other -> recorded, no task;
+     unclear -> `meeting_item` review (Add / Skip).
+  4. Project: the AI picks a project key from Watson's projects, else Inbox.
+  5. Tasks go through matching.reconcile with the meeting's own source
+     (kind 'meeting'), so items repeated by another copy of the notes, or
+     already tracked in that project, are deduped. Append-only: no removals.
+"""
+import hashlib
+import json
+import logging
+import re
+from datetime import date, timedelta
+
+from watson import ai, config
+from watson.core import WatsonError, activity, projects, reviews, runs, tasks
+from watson.db import now, today, transaction
+from watson.model import PRIORITIES, PROJECT_TYPES, Actor, watson
+from watson.sources import matching
+from watson.sources.base import SourceItem
+
+log = logging.getLogger(__name__)
+
+ME = "Awadesh (Awadesh Madhogaria), the owner of this task list"
+CHANNELS = ("gemini", "claude", "email", "manual")
+MAX_CONTENT = 150_000
+ACTOR = watson("meeting")
+
+EXTRACT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "is_meeting_notes": {"type": "boolean"},
+        "same_meeting_id": {"type": ["integer", "null"]},
+        "meeting": {"type": "object", "properties": {
+            "title": {"type": "string"},
+            "date": {"type": ["string", "null"], "description": "YYYY-MM-DD"},
+            "start_time": {"type": ["string", "null"], "description": "HH:MM, 24h, IST"},
+            "attendees": {"type": "array", "items": {"type": "string"}}},
+            "required": ["title", "date", "start_time", "attendees"]},
+        "summary": {"type": "string"},
+        "items": {"type": "array", "items": {"type": "object", "properties": {
+            "title": {"type": "string"},
+            "owner": {"type": "string", "enum": ["me", "other", "unclear"]},
+            "owner_name": {"type": ["string", "null"]},
+            "project_key": {"type": ["string", "null"]},
+            "due_date": {"type": ["string", "null"], "description": "YYYY-MM-DD"},
+            "priority": {"type": ["string", "null"], "enum": ["urgent", "high", "medium", "low", None]},
+            "details": {"type": "string"},
+            "quote": {"type": "string"}},
+            "required": ["title", "owner", "owner_name", "project_key", "due_date", "priority",
+                         "details", "quote"]}},
+    },
+    "required": ["is_meeting_notes", "same_meeting_id", "meeting", "summary", "items"],
+}
+
+
+def content_hash(text: str) -> str:
+    return hashlib.sha256(re.sub(r"\s+", " ", text).strip().lower().encode()).hexdigest()
+
+
+# -- intake --------------------------------------------------------------------
+
+def ingest(conn, channel: str, content: str, *, title: str = "", started_at: str | None = None,
+           sender: str | None = None, account: str | None = None, external_id: str | None = None) -> dict:
+    """Store a copy of meeting notes for processing. Idempotent: the same external
+    id from a channel, or identical text, is stored once."""
+    if channel not in CHANNELS:
+        raise WatsonError(f"channel must be one of {', '.join(CHANNELS)}")
+    content = (content or "").strip()
+    if len(content) < 20:
+        raise WatsonError("These notes are empty")
+    h = content_hash(content)
+    existing = conn.execute(
+        "SELECT * FROM meeting_notes WHERE (channel = ? AND external_id = ? AND external_id IS NOT NULL)"
+        " OR content_hash = ?", (channel, external_id, h)).fetchone()
+    if existing:
+        return {**dict(existing), "duplicate": True}
+    with transaction(conn):
+        cur = conn.execute(
+            "INSERT INTO meeting_notes (channel, account, external_id, title, started_at, sender, content,"
+            " content_hash, received_at) VALUES (?,?,?,?,?,?,?,?,?)",
+            (channel, account, external_id, (title or "")[:300], started_at, sender,
+             content[:MAX_CONTENT], h, now()))
+    return {**get_note(conn, cur.lastrowid), "duplicate": False}
+
+
+def get_note(conn, note_id: int) -> dict:
+    row = conn.execute("SELECT * FROM meeting_notes WHERE id = ?", (note_id,)).fetchone()
+    if not row:
+        raise WatsonError(f"No meeting notes {note_id}")
+    return {**dict(row), "result": json.loads(row["result"])}
+
+
+# -- meetings ------------------------------------------------------------------
+
+def _meeting_dict(row) -> dict:
+    return {**dict(row), "attendees": json.loads(row["attendees"])}
+
+
+def get_meeting(conn, meeting_id: int) -> dict:
+    row = conn.execute("SELECT * FROM meetings WHERE id = ?", (meeting_id,)).fetchone()
+    if not row:
+        raise WatsonError(f"No meeting {meeting_id}")
+    m = _meeting_dict(row)
+    m["notes"] = [{**dict(r), "result": json.loads(r["result"])} for r in conn.execute(
+        "SELECT * FROM meeting_notes WHERE meeting_id = ? ORDER BY id", (meeting_id,))]
+    m["tasks"] = tasks.list_tasks(conn, source_id=m["source_id"], include_closed=True) if m["source_id"] else []
+    linked = {r["task_id"] for r in conn.execute("SELECT task_id FROM task_links WHERE source_id = ?",
+                                                 (m["source_id"],))} if m["source_id"] else set()
+    have = {t["id"] for t in m["tasks"]}
+    m["tasks"] += [tasks.get_task(conn, tid) for tid in sorted(linked - have)]  # matched existing tasks
+    return m
+
+
+def list_meetings(conn, limit: int = 100) -> list[dict]:
+    rows = conn.execute(
+        "SELECT m.*, (SELECT COUNT(*) FROM meeting_notes n WHERE n.meeting_id = m.id) AS n_notes,"
+        " (SELECT GROUP_CONCAT(DISTINCT n.channel) FROM meeting_notes n WHERE n.meeting_id = m.id) AS channels,"
+        " (SELECT COUNT(*) FROM task_links l WHERE l.source_id = m.source_id) AS n_tasks"
+        " FROM meetings m ORDER BY COALESCE(m.date, substr(m.created_at, 1, 10)) DESC,"
+        " m.start_time DESC, m.id DESC LIMIT ?", (limit,)).fetchall()
+    return [_meeting_dict(r) for r in rows]
+
+
+def pending_notes(conn) -> list[dict]:
+    return [dict(r) for r in conn.execute(
+        "SELECT id, channel, title, status, error, received_at FROM meeting_notes"
+        " WHERE status IN ('pending', 'error') OR meeting_id IS NULL AND status != 'ignored'"
+        " ORDER BY id DESC LIMIT 50")]
+
+
+def _nearby_meetings(conn, around: str) -> list[dict]:
+    d = date.fromisoformat(around)
+    lo, hi = (d - timedelta(days=3)).isoformat(), (d + timedelta(days=1)).isoformat()
+    return [_meeting_dict(r) for r in conn.execute(
+        "SELECT * FROM meetings WHERE date BETWEEN ? AND ? ORDER BY date, start_time", (lo, hi))]
+
+
+def _create_meeting(conn, m: dict) -> dict:
+    with transaction(conn):
+        ts = now()
+        cur = conn.execute("INSERT INTO meetings (title, date, start_time, attendees, created_at, updated_at)"
+                           " VALUES (?,?,?,?,?,?)", (m["title"] or "Meeting", m["date"], m["start_time"],
+                                                       json.dumps(m["attendees"]), ts, ts))
+        mid = cur.lastrowid
+        src = conn.execute("INSERT INTO sources (kind, locator, name, project_id, config, created_at)"
+                           " VALUES ('meeting', ?, ?, NULL, ?, ?)",
+                           (f"meeting/{mid}", f"Meeting: {(m['title'] or 'Meeting')[:80]}",
+                            json.dumps({"meeting_id": mid}), ts)).lastrowid
+        conn.execute("UPDATE meetings SET source_id = ? WHERE id = ?", (src, mid))
+        activity.log(conn, ACTOR, "meeting", mid, "create", {"title": [None, m["title"]], "date": [None, m["date"]]})
+    return get_meeting(conn, mid)
+
+
+def _merge_meeting(conn, meeting: dict, m: dict, summary: str) -> None:
+    attendees = list(dict.fromkeys([*meeting["attendees"], *m["attendees"]]))
+    with transaction(conn):
+        conn.execute("UPDATE meetings SET attendees = ?, date = COALESCE(date, ?), start_time = COALESCE(start_time, ?),"
+                     " summary = CASE WHEN summary = '' THEN ? ELSE summary END, updated_at = ? WHERE id = ?",
+                     (json.dumps(attendees), m["date"], m["start_time"], summary, now(), meeting["id"]))
+
+
+# -- processing -----------------------------------------------------------------
+
+def _projects_context(conn) -> tuple[str, dict]:
+    lines, keys = [], {}
+    for p in projects.list_projects(conn):
+        keys[p["key"]] = p["id"]
+        repos = ", ".join(s["name"] for s in p["sources"] if s["kind"] == "git")
+        lines.append(f"- {p['key']}: {p['name']} ({PROJECT_TYPES[p['type']]})"
+                     + (f"; site {p['url']}" if p.get("url") else "")
+                     + (f"; repos {repos}" if repos else "")
+                     + (f"; context: {p['context'][:300]}" if p["context"] else ""))
+    return "\n".join(lines), keys
+
+
+def _prompt(note: dict, nearby: list[dict], projects_text: str) -> str:
+    meetings = "\n".join(f"- id {m['id']}: {m['title']} on {m['date']} {m['start_time'] or ''}"
+                         f" with {', '.join(m['attendees'][:12]) or 'unknown'}" for m in nearby) or "(none)"
+    return f"""You process meeting notes for Watson, the task list of {ME}.
+Today is {today()} (IST).
+
+The text below came via {note['channel']}{f" (inbox/account {note['account']})" if note['account'] else ''}{f", from {note['sender']}" if note['sender'] else ''}{f", titled {note['title']!r}" if note['title'] else ''}{f", meeting time {note['started_at']}" if note['started_at'] else ''}.
+It may be Gemini notes, a Claude Meetings summary or transcript, or an email (possibly forwarded) with notes.
+
+1. is_meeting_notes: false if this is not notes/minutes/summary of a meeting or call (e.g. a newsletter, an invite with no outcomes). Then return no items.
+2. meeting: title (short, as the meeting is known), date and start time (IST) if stated, attendees (names or emails).
+3. same_meeting_id: if this is about the same meeting as one listed below (same call: same day, similar title/time/attendees), its id; otherwise null. Different meetings on the same day are different.
+4. summary: one or two sentences.
+5. items: every action item / follow-up / commitment. For each:
+   - title: short imperative task title in the notes' wording.
+   - owner: "me" if it is Awadesh's (assigned to him by name, or "I will ..." when he is the speaker/author, or he clearly took it on); "other" if explicitly someone else's; "unclear" if unassigned, group-wide ("we should ...", "someone needs to ...") or you can't tell. Judge from context; names may be partial or misspelled.
+   - owner_name: who, if named.
+   - project_key: the key of the project below this belongs to, judged from the meeting topic, names, products, clients; null if none fits.
+   - due_date if a date or deadline is stated (resolve relative dates like "Friday" against the meeting date), priority only if stated, details (one line of context), quote (the source sentence).
+   Don't invent items from general discussion; decisions without an action are not items.
+
+Watson's projects:
+{projects_text}
+
+Meetings already known around that date:
+{meetings}
+
+=== NOTES ===
+{note['content']}"""
+
+
+def process_note(conn, note_id: int, trigger: str = "schedule") -> dict:
+    """Extract one note's meeting and action items into Watson. Safe to retry: a
+    failed run changes nothing (AI call happens before any write)."""
+    note = get_note(conn, note_id)
+    around = (note["started_at"] or note["received_at"] or today())[:10]
+    nearby = _nearby_meetings(conn, around)
+    projects_text, keys = _projects_context(conn)
+    run_id = runs.start(conn, "meeting", None, trigger)
+    with transaction(conn):
+        conn.execute("UPDATE meeting_notes SET attempts = attempts + 1 WHERE id = ?", (note_id,))
+    try:
+        out = ai.ask_json(_prompt(note, nearby, projects_text), EXTRACT_SCHEMA, timeout=900)
+    except Exception as e:
+        err = f"{type(e).__name__}: {e}"[:500]
+        runs.finish(conn, run_id, "error", error=err)
+        with transaction(conn):
+            conn.execute("UPDATE meeting_notes SET status = 'error', error = ? WHERE id = ?", (err, note_id))
+        return {"status": "error", "error": err}
+
+    if not out["is_meeting_notes"]:
+        with transaction(conn):
+            conn.execute("UPDATE meeting_notes SET status = 'ignored', result = ?, processed_at = ? WHERE id = ?",
+                         (json.dumps(out), now(), note_id))
+        runs.finish(conn, run_id, "skipped", "not meeting notes")
+        return {"status": "ignored"}
+
+    m = out["meeting"]
+    for k in ("date",):
+        try:
+            m[k] = date.fromisoformat(m[k]).isoformat() if m[k] else None
+        except ValueError:
+            m[k] = None
+    m["date"] = m["date"] or around
+    if m["start_time"] and not re.fullmatch(r"\d{1,2}:\d{2}", m["start_time"]):
+        m["start_time"] = None
+    same = out["same_meeting_id"] if out["same_meeting_id"] in {x["id"] for x in nearby} else None
+    meeting = get_meeting(conn, same) if same else _create_meeting(conn, m)
+    if same:
+        _merge_meeting(conn, meeting, m, out["summary"])
+    else:
+        with transaction(conn):
+            conn.execute("UPDATE meetings SET summary = ? WHERE id = ?", (out["summary"], meeting["id"]))
+    source = projects.get_source(conn, meeting["source_id"])
+    url = f"{config.BOARD_URL}/meetings/{meeting['id']}"
+    inbox = projects.inbox(conn, ACTOR)["id"]
+
+    mine, unclear = [], []
+    for it in out["items"]:
+        if not it["title"].strip() or it["owner"] == "other":
+            continue
+        try:
+            due = date.fromisoformat(it["due_date"]).isoformat() if it["due_date"] else None
+        except ValueError:
+            due = None
+        pid = keys.get((it["project_key"] or "").upper()) or inbox
+        details = "\n".join(x for x in (it["details"].strip(), f"“{it['quote'].strip()}”" if it["quote"].strip() else "") if x)
+        item = SourceItem(ref=f"meeting {meeting['id']}", title=it["title"].strip()[:200], status="todo",
+                          priority=it["priority"] if it["priority"] in PRIORITIES else None, due_date=due,
+                          details=details, url=url, project_id=pid,
+                          raw={"meeting_id": meeting["id"], "note_id": note_id, "owner": it["owner"],
+                               "owner_name": it["owner_name"], "project_key": it["project_key"]})
+        (mine if it["owner"] == "me" else unclear).append(item)
+
+    try:
+        summary = matching.reconcile(conn, ACTOR, source, mine, run_id, removals=False) if mine else \
+            {"created": 0, "updated": 0, "ai_matched": 0}
+    except Exception as e:  # AI dedup failed: retry the whole note later
+        err = f"{type(e).__name__}: {e}"[:500]
+        runs.finish(conn, run_id, "error", error=err)
+        with transaction(conn):
+            conn.execute("UPDATE meeting_notes SET status = 'error', error = ?, meeting_id = ? WHERE id = ?",
+                         (err, meeting["id"], note_id))
+        return {"status": "error", "error": err}
+    for item in unclear:
+        _queue_unclear(conn, meeting, note_id, item)
+    with transaction(conn):
+        conn.execute("UPDATE meeting_notes SET status = 'done', error = NULL, meeting_id = ?, result = ?,"
+                     " processed_at = ? WHERE id = ?", (meeting["id"], json.dumps(out), now(), note_id))
+    others = sum(1 for it in out["items"] if it["owner"] == "other")
+    text = (f"{meeting['title'] or 'meeting'}: {summary['created']} new tasks, {summary.get('updated', 0)} updated,"
+            f" {summary.get('ai_matched', 0)} matched existing, {len(unclear)} to review, {others} for others")
+    runs.finish(conn, run_id, "ok", text)
+    log.info("meeting notes %s: %s", note_id, text)
+    return {"status": "done", "meeting_id": meeting["id"], "summary": text, "created": summary["created"],
+            "to_review": len(unclear), "for_others": others, "same_meeting": bool(same)}
+
+
+def _queue_unclear(conn, meeting: dict, note_id: int, item: SourceItem) -> None:
+    """Owner unclear: ask me. Skip if the same item is already waiting for this meeting."""
+    fp = matching.fingerprint(item.title)
+    for r in reviews.list_reviews(conn):
+        if r["kind"] == "meeting_item" and r["payload"].get("meeting_id") == meeting["id"] \
+                and r["payload"].get("fingerprint") == fp:
+            return
+    with transaction(conn):
+        conn.execute("INSERT INTO reviews (kind, task_id, source_id, payload, created_at) VALUES (?,?,?,?,?)",
+                     ("meeting_item", None, meeting["source_id"], json.dumps({
+                         "meeting_id": meeting["id"], "meeting_title": meeting["title"], "note_id": note_id,
+                         "fingerprint": fp, "title": item.title, "details": item.details,
+                         "due_date": item.due_date, "priority": item.priority, "project_id": item.project_id,
+                         "owner_name": item.raw.get("owner_name")}), now()))
+
+
+def resolve_item(conn, actor: Actor, review: dict, decision: str) -> None:
+    """meeting_item review: 'add' creates the task (with dedup), 'skip' drops it."""
+    if decision != "add":
+        return
+    p = review["payload"]
+    meeting = get_meeting(conn, p["meeting_id"])
+    item = SourceItem(ref=f"meeting {meeting['id']}", title=p["title"], status="todo", priority=p["priority"],
+                      due_date=p["due_date"], details=p["details"], project_id=p["project_id"],
+                      url=f"{config.BOARD_URL}/meetings/{meeting['id']}",
+                      raw={"meeting_id": meeting["id"], "note_id": p["note_id"], "owner": "me (confirmed)"})
+    matching.reconcile(conn, actor, projects.get_source(conn, meeting["source_id"]), [item], None,
+                       use_ai=False, removals=False)
+
+
+def retry(conn, note_id: int) -> None:
+    """Board 'Retry': give a failed or ignored note another go."""
+    with transaction(conn):
+        conn.execute("UPDATE meeting_notes SET status = 'pending', attempts = 0, error = NULL WHERE id = ?",
+                     (note_id,))
+
+
+def process_pending(conn, limit: int = 5) -> list[dict]:
+    """Scheduler hook: process new notes (and retry failed ones, oldest first)."""
+    rows = conn.execute("SELECT id FROM meeting_notes WHERE status = 'pending'"
+                        " OR (status = 'error' AND attempts < 3) ORDER BY id LIMIT ?", (limit,)).fetchall()
+    return [{"note": r["id"], **process_note(conn, r["id"])} for r in rows]
