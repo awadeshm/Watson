@@ -1,5 +1,6 @@
 """Projects and the sources linked to them. Project fields are always mine."""
 import json
+import os
 import re
 import sqlite3
 
@@ -52,14 +53,29 @@ def normalize_priority(value: str | None) -> str | None:
     return v
 
 
+# Git hosts Watson can mirror. GitHub uses the gh credential helper; GitLab hosts
+# use a read_repository token from the macOS Keychain (see watson/sources/git.py).
+GITLAB_HOSTS = {"gitlab.com"} | {h.strip().lower() for h in
+                                 os.environ.get("WATSON_GITLAB_HOSTS", "").split(",") if h.strip()}
+GIT_HOSTS = {"github.com"} | GITLAB_HOSTS
+_SEGMENT = re.compile(r"^[\w.-]+$")
+
+
 def parse_repo(repo: str) -> tuple[str, str]:
-    """'owner/repo', a GitHub URL or an SSH remote -> (locator, clone URL)."""
+    """'owner/repo' (GitHub), or a GitHub/GitLab URL or SSH remote (GitLab paths may
+    have nested groups) -> (locator 'host/path', https clone URL)."""
     s = repo.strip().removesuffix("/").removesuffix(".git")
-    m = re.match(r"^(?:https?://|git@)?(?:github\.com[/:])?([\w.-]+)/([\w.-]+)$", s)
-    if not m:
-        raise WatsonError(f"Can't read {repo!r} as a GitHub repo; use owner/repo")
-    owner, name = m.groups()
-    return f"github.com/{owner}/{name}", f"https://github.com/{owner}/{name}.git"
+    m = re.match(r"^(?:(?:https?|ssh)://)?(?:git@)?([\w.-]+)[/:](.+)$", s)
+    if m and m.group(1).lower() in GIT_HOSTS:
+        host, path = m.group(1).lower(), m.group(2)
+    else:
+        host, path = "github.com", s
+    parts = path.split("/")
+    ok = all(_SEGMENT.match(p) for p in parts) and (len(parts) == 2 if host == "github.com" else len(parts) >= 2)
+    if not ok:
+        raise WatsonError(f"Can't read {repo!r} as a repo; use owner/repo for GitHub or a full "
+                          f"GitLab URL like https://gitlab.com/group/repo")
+    return f"{host}/{path}", f"https://{host}/{path}.git"
 
 
 def get_project(conn: sqlite3.Connection, ref: str | int) -> dict:

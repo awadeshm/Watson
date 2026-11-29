@@ -22,7 +22,7 @@ FIELD_NAMES = {"due_date": "due", "planned_date": "planned", "project_id": "proj
 DEFAULT_EFFORT = 1.0  # hours assumed for planning when a task has no estimate
 
 INSTRUCTIONS = """Watson is Awadesh's personal work assistant: one list of projects and tasks
-collected from GitHub repos (TASKS.md files) and tasks he adds by hand.
+collected from GitHub and GitLab repos (TASKS.md files) and tasks he adds by hand.
 
 - Task IDs look like PE-12 (project key + number). Always show them.
 - Dates are YYYY-MM-DD in IST; get_open_work returns today's date.
@@ -260,7 +260,7 @@ def update_task(task: str, status: str | None = None, priority: str | None = Non
 def onboard_project(name: str, type: str, priority: str = "medium", repos: list[str] | None = None,
                     context: str = "", key: str | None = None) -> dict:
     """Start tracking a project. type: client, paying, own_product or personal.
-    priority: urgent/high/medium/low. repos: GitHub "owner/repo" list; Watson
+    priority: urgent/high/medium/low. repos: GitHub "owner/repo" or full GitHub/GitLab URLs; Watson
     mirrors them and reads TASKS.md (or finds task files with AI and queues them
     for confirmation). context: deliverables and promised timelines. key: task ID
     prefix (2-6 letters); omit to let Watson choose one."""

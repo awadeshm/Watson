@@ -26,3 +26,4 @@ task_files:
 - [x] Cloudflare Tunnel and Access for watson.awade.sh with in-app JWT check · done: 2026-11-29
 - [x] Board redesign with Tailwind CSS · done: 2026-11-29
 - [x] Set up task management for the Watson repo · done: 2026-11-29
+- [x] GitLab repos as a task source · done: 2026-11-29

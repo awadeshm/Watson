@@ -1,8 +1,13 @@
-"""Git source adapter (GitHub repos).
+"""Git source adapter (GitHub and GitLab repos).
 
-- Each linked repo is a bare mirror in data/repos/<owner>__<repo>.git. Files are
+- Each linked repo is a bare mirror in data/repos/<owner>__<repo>.git (GitHub)
+  or data/repos/<host>__<group>__<repo>.git (other hosts). Files are
   read with `git show <rev>:<path>`; there is no working tree, and my own
   working copies in ~/KrankyKoder are never touched. Watson never pushes.
+- Auth: GitHub via the gh credential helper (global git config). GitLab hosts
+  via a read_repository token in the macOS Keychain (account "watson", service
+  "watson-gitlab", or "watson-gitlab-<host>" for self-hosted), supplied only to
+  Watson's own git commands by an inline credential helper.
 - check(): `git fetch` (cheap), then hash the blob ids of the task files. The
   AI only runs when that hash changes.
 - Task files, in order of preference:
@@ -20,7 +25,7 @@ import subprocess
 
 from watson import ai, config
 from watson.core import WatsonError, activity
-from watson.core.projects import get_source, update_source
+from watson.core.projects import GITLAB_HOSTS, get_source, update_source
 from watson.sources import tasksmd
 from watson.sources.base import Snapshot, SourceAdapter, SourceItem
 
@@ -58,8 +63,24 @@ AI_TASK_SCHEMA = {
 }
 
 
+def keychain_service(host: str) -> str:
+    return "watson-gitlab" if host == "gitlab.com" else f"watson-gitlab-{host}"
+
+
+def _credential_env() -> dict:
+    """Per-command git config: a credential helper per GitLab host reading the Keychain."""
+    env = {}
+    for i, host in enumerate(sorted(GITLAB_HOSTS)):
+        helper = ("!f() { test \"$1\" = get || exit 0; echo username=oauth2; "
+                  f"echo \"password=$(/usr/bin/security find-generic-password -a watson -s {keychain_service(host)} -w)\"; }}; f")
+        env[f"GIT_CONFIG_KEY_{i}"] = f"credential.https://{host}.helper"
+        env[f"GIT_CONFIG_VALUE_{i}"] = helper
+    env["GIT_CONFIG_COUNT"] = str(len(GITLAB_HOSTS))
+    return env
+
+
 def _git(*args: str, cwd=None, timeout: int = 300) -> str:
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", **_credential_env()}
     proc = subprocess.run(["git", *args], cwd=cwd, env=env, capture_output=True, text=True,
                           timeout=timeout)
     if proc.returncode != 0:
@@ -71,7 +92,9 @@ class GitAdapter(SourceAdapter):
     kind = "git"
 
     def mirror_path(self, source: dict):
-        return config.REPOS_DIR / (source["locator"].split("/", 1)[1].replace("/", "__") + ".git")
+        host, path = source["locator"].split("/", 1)
+        name = path.replace("/", "__")
+        return config.REPOS_DIR / ((name if host == "github.com" else f"{host}__{name}") + ".git")
 
     def ensure_mirror(self, source: dict):
         path = self.mirror_path(source)
@@ -144,8 +167,10 @@ class GitAdapter(SourceAdapter):
         base = "https://" + source["locator"]
         branch = snapshot.payload["branch"]
 
+        blob = "/-/blob/" if source["locator"].split("/", 1)[0] in GITLAB_HOSTS else "/blob/"
+
         def link(path: str, line: int | None) -> str:
-            return f"{base}/blob/{branch}/{path}" + (f"#L{line}" if line else "")
+            return f"{base}{blob}{branch}/{path}" + (f"#L{line}" if line else "")
 
         if mode == "tasksmd":
             return [item for path, text in files.items()

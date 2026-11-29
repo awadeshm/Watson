@@ -3,7 +3,7 @@ import subprocess
 import pytest
 
 from watson import ai, config, db
-from watson.core import projects, reviews, tasks
+from watson.core import WatsonError, projects, reviews, tasks
 from watson.core.projects import update_source
 from watson.model import me
 from watson.sources import matching, sync, tasksmd
@@ -115,3 +115,32 @@ def test_failed_sync_keeps_data(repo, monkeypatch):
 
 def test_fingerprint_ignores_punctuation_and_case():
     assert matching.fingerprint("Ship 2.0!") == matching.fingerprint("ship 2 0")
+
+
+def test_parse_repo_github_and_gitlab():
+    from watson.core.projects import parse_repo
+    assert parse_repo("8apps-co/pdfEddie") == ("github.com/8apps-co/pdfEddie",
+                                                "https://github.com/8apps-co/pdfEddie.git")
+    assert parse_repo("git@github.com:8apps-co/pdfEddie.git")[0] == "github.com/8apps-co/pdfEddie"
+    assert parse_repo("https://gitlab.com/saas-insights/admin") == (
+        "gitlab.com/saas-insights/admin", "https://gitlab.com/saas-insights/admin.git")
+    assert parse_repo("git@gitlab.com:saas-insights/team/app.git")[0] == "gitlab.com/saas-insights/team/app"
+    for bad in ["https://evil.example/a/b", "a/b/c", "https://gitlab.com/onlyone", "x"]:
+        with pytest.raises(WatsonError):
+            parse_repo(bad)
+
+
+def test_gitlab_mirror_name_links_and_credentials():
+    from watson.sources import git
+    a = git.GitAdapter()
+    assert a.mirror_path({"locator": "github.com/8apps-co/pdfEddie"}).name == "8apps-co__pdfEddie.git"
+    assert a.mirror_path({"locator": "gitlab.com/saas-insights/admin"}).name == \
+        "gitlab.com__saas-insights__admin.git"
+    env = git._credential_env()
+    assert env["GIT_CONFIG_KEY_0"] == "credential.https://gitlab.com.helper"
+    assert "-s watson-gitlab -w" in env["GIT_CONFIG_VALUE_0"]
+    from watson.sources.base import Snapshot
+    snap = Snapshot("h", "r", {"mode": "tasksmd", "branch": "main",
+                               "files": {"TASKS.md": "## To do\n- [ ] Ship it\n"}})
+    items = a.extract(None, {"locator": "gitlab.com/saas-insights/admin"}, snap, 1)
+    assert items[0].url == "https://gitlab.com/saas-insights/admin/-/blob/main/TASKS.md#L2"

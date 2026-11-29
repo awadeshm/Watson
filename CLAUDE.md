@@ -148,8 +148,14 @@ Triggers: scheduler every 10 min (`WATSON_SYNC_INTERVAL`), on demand
 (`watson sync`, MCP `sync_now`), GitHub push webhook at `/hooks/github`
 (enabled by `WATSON_GITHUB_WEBHOOK_SECRET`; it wakes the scheduler).
 
-Git specifics: mirrors are `git clone --mirror` in `data/repos/<owner>__<repo>.git`,
-read with `git show`; auth via the gh credential helper. Repos without TASKS.md:
+Git specifics: GitHub (`owner/repo` or URL) and GitLab (full URL, nested groups
+OK; self-hosted hosts via `WATSON_GITLAB_HOSTS`). Mirrors are `git clone --mirror`
+in `data/repos/<owner>__<repo>.git` (GitHub) or `<host>__<group>__<repo>.git`,
+read with `git show`. Auth: GitHub via the gh credential helper; GitLab via a
+`read_repository` token in the macOS Keychain (account `watson`, service
+`watson-gitlab`, or `watson-gitlab-<host>`), passed only to Watson's git
+commands (`GIT_CONFIG_*` env in `sources/git.py`). Source links use `/blob/`
+(GitHub) or `/-/blob/` (GitLab). Repos without TASKS.md:
 first run AI picks the files (`task_files_status: proposed`) and opens a
 `confirm_task_files` review; confirm -> stored in `sources.config.task_files`
 and reused on every scan; reject -> source paused until
