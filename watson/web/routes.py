@@ -202,21 +202,47 @@ def _code_hosts(conn) -> list[dict]:
     return out
 
 
+SETTINGS_TABS = {"people": "People & access", "google": "Google accounts", "code": "Code hosts",
+                 "claude": "Claude connectors", "general": "General"}
+
+
 @router.get("/settings", response_class=HTMLResponse)
-def settings_page(request: Request, connected: str = "", error: str = "", conn=Depends(get_conn)):
+def settings_home(connected: str = "", error: str = ""):
+    if connected or error:  # Google connect results (older links)
+        q = f"connected={quote(connected)}" if connected else f"error={quote(error)}"
+        return RedirectResponse(f"/settings/google?{q}", status_code=302)
+    return RedirectResponse("/settings/people", status_code=302)
+
+
+@router.get("/settings/{tab}", response_class=HTMLResponse)
+def settings_page(tab: str, request: Request, connected: str = "", error: str = "", conn=Depends(get_conn)):
     import os
     from watson import service
-    from watson.core import oauth
+    from watson.core import oauth, users
+    if tab not in SETTINGS_TABS:
+        raise HTTPException(404, "No such settings page")
     google_accounts = [s for s in projects.list_sources(conn, kind="google") if s["enabled"]]
-    from watson.core import users
-    return page(request, conn, "settings", google_accounts=google_accounts, code_hosts=_code_hosts(conn),
-                people=[{**u, "access": users.project_access(conn, u["email"])} for u in users.list_users(conn)],
-                shared_projects=[p for p in projects.list_projects(conn) if not p["owner"]],
-                grants=oauth.list_grants(conn), connected=connected, error=error,
-                access={"team": os.environ.get("WATSON_ACCESS_TEAM_DOMAIN", "-"),
-                        "owner": os.environ.get("WATSON_OWNER_EMAIL", "-")},
-                automation={"sync_minutes": service.SYNC_INTERVAL // 60,
-                            "archive_days": service.AUTO_ARCHIVE_DAYS})
+    people = [{**u, "access": users.project_access(conn, u["email"])} for u in users.list_users(conn)]
+    grants = oauth.list_grants(conn)
+    names = users.names(conn)
+    counts = {"people": len(people), "google": len(google_accounts), "claude": len(grants),
+              "code": sum(1 for h in _code_hosts(conn) if h["ok"])}
+    ctx = {"tab": tab, "tabs": SETTINGS_TABS, "counts": counts, "connected": connected, "error": error}
+    if tab == "people":
+        ctx.update(people=people, members=[u for u in people if u["role"] == "member"],
+                   shared_projects=[p for p in projects.list_projects(conn) if not p["owner"]])
+    elif tab == "google":
+        ctx.update(google_accounts=google_accounts, sync_minutes=service.SYNC_INTERVAL // 60)
+    elif tab == "code":
+        ctx.update(code_hosts=_code_hosts(conn))
+    elif tab == "claude":
+        ctx.update(grants=[{**g, "who": names.get(g["email"], g["email"])} for g in grants])
+    else:
+        ctx.update(access={"team": os.environ.get("WATSON_ACCESS_TEAM_DOMAIN", "-"),
+                           "owner": os.environ.get("WATSON_OWNER_EMAIL", "-")},
+                   automation={"sync_minutes": service.SYNC_INTERVAL // 60,
+                               "archive_days": service.AUTO_ARCHIVE_DAYS})
+    return page(request, conn, "settings", **ctx)
 
 
 @router.get("/google/connect")
@@ -225,20 +251,20 @@ def google_connect(login_hint: str = ""):
     try:
         return RedirectResponse(google.auth_url(login_hint or None), status_code=302)
     except WatsonError as e:
-        return RedirectResponse(f"/settings?error={quote(str(e))}", status_code=302)
+        return RedirectResponse(f"/settings/google?error={quote(str(e))}", status_code=302)
 
 
 @router.get("/oauth/google/callback")
 def google_callback(code: str = "", state: str = "", error: str = "", conn=Depends(get_conn)):
     from watson.sources import google
     if error:
-        return RedirectResponse(f"/settings?error={quote('Google: ' + error)}", status_code=302)
+        return RedirectResponse(f"/settings/google?error={quote('Google: ' + error)}", status_code=302)
     try:
         src = google.finish_connect(conn, ME, code, state)
     except WatsonError as e:
-        return RedirectResponse(f"/settings?error={quote(str(e))}", status_code=302)
+        return RedirectResponse(f"/settings/google?error={quote(str(e))}", status_code=302)
     _sync_soon()
-    return RedirectResponse(f"/settings?connected={quote(src['locator'])}", status_code=302)
+    return RedirectResponse(f"/settings/google?connected={quote(src['locator'])}", status_code=302)
 
 
 @router.get("/meetings/{meeting_id}", response_class=HTMLResponse)

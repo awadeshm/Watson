@@ -208,9 +208,12 @@ snapshot) and refreshes the last 14 days of calendar events into
 attendees); `calendar.missing_notes` = past meetings with no notes (Today card,
 MCP get_open_work), dismissable as "no notes needed".
 
-Settings (`/settings`) lists every connector: Google accounts (connect /
-reconnect / disconnect), code hosts (gh login, GitLab Keychain token), Claude
-MCP clients (revoke), access and automation.
+Settings (owner only) has one page per tab (`/settings/<tab>`, side list on
+desktop, pill bar on phones): `people` (add/remove people + a project × member
+access grid), `google` (connect / reconnect / disconnect), `code` (gh login,
+GitLab Keychain token), `claude` (MCP clients per person, revoke), `general`
+(access and automation). `/settings` redirects to People (or to Google with a
+connect result).
 
 Triggers: scheduler every 10 min (`WATSON_SYNC_INTERVAL`), on demand
 (`watson sync`, MCP `sync_now`), GitHub push webhook at `/hooks/github`

@@ -2,7 +2,7 @@
 {% block title %}Meetings{% endblock %}
 {% block content %}
 {% call page_header('Meetings', (items|length ~ ' meetings') if items) %}
-  {% if not has_google %}<a class="btn" href="/settings">Connect Google account</a>{% endif %}
+  {% if not has_google %}<a class="btn" href="/settings/google">Connect Google account</a>{% endif %}
 {% endcall %}
 {% if waiting %}
 <div class="mb-4 surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
@@ -33,6 +33,6 @@
   {% endfor %}
 </ul>
 {% else %}
-<div class="empty py-10!">No meeting notes yet. Connect a Google account in <a class="underline" href="/settings">Settings</a> (Gemini notes and meeting emails are picked up automatically), or paste notes into Claude and say “send these to Watson”.</div>
+<div class="empty py-10!">No meeting notes yet. Connect a Google account in <a class="underline" href="/settings/google">Settings</a> (Gemini notes and meeting emails are picked up automatically), or paste notes into Claude and say “send these to Watson”.</div>
 {% endif %}
 {% endblock %}

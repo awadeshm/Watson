@@ -1,97 +1,142 @@
-{% extends "base.html" %}{% from "_macros.html" import page_header, icon, access_toggle %}
-{% block title %}Settings{% endblock %}
+{% extends "base.html" %}{% from "_macros.html" import page_header, icon, project_mark %}
+{% block title %}Settings · {{ tabs[tab] }}{% endblock %}
 {% macro status(ok) %}<span class="dot {{ 'bg-emerald-500' if ok else 'bg-red-500' }}"></span>{% endmacro %}
 {% macro scope_chip(on, label) %}<span class="chip {{ '' if on else 'line-through opacity-50' }}">{{ label }}</span>{% endmacro %}
+{% macro section_head(title, note=none) %}
+<div class="mb-2 flex flex-wrap items-end gap-3">
+  <div class="min-w-0 flex-1"><h2 class="text-base font-semibold">{{ title }}</h2>{% if note %}<p class="mt-0.5 text-xs muted">{{ note }}</p>{% endif %}</div>
+  {{ caller() if caller }}
+</div>
+{% endmacro %}
 {% block content %}
 {% call page_header('Settings') %}{% endcall %}
-{% if connected %}<div class="mb-4 rounded-xl bg-emerald-50 px-3.5 py-2 text-sm text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-500/20">Connected <b>{{ connected }}</b>. Watson is reading the last 14 days of meeting notes and calendar now.</div>{% endif %}
-{% if error %}<div class="mb-4 rounded-xl bg-red-50 px-3.5 py-2 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-200 dark:ring-red-500/20">{{ error }}</div>{% endif %}
 
-<div class="max-w-4xl space-y-6">
-  <section>
-    <div class="mb-1.5 flex items-center gap-3">
-      <h2 class="section-title m-0!">Google accounts</h2><span class="flex-1"></span>
-      <a class="btn h-8 text-xs" href="/google/connect">{{ icon('plus', 'size-3.5') }}Connect account</a>
-    </div>
-    <p class="mb-2 text-xs muted">Read-only Gmail (meeting emails), Drive (Gemini notes) and Calendar (which meetings happened). Checked every {{ automation.sync_minutes }} minutes.</p>
-    <div class="surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
-      {% for a in google_accounts %}
-      {% set sc = a.config.get('scopes', []) %}
-      <div class="flex flex-wrap items-center gap-2 px-3.5 py-2.5" data-remove-on-done>
-        {{ status(not a.last_error) }}<span class="font-medium">{{ a.locator }}</span>
-        {{ scope_chip('https://www.googleapis.com/auth/gmail.readonly' in sc, 'Gmail') }}
-        {{ scope_chip('https://www.googleapis.com/auth/drive.readonly' in sc, 'Drive') }}
-        {{ scope_chip('https://www.googleapis.com/auth/calendar.readonly' in sc, 'Calendar') }}
-        <span class="text-xs muted">{% if a.last_error %}<span class="text-red-600 dark:text-red-400">{{ a.last_error|truncate(110) }}</span>{% else %}checked {{ a.last_success_at | ago or 'not yet' }}{% endif %}</span>
-        <span class="flex-1"></span>
-        <a class="btn h-7 text-xs {{ '' if a.last_error else 'btn-ghost' }}" href="/google/connect?login_hint={{ a.locator|urlencode }}">Reconnect</a>
-        <button class="btn btn-ghost h-7 text-xs" data-post="/api/google/{{ a.id }}/disconnect" data-confirm="Tap again to disconnect">Disconnect</button>
-      </div>
-      {% else %}<div class="px-3.5 py-3 text-sm muted">No Google accounts connected yet.</div>{% endfor %}
-    </div>
-  </section>
+<div class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 md:grid-cols-[200px_minmax(0,1fr)]">
+  {# Tabs: a side list on desktop, a scrolling pill bar on phones #}
+  <nav class="-mx-4 flex min-w-0 gap-1 overflow-x-auto px-4 pb-1 md:sticky md:top-20 md:mx-0 md:flex-col md:overflow-visible md:px-0" aria-label="Settings">
+    {% for key, label in tabs.items() %}
+    <a href="/settings/{{ key }}" class="flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium
+        {{ 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900' if key == tab else 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/5' }}">
+      {{ label }}{% if counts.get(key) %}<span class="ml-auto rounded-full px-1.5 text-[11px] tabular-nums {{ 'bg-white/20' if key == tab else 'bg-zinc-200/70 dark:bg-white/10' }}">{{ counts[key] }}</span>{% endif %}
+    </a>
+    {% endfor %}
+  </nav>
 
-  <section>
-    <h2 class="section-title mt-0!">Code hosts</h2>
-    <div class="surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
-      {% for h in code_hosts %}
-      <div class="flex flex-wrap items-center gap-2 px-3.5 py-2.5">{{ status(h.ok) }}<span class="font-medium">{{ h.name }}</span>
-        <span class="text-xs muted">{{ h.host }} · {{ h.detail }}</span><span class="flex-1"></span>
-        <span class="chip">{{ h.repos }} repo{{ 's' if h.repos != 1 }}</span></div>
-      {% endfor %}
-    </div>
-    <p class="mt-1.5 text-xs muted">Repos are linked per project (Projects → Edit / Repos).</p>
-  </section>
-
-  <section>
-    <h2 class="section-title mt-0!">People</h2>
-    <p class="mb-2 text-xs muted">Who can use Watson: the board and their own Claude connector. You see every project; members see only the projects switched on below (new projects start hidden). Everyone has a private Inbox and private meetings. Also add their email to the Cloudflare Access policy, or they can't sign in.</p>
-    <div class="surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
-      {% for u in people %}
-      <div class="px-3.5 py-2.5">
-        <div class="flex flex-wrap items-center gap-2">
+  <div class="min-w-0 max-w-4xl space-y-6">
+  {% if tab == 'people' %}
+    <section>
+      {% call section_head('People', 'Who can use Watson: the board and their own Claude connector. Everyone has a private Inbox and private meetings. A new person also needs their email in the Cloudflare Access policy to sign in.') %}{% endcall %}
+      <div class="surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
+        {% for u in people %}
+        <div class="flex flex-wrap items-center gap-2 px-3.5 py-2.5" data-remove-on-done>
+          <span class="grid size-7 place-items-center rounded-full bg-zinc-100 text-xs font-semibold dark:bg-white/10">{{ u.name[:1] }}</span>
           <span class="font-medium">{{ u.name }}</span><span class="text-xs muted">{{ u.email }}</span>
-          <span class="chip">{{ 'Owner · all projects' if u.role == 'owner' else 'Member · ' ~ u.access|length ~ ' of ' ~ shared_projects|length ~ ' projects' }}</span><span class="flex-1"></span>
+          <span class="chip">{{ 'Owner · all projects' if u.role == 'owner' else 'Member · ' ~ u.access|length ~ ' of ' ~ shared_projects|length ~ ' projects' }}</span>
+          <span class="flex-1"></span>
           {% if u.role != 'owner' %}<button class="btn btn-ghost h-7 text-xs" data-post="/api/users/{{ u.email|urlencode }}/remove" data-confirm="Tap again to remove">Remove</button>{% endif %}
         </div>
-        {% if u.role != 'owner' %}
-        <div class="mt-2 flex flex-wrap gap-1.5">
-          {% for p in shared_projects %}{{ access_toggle(u.email, p, p.id in u.access) }}{% endfor %}
+        {% endfor %}
+        <form class="flex flex-wrap gap-2 px-3.5 py-2.5" data-create data-endpoint="/api/users" data-redirect="/settings/people">
+          <input class="input h-8! w-auto! min-w-48 flex-1 text-sm" name="email" type="email" required placeholder="email@company.com">
+          <input class="input h-8! w-auto! min-w-32 flex-1 text-sm" name="name" placeholder="Name">
+          <button class="btn h-8 text-xs" type="submit">{{ icon('plus', 'size-3.5') }}Add person</button>
+        </form>
+      </div>
+    </section>
+
+    <section>
+      {% call section_head('Project access', 'You see every project. Members see only the projects ticked here; new projects start hidden. Click a cell to switch it.') %}{% endcall %}
+      {% if members %}
+      <div class="surface overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead><tr class="border-b border-zinc-100 text-left text-xs muted dark:border-white/5">
+            <th class="px-3.5 py-2 font-medium">Project</th>
+            {% for u in members %}<th class="w-28 px-2 py-2 text-center font-medium">{{ u.name }}</th>{% endfor %}
+          </tr></thead>
+          <tbody class="divide-y divide-zinc-100 dark:divide-white/5">
+            {% for p in shared_projects %}
+            <tr>
+              <td class="px-3.5 py-1.5"><a href="/projects/{{ p.slug }}" class="flex min-w-0 items-center gap-2 hover:text-indigo-600">
+                {{ project_mark(p.icon, p.key, 'size-5 rounded text-[8px]') }}<span class="truncate">{{ p.name }}</span>
+                <span class="text-[11px] muted">{{ p.key }}</span></a></td>
+              {% for u in members %}{% set on = p.id in u.access %}
+              <td class="px-2 py-1.5 text-center">
+                <button type="button" class="inline-grid size-7 place-items-center rounded-md ring-1 transition
+                    {{ 'bg-indigo-600 text-white ring-indigo-600' if on else 'text-transparent ring-zinc-200 hover:ring-zinc-400 dark:ring-white/15' }}"
+                  data-post="/api/users/{{ u.email|urlencode }}/projects" data-body='{{ {"project": p.slug, "enabled": not on}|tojson }}'
+                  title="{{ p.name }}: {{ 'visible to' if on else 'hidden from' }} {{ u.name }}" aria-pressed="{{ 'true' if on else 'false' }}">{{ icon('check', 'size-4') }}</button>
+              </td>{% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}<div class="surface px-3.5 py-3 text-sm muted">Add a person above to choose which projects they see.</div>{% endif %}
+    </section>
+
+  {% elif tab == 'google' %}
+    {% if connected %}<div class="rounded-xl bg-emerald-50 px-3.5 py-2 text-sm text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-500/20">Connected <b>{{ connected }}</b>. Watson is reading the last 14 days of meeting notes and calendar now.</div>{% endif %}
+    {% if error %}<div class="rounded-xl bg-red-50 px-3.5 py-2 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-200 dark:ring-red-500/20">{{ error }}</div>{% endif %}
+    <section>
+      {% call section_head('Google accounts', 'Read-only Gmail (meeting emails), Drive (Gemini notes) and Calendar (which meetings happened). Checked every ' ~ sync_minutes ~ ' minutes. Notes and meetings from these accounts are yours only.') %}
+        <a class="btn h-8 text-xs" href="/google/connect">{{ icon('plus', 'size-3.5') }}Connect account</a>
+      {% endcall %}
+      <div class="surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
+        {% for a in google_accounts %}
+        {% set sc = a.config.get('scopes', []) %}
+        <div class="flex flex-wrap items-center gap-2 px-3.5 py-2.5" data-remove-on-done>
+          {{ status(not a.last_error) }}<span class="font-medium">{{ a.locator }}</span>
+          {{ scope_chip('https://www.googleapis.com/auth/gmail.readonly' in sc, 'Gmail') }}
+          {{ scope_chip('https://www.googleapis.com/auth/drive.readonly' in sc, 'Drive') }}
+          {{ scope_chip('https://www.googleapis.com/auth/calendar.readonly' in sc, 'Calendar') }}
+          <span class="text-xs muted">{% if a.last_error %}<span class="text-red-600 dark:text-red-400">{{ a.last_error|truncate(110) }}</span>{% else %}checked {{ a.last_success_at | ago or 'not yet' }}{% endif %}</span>
+          <span class="flex-1"></span>
+          <a class="btn h-7 text-xs {{ '' if a.last_error else 'btn-ghost' }}" href="/google/connect?login_hint={{ a.locator|urlencode }}">Reconnect</a>
+          <button class="btn btn-ghost h-7 text-xs" data-post="/api/google/{{ a.id }}/disconnect" data-confirm="Tap again to disconnect">Disconnect</button>
         </div>
-        {% endif %}
+        {% else %}<div class="px-3.5 py-3 text-sm muted">No Google accounts connected yet.</div>{% endfor %}
       </div>
-      {% endfor %}
-      <form class="flex flex-wrap gap-2 px-3.5 py-2.5" data-create data-endpoint="/api/users" data-redirect="/settings">
-        <input class="input h-8! w-auto! flex-1 text-sm" name="email" type="email" required placeholder="email@company.com">
-        <input class="input h-8! w-auto! flex-1 text-sm" name="name" placeholder="Name">
-        <button class="btn h-8 text-xs" type="submit">{{ icon('plus', 'size-3.5') }}Add person</button>
-      </form>
-    </div>
-  </section>
+    </section>
 
-  <section>
-    <h2 class="section-title mt-0!">Claude connector</h2>
-    <p class="mb-2 text-xs muted">Clients connected to watson-mcp.awade.sh/mcp. Revoking signs them out; reconnect from Claude's connector settings.</p>
-    <div class="surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
-      {% for g in grants %}
-      <div class="flex flex-wrap items-center gap-2 px-3.5 py-2.5" data-remove-on-done>{{ status(true) }}
-        <span class="font-medium">{{ g.client_name or 'Client' }}</span>
-        <span class="text-xs muted">{{ g.email }} · connected {{ g.created_at | ago }} · last used {{ g.last_used_at | ago or 'never' }}</span>
-        <span class="flex-1"></span>
-        <button class="btn btn-ghost h-7 text-xs" data-post="/api/connector/{{ g.client_id }}/revoke" data-confirm="Tap again to revoke">Revoke</button>
+  {% elif tab == 'code' %}
+    <section>
+      {% call section_head('Code hosts', 'Watson reads repo mirrors only and never writes to repos. Repos are linked per project (Projects → Repos).') %}{% endcall %}
+      <div class="surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
+        {% for h in code_hosts %}
+        <div class="flex flex-wrap items-center gap-2 px-3.5 py-2.5">{{ status(h.ok) }}<span class="font-medium">{{ h.name }}</span>
+          <span class="text-xs muted">{{ h.host }} · {{ h.detail }}</span><span class="flex-1"></span>
+          <span class="chip">{{ h.repos }} repo{{ 's' if h.repos != 1 }}</span></div>
+        {% endfor %}
       </div>
-      {% else %}<div class="px-3.5 py-3 text-sm muted">No Claude clients connected.</div>{% endfor %}
-    </div>
-  </section>
+    </section>
 
-  <section>
-    <h2 class="section-title mt-0!">Access &amp; automation</h2>
-    <dl class="surface grid gap-x-6 gap-y-2 p-3.5 text-sm sm:grid-cols-2">
-      <div><dt class="text-xs muted">Board login</dt><dd>Cloudflare Access ({{ access.team }}), the people above, email PIN, 1-week session</dd></div>
-      <div><dt class="text-xs muted">Sync</dt><dd>Every {{ automation.sync_minutes }} minutes (repos, Google accounts, meeting notes)</dd></div>
-      <div><dt class="text-xs muted">Auto-archive</dt><dd>{{ 'Done tasks after ' ~ automation.archive_days ~ ' days' if automation.archive_days else 'Off' }}</dd></div>
-      <div><dt class="text-xs muted">Activity</dt><dd><a class="underline" href="/activity">Changes and sync runs</a></dd></div>
-    </dl>
-  </section>
+  {% elif tab == 'claude' %}
+    <section>
+      {% call section_head('Claude connectors', 'Claude apps connected to watson-mcp.awade.sh/mcp. Each acts as the person who connected it and sees only their projects. Revoking signs it out; they can reconnect from Claude.') %}{% endcall %}
+      <div class="surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
+        {% for g in grants %}
+        <div class="flex flex-wrap items-center gap-2 px-3.5 py-2.5" data-remove-on-done>{{ status(true) }}
+          <span class="font-medium">{{ g.who }}</span><span class="chip">{{ g.client_name or 'Client' }}</span>
+          <span class="text-xs muted">connected {{ g.created_at | ago }} · last used {{ g.last_used_at | ago or 'never' }}</span>
+          <span class="flex-1"></span>
+          <button class="btn btn-ghost h-7 text-xs" data-post="/api/connector/{{ g.client_id }}/revoke" data-confirm="Tap again to revoke">Revoke</button>
+        </div>
+        {% else %}<div class="px-3.5 py-3 text-sm muted">No Claude clients connected.</div>{% endfor %}
+      </div>
+    </section>
+
+  {% else %}
+    <section>
+      {% call section_head('General') %}{% endcall %}
+      <dl class="surface grid gap-x-6 gap-y-3 p-3.5 text-sm sm:grid-cols-2">
+        <div><dt class="text-xs muted">Board login</dt><dd>Cloudflare Access ({{ access.team }}), email PIN, 1-week session. Allowed emails: the Access policy and People.</dd></div>
+        <div><dt class="text-xs muted">Owner</dt><dd>{{ access.owner }}</dd></div>
+        <div><dt class="text-xs muted">Sync</dt><dd>Every {{ automation.sync_minutes }} minutes (repos, Google accounts, meeting notes)</dd></div>
+        <div><dt class="text-xs muted">Auto-archive</dt><dd>{{ 'Done tasks after ' ~ automation.archive_days ~ ' days' if automation.archive_days else 'Off' }}</dd></div>
+        <div><dt class="text-xs muted">Activity</dt><dd><a class="underline" href="/activity">Changes and sync runs</a></dd></div>
+      </dl>
+    </section>
+  {% endif %}
+  </div>
 </div>
 {% endblock %}
