@@ -152,36 +152,79 @@ first run AI picks the files (`task_files_status: proposed`) and opens a
 and reused on every scan; reject -> source paused until
 `watson source files <id> <paths>`.
 
-## TASKS.md standard (repos)
+## TASKS.md standard (what the git source parses)
 
-```markdown
----
-project: PDF Eddie
-task_files:
-  - tasks/apple.md: iOS and Mac app
----
-## In progress
-- [ ] Title · priority: high · due: 2026-12-01
-  - detail line
-## To do
-## Blocked
-- [ ] Title · blocked-by: something
-## Deferred
-- [ ] Title · reason: something
-## Done
-```
-Read TASKS.md plus every file under `task_files`. No IDs in the files.
+Every repo follows the format in "Task management" below (this repo too).
+Watson reads TASKS.md plus every file under `task_files`; files never contain
+task IDs. Parsed metadata: `priority`, `due`, `blocked-by` / `reason`,
+`effort`; other keys (`owner`, `client`, `done`) are kept in the raw snapshot.
 
 ## Build status
 
-Built in this order, each step tested end to end before the next:
+Tracked in [TASKS.md](TASKS.md).
 
-1. [x] Data store + core + CLI
-2. [x] Git source (mirror, 10-min fetch, hash check, TASKS.md parser, AI fallback, dedup)
-3. [x] Board web app
-4. [x] Cloudflare Tunnel + Access (watson.awade.sh) with JWT check in app
-5. [ ] MCP server (watson-mcp.awade.sh/mcp, OAuth)
-6. [ ] claude.ai Project "Watson" + 8:00 IST morning task
+## Task management
+
+TASKS.md and the files it lists are where tasks for this repo are kept. Watson
+reads them as one of its sources (project **Watson**, key `WA`), assigns IDs,
+deduplicates and handles archiving.
+
+**Structure**
+- TASKS.md at the repo root is the entry point. It holds the frontmatter, a
+  list of task files, and any tasks that don't belong to a specific area.
+- Area task files live in `tasks/<area>.md` (here: `tasks/mcp.md`,
+  `tasks/sources.md`, `tasks/ops.md`).
+- Keep every task file small: when a file passes ~100 lines or ~40 tasks,
+  split it by area or milestone into new `tasks/` files and update the list in
+  TASKS.md.
+
+TASKS.md frontmatter:
+```markdown
+---
+project: Watson
+repo: Watson
+updated: YYYY-MM-DD
+task_files:
+  - tasks/mcp.md: MCP server, claude.ai connector and morning overview
+---
+```
+Every task file (and TASKS.md below the frontmatter) uses these sections:
+```markdown
+## In progress
+- [ ] Short task title · priority: high · due: 2026-12-05
+## To do
+- [ ] Short task title · priority: medium
+  - Optional notes or subtasks as indented bullets
+## Blocked
+- [ ] Short task title · blocked-by: waiting on Vishal for API keys
+## Deferred
+- [ ] Short task title · reason: after v2 launch
+## Done
+- [x] Short task title · done: 2026-11-27
+```
+
+**Format rules**
+- One task per line; a clear, specific title first, then metadata as
+  "· key: value".
+- Allowed keys: priority (high/medium/low), due (YYYY-MM-DD), owner, client,
+  blocked-by, reason, done (YYYY-MM-DD). Omit keys that don't apply.
+- No task IDs, numbers or references to other systems.
+- Status changes = move the line to the right section in the same file.
+- Finished tasks: check the box, move to Done, add a done date. Cancelled
+  tasks: move to Done with "· reason: cancelled".
+- NEVER delete or archive tasks yourself, including old Done items. Only
+  Awadesh removes tasks, manually.
+- Keep titles stable when editing, unless the meaning changes.
+- Update `updated` in TASKS.md whenever any task file changes.
+
+**Directive**
+- At the start of work, read TASKS.md and only the task file(s) relevant to
+  the current work, not all of them.
+- Whenever work is planned, started, finished, blocked or dropped, update the
+  right file immediately in this format.
+- When Awadesh mentions a new task, add it to the right area file.
+- Split files when they grow past the size limit.
+- Never delete tasks.
 
 ## Operations
 

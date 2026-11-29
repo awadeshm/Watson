@@ -1,0 +1,28 @@
+---
+project: Watson
+repo: Watson
+updated: 2026-11-29
+task_files:
+  - tasks/mcp.md: MCP server, claude.ai connector and morning overview
+  - tasks/sources.md: New source adapters (Gmail, Drive, WhatsApp)
+  - tasks/ops.md: Cloudflare, Access, webhooks and deployment
+---
+
+## In progress
+- [ ] Review the Tailwind board redesign on laptop and phone · priority: high
+
+## To do
+
+## Blocked
+
+## Deferred
+
+## Done
+- [x] Data store, core logic and CLI · done: 2026-11-28
+- [x] Git source with mirrors, 10-minute fetch, hash check, TASKS.md parser, AI fallback and dedup · done: 2026-11-28
+- [x] Project-specific task IDs · done: 2026-11-28
+- [x] Show Watson by name in App Background Activity · done: 2026-11-28
+- [x] Board web app · done: 2026-11-28
+- [x] Cloudflare Tunnel and Access for watson.awade.sh with in-app JWT check · done: 2026-11-29
+- [x] Board redesign with Tailwind CSS · done: 2026-11-29
+- [x] Set up task management for the Watson repo · done: 2026-11-29
