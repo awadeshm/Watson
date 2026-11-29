@@ -6,6 +6,7 @@ Access control (Cloudflare Access JWT) is applied in watson.web.auth.
 """
 import sqlite3
 import threading
+from urllib.parse import quote
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -162,10 +163,33 @@ def review_page(request: Request, conn=Depends(get_conn)):
 
 
 @router.get("/meetings", response_class=HTMLResponse)
-def meetings_page(request: Request, conn=Depends(get_conn)):
+def meetings_page(request: Request, connected: str = "", error: str = "", conn=Depends(get_conn)):
     from watson.sources import meetings
+    accounts = [s for s in projects.list_sources(conn, kind="google") if s["enabled"]]
     return page(request, conn, "meetings", items=meetings.list_meetings(conn),
-                waiting=meetings.pending_notes(conn))
+                waiting=meetings.pending_notes(conn), accounts=accounts, connected=connected, error=error)
+
+
+@router.get("/google/connect")
+def google_connect(login_hint: str = ""):
+    from watson.sources import google
+    try:
+        return RedirectResponse(google.auth_url(login_hint or None), status_code=302)
+    except WatsonError as e:
+        return RedirectResponse(f"/meetings?error={quote(str(e))}", status_code=302)
+
+
+@router.get("/oauth/google/callback")
+def google_callback(code: str = "", state: str = "", error: str = "", conn=Depends(get_conn)):
+    from watson.sources import google
+    if error:
+        return RedirectResponse(f"/meetings?error={quote('Google: ' + error)}", status_code=302)
+    try:
+        src = google.finish_connect(conn, ME, code, state)
+    except WatsonError as e:
+        return RedirectResponse(f"/meetings?error={quote(str(e))}", status_code=302)
+    _sync_soon()
+    return RedirectResponse(f"/meetings?connected={quote(src['locator'])}", status_code=302)
 
 
 @router.get("/meetings/{meeting_id}", response_class=HTMLResponse)
@@ -266,6 +290,13 @@ async def api_link_repo(ref: str, request: Request, conn=Depends(get_conn)):
 async def api_resolve(review_id: int, request: Request, conn=Depends(get_conn)):
     r = _call(reviews.resolve, conn, ME, review_id, (await request.json()).get("decision", ""))
     return {"resolution": r["resolution"]}
+
+
+@api.post("/google/{source_id}/disconnect")
+def api_google_disconnect(source_id: int, conn=Depends(get_conn)):
+    from watson.sources import google
+    _call(google.disconnect, conn, ME, source_id)
+    return {"message": "Disconnected"}
 
 
 @api.post("/meetings/notes/{note_id}/retry")

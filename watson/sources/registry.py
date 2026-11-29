@@ -3,8 +3,9 @@ from watson.core import WatsonError
 from watson.core.projects import get_source
 from watson.sources.base import SourceAdapter
 from watson.sources.git import GitAdapter
+from watson.sources.google import GoogleAdapter
 
-ADAPTERS: dict[str, SourceAdapter] = {a.kind: a for a in (GitAdapter(),)}
+ADAPTERS: dict[str, SourceAdapter] = {a.kind: a for a in (GitAdapter(), GoogleAdapter())}
 
 
 def adapter(kind: str) -> SourceAdapter:
