@@ -7,8 +7,10 @@ headers: admin access on this Mac) or through the Cloudflare Tunnel:
   check we verify the Access JWT (Cf-Access-Jwt-Assertion): signature against
   the team's JWKS, audience = the Access application's AUD tag, and the email
   must be WATSON_OWNER_EMAIL. Missing config means nobody gets in.
-- watson-mcp.awade.sh (MCP, not behind Access): only MCP/OAuth paths and the
-  HMAC-signed GitHub webhook; the MCP server does its own OAuth.
+- watson-mcp.awade.sh (MCP, not behind Access): only OAuth metadata, client
+  registration, the token endpoint, the HMAC-signed GitHub webhook and /mcp,
+  which needs a bearer token issued by watson.core.oauth. The OAuth consent
+  page lives on the board host, so approving a connection needs Access too.
 - anything else: 403.
 """
 import logging
@@ -19,14 +21,17 @@ from functools import lru_cache
 import certifi
 import jwt
 from fastapi import Request
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
+
+from watson import db
+from watson.core import oauth
 
 log = logging.getLogger("watson.auth")
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1"}
 BOARD_HOST = os.environ.get("WATSON_BOARD_HOST", "watson.awade.sh")
 MCP_HOST = os.environ.get("WATSON_MCP_HOST", "watson-mcp.awade.sh")
-MCP_PATHS = ("/mcp", "/.well-known/", "/oauth/", "/hooks/")
+MCP_OPEN_PATHS = ("/.well-known/oauth-", "/oauth/register", "/oauth/token", "/hooks/")
 
 
 def _config() -> tuple[str, str, str]:
@@ -56,6 +61,26 @@ def verify_access_jwt(token: str) -> str:
     return email
 
 
+def _bearer_ok(request: Request) -> bool:
+    scheme, _, token = (request.headers.get("authorization") or "").partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        return False
+    conn = db.connect()
+    try:
+        grant = oauth.verify_access(conn, token.strip())
+    finally:
+        conn.close()
+    if grant:
+        request.state.user = grant["email"]
+    return grant is not None
+
+
+def _unauthorized() -> JSONResponse:
+    meta = f"https://{MCP_HOST}/.well-known/oauth-protected-resource"
+    return JSONResponse({"error": "invalid_token", "error_description": "sign in to Watson"}, status_code=401,
+                        headers={"WWW-Authenticate": f'Bearer resource_metadata="{meta}"'})
+
+
 def _forbidden(why: str, request: Request) -> PlainTextResponse:
     log.warning("denied %s %s%s: %s", request.method, request.headers.get("host"), request.url.path, why)
     return PlainTextResponse("Forbidden", status_code=403)
@@ -69,7 +94,11 @@ async def board_guard(request: Request, call_next):
     if host in LOCAL_HOSTS and not via_cloudflare:
         return await call_next(request)
     if host == MCP_HOST:
-        if path.startswith(MCP_PATHS):
+        if path == "/mcp" or path.startswith("/mcp/"):
+            if not _bearer_ok(request):
+                return _unauthorized()
+            return await call_next(request)
+        if path.startswith(MCP_OPEN_PATHS):
             return await call_next(request)
         return PlainTextResponse("Not found", status_code=404)
     if host == BOARD_HOST:

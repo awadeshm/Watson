@@ -47,6 +47,7 @@ watson/
     reviews.py     Needs review queue (archive/keep, confirm task files, duplicates)
     activity.py    activity log (actor me|watson, via board|mcp|cli|git|...)
     runs.py        run log for every sync / AI run
+    oauth.py       OAuth 2.1 server for the MCP connector (clients, codes, tokens; hashes only)
   sources/         pluggable source adapters
     base.py        SourceAdapter contract (check -> extract), SourceItem, Snapshot
     registry.py    kind -> adapter; register new adapters here
@@ -57,11 +58,13 @@ watson/
   core/agenda.py   Today / This week buckets, source health (board + MCP)
   web/             board web app (served by service.py)
     routes.py      pages (Jinja) + /api JSON writes (need X-Watson: 1 header)
+    oauth.py       OAuth endpoints: metadata, /oauth/register, /oauth/authorize (consent), /oauth/token
     auth.py        host/access guard: localhost, board (Access JWT), MCP host (MCP paths only)
     templates/     base.html, _macros.html, one template per view
     tailwind.css   Tailwind v4 source (components: .surface .btn .input .chip ...)
     static/        app.css (built from tailwind.css, committed), app.js (vanilla: drag, forms)
   ai.py            claude -p wrapper: ask_json(prompt, schema), no tools
+  mcp_server.py    remote MCP server (MCP SDK 2.x MCPServer): tools -> watson.core as me('mcp')
   service.py       always-on process: scheduler thread + FastAPI app (127.0.0.1:8766)
   logs.py          data/logs/watson.log
   migrations/      NNN_name.sql
@@ -251,6 +254,27 @@ Every task file (and TASKS.md below the frontmatter) uses these sections:
   `/oauth/`, `/hooks/` are served, everything else 404.
 - Requests carrying Cloudflare headers (`Cf-Ray`, `Cf-Connecting-IP`) are never
   treated as local, whatever their Host.
+
+## MCP server (claude.ai connector)
+
+`https://watson-mcp.awade.sh/mcp`, streamable HTTP (stateless, JSON responses),
+served by the Watson service. Tools: get_open_work, list_projects,
+get_project, get_task, search_tasks, review_queue, plan_day, add_task,
+update_task, onboard_project, set_project_priority, approve_archive,
+resolve_review, sync_now. All act as me('mcp') through watson.core.
+
+Auth (OAuth 2.1, `watson/core/oauth.py`):
+- Discovery: `/.well-known/oauth-protected-resource` and
+  `/.well-known/oauth-authorization-server` on the MCP host; issuer is the MCP host.
+- Dynamic client registration at `/oauth/register`; redirect URIs limited to
+  https://claude.ai, https://claude.com and http://localhost / 127.0.0.1.
+- The consent page `/oauth/authorize` is served only on the board host, so
+  Cloudflare Access + the JWT check decide who can approve (only me).
+- Authorization code + PKCE S256, public clients. Access tokens 1 h, refresh
+  tokens 30 days, rotated; a reused refresh token or replayed code revokes the
+  grant. Only SHA-256 hashes are stored (`oauth_clients/codes/tokens`).
+- `/mcp` on the MCP host needs `Authorization: Bearer`; otherwise 401 with
+  `WWW-Authenticate: Bearer resource_metadata=...`. Localhost needs no token.
 
 ## Board
 

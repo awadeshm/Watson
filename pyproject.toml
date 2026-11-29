@@ -9,6 +9,7 @@ dependencies = [
   "jinja2>=3.1",
   "pyjwt[crypto]>=2.10",
   "certifi",
+  "mcp>=2.3,<3",
   "pyyaml>=6.0",
   "python-dotenv>=1.0",
 ]

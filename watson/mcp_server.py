@@ -1,0 +1,323 @@
+"""Watson's remote MCP server (claude.ai custom connector at watson-mcp.awade.sh/mcp).
+
+Every tool goes through watson.core acting as me('mcp'), so ownership rules,
+project-specific IDs and the activity log apply exactly as on the board.
+Served by the Watson service (service.py); auth is OAuth (watson.core.oauth),
+enforced in watson.web.auth before a request reaches this app.
+"""
+from contextlib import contextmanager
+from datetime import date, timedelta
+
+from mcp.server.mcpserver import MCPServer
+from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import ToolAnnotations
+
+from watson import db
+from watson.core import WatsonError, agenda, projects, reviews, tasks
+from watson.model import PRIORITIES, PROJECT_TYPES, STATUSES, me
+from watson.sources import sync
+
+ME = me("mcp")
+FIELD_NAMES = {"due_date": "due", "planned_date": "planned", "project_id": "project"}  # core -> tool args
+DEFAULT_EFFORT = 1.0  # hours assumed for planning when a task has no estimate
+
+INSTRUCTIONS = """Watson is Awadesh's personal work assistant: one list of projects and tasks
+collected from GitHub repos (TASKS.md files) and tasks he adds by hand.
+
+- Task IDs look like PE-12 (project key + number). Always show them.
+- Dates are YYYY-MM-DD in IST; get_open_work returns today's date.
+- Ownership: fields Awadesh sets (status, priority, due, planned, notes...) are his;
+  Watson's syncs never override them. Changes made here count as Awadesh's.
+- Never delete. Tasks missing from their source wait in the review queue;
+  archive only after Awadesh says so (approve_archive).
+- Start with get_open_work for "what's on my plate"; use plan_day for a day plan."""
+
+server = MCPServer("Watson", instructions=INSTRUCTIONS, version="1.0")
+
+READ = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
+
+
+@contextmanager
+def _conn():
+    conn = db.connect()
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+def _task(t: dict, detail: bool = False) -> dict:
+    out = {"id": t["ref"], "title": t["title"], "project": t["project_name"], "status": t["status_label"],
+           "priority": PRIORITIES.get(t["priority"]) if t["priority"] else None,
+           "due": t["due_date"], "planned": t["planned_date"], "effort_hours": t["effort_hours"],
+           "overdue": t["overdue"] or None, "blocked_reason": t["blocked_reason"],
+           "removed_from_source": t["removed_from_source"] or None,
+           "source_url": t["source_url"]}
+    if detail:
+        out.update(notes=t["notes"] or None, details=t["details"] or None,
+                   yours=sorted(FIELD_NAMES.get(f, f) for f in t["user_fields"]) or None, auto_detected=t["auto_detected"],
+                   created=t["created_at"], updated=t["updated_at"], completed=t["completed_at"])
+    return {k: v for k, v in out.items() if v not in (None, "", [])}
+
+
+def _project(p: dict) -> dict:
+    out = {"name": p["name"], "key": p["key"], "type": PROJECT_TYPES[p["type"]],
+           "priority": PRIORITIES[p["priority"]], "status": p["status"],
+           "repos": [s["name"] for s in p.get("sources", [])], "context": p["context"] or None}
+    for k in ("n_todo", "n_in_progress", "n_blocked", "n_deferred", "n_overdue", "n_removed"):
+        if p.get(k):
+            out[k[2:]] = p[k]
+    errors = [f"{s['name']}: {s['last_error']}" for s in p.get("sources", []) if s.get("last_error")]
+    if errors:
+        out["source_errors"] = errors
+    return {k: v for k, v in out.items() if v not in (None, "", [])}
+
+
+def _review(r: dict) -> dict:
+    out = {"review_id": r["id"], "kind": r["kind"], "task": r["task_ref"], "title": r["task_title"],
+           "project": r["project_name"], "since": r["created_at"][:10]}
+    if r["kind"] == "removed_from_source":
+        out["what"] = f"No longer in {r['source_name'] or 'its source'}; archive or keep?"
+        out["decisions"] = ["archive", "keep"]
+    elif r["kind"] == "confirm_task_files":
+        out["what"] = f"{r['source_name']}: use these files for tasks?"
+        out["files"] = r["payload"].get("files")
+        out["decisions"] = ["confirm", "reject"]
+    elif r["kind"] == "possible_duplicate":
+        out["what"] = f"Possible duplicate: {r['payload'].get('reason', '')}"
+        out["decisions"] = ["merge", "keep"]
+    return {k: v for k, v in out.items() if v not in (None, "", [])}
+
+
+def _call(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except WatsonError as e:
+        raise ValueError(str(e)) from None
+
+
+# -- read --------------------------------------------------------------------
+
+@server.tool(annotations=READ)
+def get_open_work(project: str | None = None) -> dict:
+    """Everything open, most urgent first: overdue, due/planned today, in progress,
+    due this week, blocked, plus the next to-dos, per-project counts, how many
+    items wait in the review queue, and sources that failed to sync.
+    Optionally limit to one project (name, slug or key like PE)."""
+    with _conn() as conn:
+        a = agenda.agenda(conn)
+        pid = _call(projects.get_project, conn, project)["id"] if project else None
+        keep = (lambda t: t["project_id"] == pid) if pid else (lambda t: True)
+        shown = set()
+        out = {"today": a["today"], "week_ends": a["week_end"]}
+        for bucket in ("overdue", "due_today", "in_progress", "this_week", "blocked"):
+            rows = [t for t in a[bucket] if keep(t) and t["id"] not in shown]
+            shown.update(t["id"] for t in rows)
+            out[bucket] = [_task(t) for t in rows]
+        rest = [t for t in tasks.list_tasks(conn, project=pid, status="todo") if t["id"] not in shown]
+        out["next_todo"] = [_task(t) for t in rest[:15]]
+        if len(rest) > 15:
+            out["more_todo"] = len(rest) - 15
+        out["projects"] = [_project(p) for p in projects.list_projects(conn) if not pid or p["id"] == pid]
+        out["review_queue"] = len(reviews.list_reviews(conn))
+        out["source_errors"] = agenda.health(conn)
+        return out
+
+
+@server.tool(annotations=READ)
+def list_projects(include_archived: bool = False) -> list[dict]:
+    """All projects with type, priority, linked repos and task counts, highest priority first."""
+    with _conn() as conn:
+        return [_project(p) for p in projects.list_projects(conn, include_archived=include_archived)]
+
+
+@server.tool(annotations=READ)
+def get_project(project: str, include_done: bool = False) -> dict:
+    """One project (name, slug or key) with its context, repos and tasks."""
+    with _conn() as conn:
+        p = _call(projects.get_project, conn, project)
+        counts = next((x for x in projects.list_projects(conn, include_archived=True) if x["id"] == p["id"]), p)
+        out = _project({**counts, "sources": p["sources"]})
+        out["tasks"] = [_task(t) for t in tasks.list_tasks(conn, project=p["id"], include_closed=include_done)
+                        if include_done or t["status"] != "archived"]
+        return out
+
+
+@server.tool(annotations=READ)
+def get_task(task: str) -> dict:
+    """Full detail of one task by ID (e.g. PE-12): notes, source details, which fields are yours."""
+    with _conn() as conn:
+        return _task(_call(tasks.get_task, conn, task), detail=True)
+
+
+@server.tool(annotations=READ)
+def search_tasks(query: str, project: str | None = None, include_done: bool = False) -> list[dict]:
+    """Find tasks whose title, notes or source details contain the text."""
+    with _conn() as conn:
+        rows = _call(tasks.list_tasks, conn, project=project, search=query, include_closed=include_done)
+        return [_task(t) for t in rows[:50]]
+
+
+@server.tool(annotations=READ)
+def review_queue() -> list[dict]:
+    """Items waiting for Awadesh's decision: tasks removed from their source
+    (archive or keep), task files to confirm, possible duplicates."""
+    with _conn() as conn:
+        return [_review(r) for r in reviews.list_reviews(conn)]
+
+
+@server.tool(annotations=READ)
+def plan_day(hours: float, constraints: str = "") -> dict:
+    """Suggest what to work on today within `hours`. Order: overdue, due today,
+    planned for today, in progress, due this week, then the rest by project and
+    task priority; blocked and deferred are left out. Tasks without an estimate
+    count as 1 hour. `constraints` (e.g. "no calls", "only pdfEddie", "deep work
+    first") are for you to apply when presenting the plan; adjust the suggestion
+    accordingly. To commit the plan, set planned=<today> on the chosen tasks with
+    update_task."""
+    with _conn() as conn:
+        t0 = db.today()
+        week = (date.fromisoformat(t0) + timedelta(days=6)).isoformat()
+        candidates = [t for t in tasks.list_tasks(conn, status=["todo", "in_progress"])]
+
+        def reason(t):
+            if t["overdue"]:
+                return 0, f"overdue (due {t['due_date']})"
+            if t["due_date"] == t0:
+                return 1, "due today"
+            if t["planned_date"] and t["planned_date"] <= t0:
+                return 2, "planned for today"
+            if t["status"] == "in_progress":
+                return 3, "in progress"
+            if t["due_date"] and t["due_date"] <= week:
+                return 4, f"due {t['due_date']}"
+            return 5, "next by priority"
+
+        ranked = sorted(candidates, key=lambda t: (reason(t)[0], *tasks.sort_key(t)))
+        plan, total, later = [], 0.0, []
+        for t in ranked:
+            effort = t["effort_hours"] or DEFAULT_EFFORT
+            item = {**_task(t), "why": reason(t)[1], "hours": effort,
+                    **({"estimated": True} if not t["effort_hours"] else {})}
+            if total + effort <= hours + 1e-9:
+                plan.append(item)
+                total += effort
+            elif len(later) < 8:
+                later.append(item)
+        return {"today": t0, "hours_available": hours, "hours_planned": round(total, 2),
+                "constraints": constraints or None, "plan": plan, "next_if_time": later,
+                "blocked": [_task(t) for t in tasks.list_tasks(conn, status="blocked")][:10]}
+
+
+# -- write -------------------------------------------------------------------
+
+@server.tool(annotations=WRITE)
+def add_task(title: str, project: str | None = None, priority: str | None = None,
+             due: str | None = None, planned: str | None = None, status: str = "todo",
+             notes: str | None = None, effort_hours: float | None = None,
+             blocked_reason: str | None = None) -> dict:
+    """Add a task. project: name, slug or key (omit for Inbox). priority:
+    urgent/high/medium/low. due/planned: YYYY-MM-DD. status: todo, in_progress,
+    blocked, deferred or done. Returns the new task with its ID."""
+    with _conn() as conn:
+        t = _call(tasks.add_task, conn, ME, title, project=project, priority=priority, due_date=due,
+                  planned_date=planned, status=status, notes=notes, effort_hours=effort_hours,
+                  blocked_reason=blocked_reason)
+        return _task(t, detail=True)
+
+
+@server.tool(annotations=WRITE)
+def update_task(task: str, status: str | None = None, priority: str | None = None,
+                due: str | None = None, planned: str | None = None, notes: str | None = None,
+                append_note: str | None = None, blocked_reason: str | None = None,
+                effort_hours: float | None = None, project: str | None = None,
+                title: str | None = None) -> dict:
+    """Change a task by ID (e.g. PE-12). Only pass fields to change; pass "" to
+    clear due/planned/priority/blocked_reason. status: todo, in_progress, blocked,
+    deferred, done or archived. append_note adds a dated line to the notes;
+    notes replaces them. Moving to another project gives the task a new ID (the
+    old one keeps working). Fields you set become yours: syncs won't override them."""
+    with _conn() as conn:
+        current = _call(tasks.get_task, conn, task)
+        changes = {"status": status, "priority": priority, "due_date": due, "planned_date": planned,
+                   "notes": notes, "blocked_reason": blocked_reason, "effort_hours": effort_hours,
+                   "title": title}
+        changes = {k: v for k, v in changes.items() if v is not None}
+        if project is not None:
+            changes["project_id"] = _call(projects.get_project, conn, project)["id"]
+        if append_note:
+            base = changes.get("notes", current["notes"] or "")
+            changes["notes"] = (base + "\n" if base else "") + f"{db.today()}: {append_note.strip()}"
+        if not changes:
+            raise ValueError("Nothing to change")
+        applied = _call(tasks.update_task, conn, ME, current["id"], **changes)
+        t = tasks.get_task(conn, current["id"])
+        return {"task": _task(t, detail=True), "changed": sorted(applied) or "nothing (already set)"}
+
+
+@server.tool(annotations=WRITE)
+def onboard_project(name: str, type: str, priority: str = "medium", repos: list[str] | None = None,
+                    context: str = "", key: str | None = None) -> dict:
+    """Start tracking a project. type: client, paying, own_product or personal.
+    priority: urgent/high/medium/low. repos: GitHub "owner/repo" list; Watson
+    mirrors them and reads TASKS.md (or finds task files with AI and queues them
+    for confirmation). context: deliverables and promised timelines. key: task ID
+    prefix (2-6 letters); omit to let Watson choose one."""
+    with _conn() as conn:
+        p = _call(projects.create_project, conn, ME, name, type, priority, context, repos or [], key=key)
+    if repos:
+        from watson import service
+        service.request_sync()
+    return {**_project(p), "note": "Repos sync in the background; tasks appear within a minute or two."
+            if repos else "No repos linked; add tasks with add_task."}
+
+
+@server.tool(annotations=WRITE)
+def set_project_priority(project: str, priority: str, type: str | None = None) -> dict:
+    """Change a project's priority (urgent/high/medium/low) and optionally its
+    type (client, paying, own_product, personal)."""
+    with _conn() as conn:
+        changes = {"priority": priority, **({"type": type} if type else {})}
+        return _project(_call(projects.update_project, conn, ME, project, **changes))
+
+
+@server.tool(annotations=WRITE)
+def approve_archive(task: str) -> dict:
+    """Archive a task that is waiting in the review queue because it disappeared
+    from its source. Only call this after Awadesh has said to archive it."""
+    with _conn() as conn:
+        _call(reviews.approve_archive, conn, ME, task)
+        return _task(tasks.get_task(conn, task))
+
+
+@server.tool(annotations=WRITE)
+def resolve_review(review_id: int, decision: str) -> dict:
+    """Decide a review-queue item (see review_queue for its allowed decisions):
+    archive/keep, confirm/reject, merge/keep. Only on Awadesh's say-so."""
+    with _conn() as conn:
+        r = _call(reviews.resolve, conn, ME, review_id, decision)
+        return {"review_id": review_id, "resolution": r["resolution"]}
+
+
+@server.tool(annotations=WRITE)
+def sync_now(project: str | None = None) -> list[dict]:
+    """Check sources for changes right now (all, or one project's repos) and
+    return what changed. Usually takes seconds; may take a few minutes if a repo
+    needs AI to read new tasks."""
+    with _conn() as conn:
+        if project:
+            pid = _call(projects.get_project, conn, project)["id"]
+            ids = [s["id"] for s in projects.list_sources(conn, enabled_only=True) if s["project_id"] == pid]
+            results = [sync.sync_source(conn, i, trigger="on_demand", force=False) for i in ids]
+        else:
+            results = sync.sync_all(conn, trigger="on_demand")
+        return [{k: r.get(k) for k in ("source", "status", "summary", "error") if r.get(k)} for r in results]
+
+
+def http_app():
+    """The streamable-HTTP app; service.py adds its /mcp route and runs its session manager.
+    Host checks are done by watson.web.auth, so the SDK's localhost-only default is off."""
+    return server.streamable_http_app(
+        streamable_http_path="/mcp", stateless_http=True, json_response=True,
+        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))

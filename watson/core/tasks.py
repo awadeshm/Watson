@@ -10,7 +10,7 @@ evidence, e.g. the repo marks the task done. Watson never archives.
 import json
 import re
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 from watson.core import WatsonError, activity, reviews
 from watson.core.projects import get_project, inbox, normalize_priority
@@ -70,6 +70,9 @@ def _parse_date(value) -> str | None:
         return None
     if isinstance(value, date):
         return value.isoformat()
+    word = str(value).strip().lower()
+    if word in ("today", "tomorrow"):
+        return (date.fromisoformat(today()) + timedelta(days=word == "tomorrow")).isoformat()
     try:
         return date.fromisoformat(str(value)).isoformat()
     except ValueError:

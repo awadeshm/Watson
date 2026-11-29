@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Connect{% endblock %}
+{% block content %}
+<div class="mx-auto mt-6 max-w-md">
+  <div class="surface p-6">
+    <div class="mb-5 flex items-center gap-3">
+      <span class="grid size-11 place-items-center rounded-xl bg-zinc-900 text-lg font-bold text-white dark:bg-white dark:text-zinc-900">W</span>
+      <span class="text-2xl muted">⇄</span>
+      <span class="grid size-11 place-items-center rounded-xl bg-orange-100 text-sm font-semibold text-orange-700 dark:bg-orange-500/15 dark:text-orange-300">AI</span>
+    </div>
+    <h1 class="text-xl font-semibold tracking-tight">Connect {{ client.client_name or 'an app' }} to Watson?</h1>
+    <p class="mt-2 text-sm muted">It will be able to read your projects and tasks, add and update tasks, plan your day and approve archiving, acting as you (logged as “via mcp”).</p>
+    <dl class="mt-5 space-y-2 rounded-xl bg-zinc-50 p-4 text-sm dark:bg-white/5">
+      <div class="flex justify-between gap-4"><dt class="muted">Signed in as</dt><dd class="font-medium">{{ email }}</dd></div>
+      <div class="flex justify-between gap-4"><dt class="muted">Returns to</dt><dd class="font-mono text-xs">{{ redirect_host }}</dd></div>
+    </dl>
+    <form method="post" action="/oauth/authorize" class="mt-6 flex gap-2">
+      {% for k, v in params.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+      <button class="btn flex-1" name="decision" value="deny">Cancel</button>
+      <button class="btn btn-primary flex-1" name="decision" value="approve" autofocus>Allow</button>
+    </form>
+  </div>
+  <p class="mt-4 text-center text-xs muted">Only approve if you just started connecting Watson in Claude.</p>
+</div>
+{% endblock %}

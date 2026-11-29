@@ -1,8 +1,8 @@
 """The always-on Watson service (launchd: com.watson.service).
 
 One process runs the source scheduler (every 10 minutes) and the HTTP app
-(board, MCP server, webhooks), listening on 127.0.0.1 only; Cloudflare Tunnel
-publishes it.
+(board, MCP server + its OAuth endpoints, webhooks), listening on 127.0.0.1
+only; Cloudflare Tunnel publishes it.
 """
 import hashlib
 import hmac
@@ -17,13 +17,17 @@ from fastapi.staticfiles import StaticFiles
 
 from watson import db, logs
 from watson.sources import sync
-from watson.web import auth, routes
+from starlette.routing import Route
+
+from watson import mcp_server
+from watson.web import auth, oauth, routes
 
 log = logging.getLogger("watson.service")
 
 HOST = os.environ.get("WATSON_HOST", "127.0.0.1")
 PORT = int(os.environ.get("WATSON_PORT", "8766"))
 SYNC_INTERVAL = int(os.environ.get("WATSON_SYNC_INTERVAL", "600"))
+RUN_SCHEDULER = os.environ.get("WATSON_SCHEDULER", "1") != "0"
 FIRST_SYNC_DELAY = 20
 
 _stop = threading.Event()
@@ -50,12 +54,29 @@ def request_sync() -> None:
     _wake.set()
 
 
+class _MCPEndpoint:
+    """ASGI endpoint for /mcp that forwards to the MCP app built at startup
+    (the SDK's session manager can only run once per app instance)."""
+    app = None
+
+    async def __call__(self, scope, receive, send):
+        if self.app is None:
+            raise RuntimeError("MCP server not started")
+        await self.app(scope, receive, send)
+
+
+_mcp = _MCPEndpoint()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    thread = threading.Thread(target=_scheduler, name="watson-scheduler", daemon=True)
-    thread.start()
+    if RUN_SCHEDULER:
+        threading.Thread(target=_scheduler, name="watson-scheduler", daemon=True).start()
+    _mcp.app = mcp_server.http_app()
     log.info("Watson service up on %s:%s (sync every %ss)", HOST, PORT, SYNC_INTERVAL)
-    yield
+    async with mcp_server.server.session_manager.run():
+        yield
+    _mcp.app = None
     _stop.set()
     _wake.set()
 
@@ -64,6 +85,8 @@ app = FastAPI(title="Watson", lifespan=lifespan, docs_url=None, redoc_url=None, 
 app.middleware("http")(auth.board_guard)
 app.mount("/static", StaticFiles(directory=routes.HERE / "static"), name="static")
 app.include_router(routes.router)
+app.include_router(oauth.router)
+app.router.routes.append(Route("/mcp", endpoint=_mcp))
 
 
 @app.get("/healthz")
