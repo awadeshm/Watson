@@ -146,6 +146,17 @@ def project_page(ref: str, request: Request, conn=Depends(get_conn)):
                 log=activity.recent(conn, "project", project["id"], limit=15))
 
 
+def _subtasks(conn, scope) -> dict[int, list[dict]]:
+    """parent id -> its subtasks (not archived, oldest first), for the inline panels."""
+    out: dict[int, list[dict]] = {}
+    for t in tasks.list_tasks(conn, project=scope["id"] if scope else None, include_closed=True):
+        if t["parent_id"] and t["status"] != "archived":
+            out.setdefault(t["parent_id"], []).append(t)
+    for subs in out.values():
+        subs.sort(key=lambda t: t["number"])
+    return out
+
+
 @router.get("/board", response_class=HTMLResponse)
 def board_page(request: Request, conn=Depends(get_conn)):
     proj = _scope(request, conn)
@@ -157,7 +168,7 @@ def board_page(request: Request, conn=Depends(get_conn)):
             continue  # Done column shows the last 14 days
         if t["status"] in columns:
             columns[t["status"]].append(t)
-    return page(request, conn, "board", columns=columns, project=proj)
+    return page(request, conn, "board", columns=columns, project=proj, subs=_subtasks(conn, proj))
 
 
 SORTS = {
@@ -189,7 +200,10 @@ def list_page(request: Request, status: str = "open", priority: str = "",
         rows = [t for t in rows if t["auto_detected"] == (origin == "auto")]
     if sort in SORTS:
         rows.sort(key=SORTS[sort], reverse=dir == "desc")
-    return page(request, conn, "list", rows=rows, projects=projects.list_projects(conn),
+    # Subtasks sit in their parent's panel; listed on their own only when the parent isn't.
+    shown = {t["id"] for t in rows}
+    rows = [t for t in rows if t["parent_id"] not in shown]
+    return page(request, conn, "list", rows=rows, subs=_subtasks(conn, scope), projects=projects.list_projects(conn),
                 f={"project": project, "status": status, "priority": priority, "q": q,
                    "origin": origin, "sort": sort, "dir": dir})
 
@@ -209,7 +223,7 @@ def task_page(ref: str, request: Request, conn=Depends(get_conn)):
         "SELECT l.*, s.name AS source_name FROM task_links l JOIN sources s ON s.id = l.source_id"
         " WHERE l.task_id = ?", (task["id"],))]
     subtasks = [] if task["parent_id"] else tasks.list_tasks(conn, parent=task["id"], include_closed=True)
-    subtasks = [s for s in subtasks if s["status"] != "archived"]
+    subtasks = sorted((s for s in subtasks if s["status"] != "archived"), key=lambda s: s["number"])
     return page(request, conn, "task", active="list", task=task, links=links, subtasks=subtasks,
                 projects=projects.list_projects(conn),
                 log=activity.recent(conn, "task", task["id"], limit=30))

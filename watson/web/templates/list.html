@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import chips, status_pill, page_header, new_task_btn, icon, pri_attr, pri_legend %}
+{% extends "base.html" %}{% from "_macros.html" import chips, subs_toggle, subs_panel, status_pill, page_header, new_task_btn, icon, pri_attr, pri_legend %}
 {% block title %}List{% endblock %}
 {% macro sorth(key, label, cls='') -%}
   {% set d = 'desc' if f.sort == key and f.dir == 'asc' else 'asc' %}
@@ -26,11 +26,12 @@
   {% if rows %}
   <ul class="surface overflow-hidden">
     {% for t in rows %}
-    <li class="task-row" {{ pri_attr(t) }}>
+    <li class="task-row" data-subs-host data-ref="{{ t.ref }}" {{ pri_attr(t) }}>
       <span class="dot dot-{{ t.status }} mt-[7px]"></span>
       <div class="min-w-0 flex-1">
         <a href="/tasks/{{ t.ref }}" class="block text-[15px] leading-snug font-medium">{{ t.title }}</a>
-        <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">{{ chips(t) }}{{ status_pill(t) }}</div>
+        <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">{{ chips(t) }}{% if not t.n_subtasks %}{{ subs_toggle(t, add=true) }}{% endif %}{{ status_pill(t) }}</div>
+        {{ subs_panel(t, subs.get(t.id, [])) }}
       </div>
     </li>
     {% endfor %}
@@ -42,11 +43,14 @@
   <thead><tr>{{ sorth('id', 'ID') }}{{ sorth('title', 'Task', 'w-full') }}{{ sorth('project', 'Project') }}{{ sorth('status', 'Status') }}{{ sorth('priority', 'Priority') }}{{ sorth('due', 'Due') }}{{ sorth('planned', 'Planned') }}{{ sorth('updated', 'Updated') }}</tr></thead>
   <tbody>
   {% for t in rows %}
-  <tr {{ pri_attr(t) }}>
+  <tr data-subs-host data-ref="{{ t.ref }}" {{ pri_attr(t) }}>
     <td><a class="ref" href="/tasks/{{ t.ref }}">{{ t.ref }}</a></td>
     <td class="min-w-72"><a href="/tasks/{{ t.ref }}" class="font-medium hover:text-indigo-600 dark:hover:text-indigo-400">{{ t.title }}</a>
       {% if t.removed_from_source %}<span class="chip chip-warn ml-1">Removed from source</span>{% endif %}
-      {% if t.auto_detected and t.source_url %}<a class="chip chip-source ml-1" href="{{ t.source_url }}" target="_blank" rel="noopener">{{ icon('external', 'size-3') }}source</a>{% endif %}</td>
+      {% if t.auto_detected and t.source_url %}<a class="chip chip-source ml-1" href="{{ t.source_url }}" target="_blank" rel="noopener">{{ icon('external', 'size-3') }}source</a>{% endif %}
+      {% if t.parent_ref %}<a class="chip ml-1" href="/tasks/{{ t.parent_ref }}" title="Subtask of {{ t.parent_title }}">↳ {{ t.parent_ref }}</a>{% endif %}
+      <span class="ml-1 inline-flex align-middle">{{ subs_toggle(t, add=true) }}</span>
+      {{ subs_panel(t, subs.get(t.id, [])) }}</td>
     <td><a class="chip pl-1" href="/projects/{{ t.project_slug }}">{% if t.project_icon and t.project_icon != 'none' %}<img src="/icons/{{ t.project_icon }}" alt="" class="size-3.5 rounded-sm bg-white object-contain">{% else %}<span class="pl-1"></span>{% endif %}{{ t.project_name }}</a></td>
     <td>{{ status_pill(t) }}</td>
     <td>{% if t.priority %}<span class="inline-flex items-center gap-1.5 text-xs muted" data-pri="{{ t.priority }}"><span class="pri-swatch"></span>{{ PRIORITIES[t.priority] }}</span>{% endif %}</td>

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import chips, new_task_btn, pri_attr, pri_legend, project_mark %}
+{% extends "base.html" %}{% from "_macros.html" import chips, subs_toggle, subs_panel, new_task_btn, pri_attr, pri_legend, project_mark %}
 {% block title %}{{ project.name if project else 'Board' }}{% endblock %}
 {% block width %}max-w-none{% endblock %}
 {% block content %}
@@ -22,15 +22,16 @@
     </div>
     <div class="col-body">
       {% for t in cards %}
-      <article class="kcard" data-ref="{{ t.ref }}" {{ pri_attr(t) }}>
+      <article class="kcard" data-subs-host data-ref="{{ t.ref }}" {{ pri_attr(t) }}>
         {% if not project %}
         <div class="mb-1 flex min-w-0 items-center gap-1.5 text-[11px] font-medium muted">
           {{ project_mark(t.project_icon, t.project_key, 'size-3.5 rounded-sm text-[6px]') }}<span class="truncate">{{ t.project_name }}</span>
         </div>
         {% endif %}
         <a class="block text-[13px] leading-[1.35] font-medium text-zinc-900 hover:text-indigo-600 dark:text-zinc-100 dark:hover:text-indigo-400" href="/tasks/{{ t.ref }}">{{ t.title }}</a>
-        <div class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">{{ chips(t, show_project=false) }}</div>
+        <div class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">{{ chips(t, show_project=false) }}{% if not t.n_subtasks %}{{ subs_toggle(t, add=true) }}{% endif %}</div>
         {% if t.blocked_reason and t.status in ('blocked', 'deferred') %}<p class="mt-1 line-clamp-2 text-[11px] leading-snug muted">↳ {{ t.blocked_reason }}</p>{% endif %}
+        {{ subs_panel(t, subs.get(t.id, [])) }}
         <select class="input" aria-label="Status">{% for s in ['todo','in_progress','blocked','deferred','done'] %}<option value="{{ s }}" {{ 'selected' if s == t.status }}>{{ STATUSES[s] }}</option>{% endfor %}</select>
       </article>
       {% endfor %}

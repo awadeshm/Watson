@@ -157,8 +157,10 @@ data/              gitignored: watson.db, repos/ (mirrors), logs/
   `parent_id` (migration 010): subtasks, one level deep, always in the parent's
   project (`add_task(parent=...)`); they are ordinary tasks with their own IDs.
   Moving a parent moves its subtasks; moving a subtask alone detaches it. The
-  Board shows top-level tasks with a done/total chip; the task page lists and
-  adds subtasks.
+  Board and List show top-level tasks (List also shows a subtask whose parent
+  isn't listed); the done/total chip (or "+ Subtask" on hover) opens an inline
+  panel to tick and add subtasks (`subs_toggle`/`subs_panel` macros,
+  `[data-subs-host]` in app.js). The task page lists and adds them too.
 - `task_links`: ID mapping task <-> source item (ref, source title, fingerprint, raw).
 - `snapshots`: raw source content, stored only when the content hash changes.
 - `runs`, `activity`, `reviews`.

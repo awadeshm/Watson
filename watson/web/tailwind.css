@@ -107,6 +107,19 @@
   .kcard.dragging { @apply opacity-30; }
   .kcard select { @apply mt-2 hidden h-8 text-xs; }
   @media (hover: none) { .kcard select { @apply block; } .kcard { @apply cursor-default; } }
+  /* inline subtasks (Board cards, List rows): [data-subs-host] [data-subs-toggle] .subs */
+  .subs { @apply mt-1.5 flex flex-col gap-0.5 border-t border-zinc-100 pt-1.5 dark:border-white/5; }
+  .subs[hidden] { display: none; }
+  .sub-row { @apply flex min-w-0 items-center gap-1.5 py-px text-[12.5px] leading-snug font-normal; }
+  .sub-check { @apply grid size-4 shrink-0 cursor-pointer place-items-center rounded text-transparent ring-1 ring-zinc-300 hover:ring-zinc-500 dark:ring-white/20; }
+  .sub-row.done .sub-check { @apply bg-emerald-500 text-white ring-emerald-500; }
+  .sub-title { @apply min-w-0 flex-1 truncate text-zinc-700 hover:text-indigo-600 dark:text-zinc-300 dark:hover:text-indigo-400; }
+  .sub-row.done .sub-title { @apply text-zinc-400 line-through dark:text-zinc-500; }
+  .subs input { @apply mt-1 h-7! px-2! text-xs; -webkit-user-select: text; user-select: text; }
+  [data-subs-toggle] { @apply cursor-pointer hover:ring-zinc-300 dark:hover:ring-white/20; }
+  .subs-add { @apply opacity-0 transition-opacity focus-visible:opacity-100; }
+  [data-subs-host]:hover .subs-add, [data-subs-host].subs-open .subs-add { @apply opacity-100; }
+  @media (hover: none) { .subs-add { @apply opacity-100; } }
   .ghost { @apply pointer-events-none fixed z-50 rotate-2 shadow-2xl ring-2 ring-indigo-400; }
 
   /* table */

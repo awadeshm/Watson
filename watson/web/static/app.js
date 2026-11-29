@@ -96,7 +96,7 @@ function setupKanban(board) {
 
   board.addEventListener("pointerdown", e => {
     const card = e.target.closest(".kcard");
-    if (!card || e.target.closest("select") || e.button > 0) return;
+    if (!card || e.target.closest("select, button, input, [data-subs]") || e.button > 0) return;
     if (e.pointerType === "mouse") {
       const sx = e.clientX, sy = e.clientY;
       const onMove = ev => {
@@ -302,3 +302,75 @@ document.addEventListener("click", async e => {
 });
 
 document.addEventListener("DOMContentLoaded", () => document.querySelectorAll(".inbox").forEach(setupInbox));
+
+// -- Subtasks inline (Board cards, List rows): open the panel, tick, add ---------
+
+function subsCount(host) {
+  const rows = host.querySelectorAll("[data-subs] .sub-row[data-ref]:not([data-ref=''])");
+  const done = [...rows].filter(r => r.classList.contains("done")).length;
+  const chip = host.querySelector("[data-subs-toggle]");
+  if (!chip) return;
+  if (chip.classList.contains("subs-add") && rows.length) {
+    chip.classList.remove("subs-add");
+    chip.querySelector("svg")?.replaceWith(host.querySelector("template[data-icon]").content.cloneNode(true));
+  }
+  if (rows.length) chip.querySelector("[data-n]").textContent = `${done}/${rows.length}`;
+  chip.classList.toggle("chip-done", rows.length > 0 && done === rows.length);
+  chip.title = `${done} of ${rows.length} subtasks done`;
+}
+
+document.addEventListener("click", async e => {
+  const toggle = e.target.closest("[data-subs-toggle]");
+  if (toggle) {
+    e.preventDefault();
+    const host = toggle.closest("[data-subs-host]");
+    const panel = host && host.querySelector("[data-subs]");
+    if (!panel) { location.href = `/tasks/${toggle.closest("[data-ref]").dataset.ref}`; return; }
+    panel.hidden = !panel.hidden;
+    host.classList.toggle("subs-open", !panel.hidden);
+    if (!panel.hidden && !panel.querySelector(".sub-row[data-ref]:not([data-ref=''])")) panel.querySelector("input").focus();
+    return;
+  }
+  const check = e.target.closest("[data-sub-check]");
+  if (!check) return;
+  e.preventDefault();
+  const row = check.closest(".sub-row");
+  const done = !row.classList.contains("done");
+  row.classList.toggle("done", done);
+  subsCount(row.closest("[data-subs-host]"));
+  try {
+    await api(`/api/tasks/${row.dataset.ref}`, { status: done ? "done" : "todo" });
+    toast(`${row.dataset.ref} ${done ? "done" : "reopened"}`);
+  } catch (err) {
+    row.classList.toggle("done", !done);
+    subsCount(row.closest("[data-subs-host]"));
+    toast(err.message, true);
+  }
+});
+
+document.addEventListener("submit", async e => {
+  const form = e.target.closest("[data-subs-add]");
+  if (!form) return;
+  e.preventDefault();
+  const input = form.querySelector("input");
+  const title = input.value.trim();
+  if (!title) return;
+  const host = form.closest("[data-subs-host]");
+  input.disabled = true;
+  try {
+    const r = await api("/api/tasks", { title, parent: host.dataset.ref });
+    const row = form.parentElement.querySelector("template[data-row]").content.firstElementChild.cloneNode(true);
+    row.dataset.ref = r.ref;
+    const a = row.querySelector("a");
+    a.href = `/tasks/${r.ref}`; a.textContent = title; a.title = title;
+    form.before(row);
+    input.value = "";
+    subsCount(host);
+    toast(`Added ${r.ref}`);
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    input.disabled = false;
+    input.focus();
+  }
+});

@@ -53,9 +53,34 @@
 <a class="btn btn-primary" href="/tasks/new{{ '?project=' ~ project if project }}">{{ icon('plus', 'size-4') }}Task</a>
 {%- endmacro %}
 
+{# Subtasks inline (Board cards, List rows). A host element [data-subs-host data-ref] holds
+   the toggle (count chip, or "+ Subtask" on hover when there are none) and the hidden panel. #}
+{% macro subs_toggle(t, add=false) -%}
+{% if t.n_subtasks %}<button type="button" class="chip {{ 'chip-done' if t.n_subtasks_done == t.n_subtasks }}" data-subs-toggle title="{{ t.n_subtasks_done }} of {{ t.n_subtasks }} subtasks done">{{ icon('checkcircle', 'size-3') }}<span data-n>{{ t.n_subtasks_done }}/{{ t.n_subtasks }}</span></button>
+{%- elif add and not t.parent_id and t.status not in ('done', 'archived') %}<button type="button" class="chip subs-add" data-subs-toggle title="Add subtasks">{{ icon('plus', 'size-3') }}<span data-n>Subtask</span></button>{% endif %}
+{%- endmacro %}
+
+{% macro sub_row(s) -%}
+<div class="sub-row {{ 'done' if s and s.status == 'done' }}" data-ref="{{ s.ref if s }}">
+  <button type="button" class="sub-check" data-sub-check title="Done / not done">{{ icon('check', 'size-3') }}</button>
+  <a class="sub-title" href="/tasks/{{ s.ref if s }}" title="{{ s.title if s }}">{{ s.title if s }}</a>
+  {% if s and s.status != 'done' %}{% if s.overdue %}<span class="chip chip-overdue">{{ s.due_date | relday }}</span>{% elif s.due_date %}<span class="chip chip-due">{{ s.due_date | relday }}</span>{% endif %}{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro subs_panel(t, subs) -%}
+{% if not t.parent_id %}
+<div class="subs" data-subs hidden>
+  {% for s in subs %}{{ sub_row(s) }}{% endfor %}
+  <form data-subs-add><input class="input" name="title" placeholder="Add a subtask…" autocomplete="off" aria-label="Add a subtask to {{ t.ref }}"></form>
+  <template data-row>{{ sub_row(none) }}</template><template data-icon>{{ icon('checkcircle', 'size-3') }}</template>
+</div>
+{% endif %}
+{%- endmacro %}
+
 {% macro chips(t, show_project=true, show_source=false) -%}
   <span class="ref">{{ t.ref }}</span>
-  {% if t.n_subtasks %}<span class="chip {{ 'chip-done' if t.n_subtasks_done == t.n_subtasks }}" title="{{ t.n_subtasks_done }} of {{ t.n_subtasks }} subtasks done">{{ icon('checkcircle', 'size-3') }}{{ t.n_subtasks_done }}/{{ t.n_subtasks }}</span>{% endif %}
+  {% if t.n_subtasks %}{{ subs_toggle(t) }}{% endif %}
   {% if t.parent_ref %}<a class="chip" href="/tasks/{{ t.parent_ref }}" title="Subtask of {{ t.parent_title }}">↳ {{ t.parent_ref }}</a>{% endif %}
   {% if show_project and t.project_name %}<a class="chip pl-1" href="/projects/{{ t.project_slug }}">{% if t.project_icon and t.project_icon != 'none' %}<img src="/icons/{{ t.project_icon }}" alt="" class="size-3.5 rounded-sm bg-white object-contain" loading="lazy">{% else %}<span class="pl-1"></span>{% endif %}{{ t.project_name }}</a>{% endif %}
   {% if t.status in ('done', 'archived') %}{# finished: never overdue or due #}

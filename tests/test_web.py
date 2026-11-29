@@ -158,4 +158,9 @@ def test_subtasks_on_task_page_and_board(client):
     assert "Check fonts" in page and "Add a subtask" in page and "0/1" in page
     assert t["ref"] in c.get(f"/tasks/{sub}").text  # breadcrumb back to the parent
     board = c.get("/board").text
-    assert t["ref"] in board and f'data-ref="{sub}"' not in board  # board shows parents only
+    assert t["ref"] in board and f'data-subs-host data-ref="{sub}"' not in board  # cards: parents only
+    assert f'<div class="sub-row " data-ref="{sub}">' in board  # ...with the subtask in its panel
+    lst = c.get("/list").text
+    assert f'data-subs-host data-ref="{sub}"' not in lst and f'data-ref="{sub}"' in lst
+    c.post(f"/api/tasks/{t['ref']}", json={"status": "done"}, headers=H)
+    assert f'data-subs-host data-ref="{sub}"' in c.get("/list").text  # parent closed: listed on its own
