@@ -23,15 +23,17 @@ function toast(msg, isErr) {
 }
 
 // -- Kanban ------------------------------------------------------------------
-// Mouse: drag immediately. Touch: long-press (350ms) then drag; a quick swipe scrolls.
+// Mouse: drag the whole card, title included (a plain click still opens the task).
+// Touch: long-press (350ms) then drag; a quick swipe scrolls the board.
 // Touch devices also get a status <select> on each card.
 
 function setupKanban(board) {
   let drag = null;
+  let swallowClick = false;
 
   async function moveTo(card, col) {
     const from = card.parentElement;
-    if (!col || col === from) return;
+    if (!col || col === from.closest(".col")) return;
     col.querySelector(".col-body").prepend(card);
     recount();
     try {
@@ -85,12 +87,14 @@ function setupKanban(board) {
     card.classList.remove("dragging");
     over && over.classList.remove("drop");
     drag = null;
+    swallowClick = true;  // the click that follows a drag must not open the link
+    setTimeout(() => { swallowClick = false; }, 0);
     if (e && over) moveTo(card, over);
   }
 
   board.addEventListener("pointerdown", e => {
     const card = e.target.closest(".kcard");
-    if (!card || e.target.closest("select, a") || e.button > 0) return;
+    if (!card || e.target.closest("select") || e.button > 0) return;
     if (e.pointerType === "mouse") {
       const sx = e.clientX, sy = e.clientY;
       const onMove = ev => {
@@ -126,6 +130,11 @@ function setupKanban(board) {
       window.addEventListener("pointercancel", onCancel);
     }
   });
+  // Links and logos inside cards must not start the browser's own drag.
+  board.addEventListener("dragstart", e => { if (e.target.closest(".kcard")) e.preventDefault(); });
+  board.addEventListener("click", e => {
+    if (swallowClick) { e.preventDefault(); e.stopPropagation(); swallowClick = false; }
+  }, true);
   // While dragging on touch, stop the page from scrolling.
   board.addEventListener("touchmove", e => { if (drag) e.preventDefault(); }, { passive: false });
 

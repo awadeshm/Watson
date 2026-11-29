@@ -89,7 +89,9 @@
   .col.drop { @apply bg-indigo-50 ring-2 ring-indigo-400 ring-inset dark:bg-indigo-500/10; }
   .col-body { @apply flex min-h-24 flex-col gap-2; }
   .kcard { @apply cursor-grab rounded-xl bg-white p-3 ring-1 ring-zinc-200/80 shadow-[0_1px_2px_rgba(0,0,0,.04)] transition select-none hover:ring-zinc-300
-                  dark:bg-zinc-900 dark:ring-white/10 dark:hover:ring-white/20; touch-action: pan-y; }
+                  dark:bg-zinc-900 dark:ring-white/10 dark:hover:ring-white/20;
+          touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; }
+  .kcard a, .kcard img { -webkit-user-drag: none; }
   .kcard.is-overdue { @apply ring-red-300 dark:ring-red-500/40; }
   .kcard.dragging { @apply opacity-30; }
   .kcard select { @apply mt-2 hidden h-8 text-xs; }
