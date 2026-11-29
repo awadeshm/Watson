@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import page_header, icon, project_mark %}
+{% extends "settings_base.html" %}{% from "_macros.html" import icon, project_mark %}
 {% block title %}Settings · {{ tabs[tab] }}{% endblock %}
 {% macro status(ok) %}<span class="dot {{ 'bg-emerald-500' if ok else 'bg-red-500' }}"></span>{% endmacro %}
 {% macro scope_chip(on, label) %}<span class="chip {{ '' if on else 'line-through opacity-50' }}">{{ label }}</span>{% endmacro %}
@@ -8,21 +8,7 @@
   {{ caller() if caller }}
 </div>
 {% endmacro %}
-{% block content %}
-{% call page_header('Settings') %}{% endcall %}
-
-<div class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 md:grid-cols-[200px_minmax(0,1fr)]">
-  {# Tabs: a side list on desktop, a scrolling pill bar on phones #}
-  <nav class="-mx-4 flex min-w-0 gap-1 overflow-x-auto px-4 pb-1 md:sticky md:top-20 md:mx-0 md:flex-col md:overflow-visible md:px-0" aria-label="Settings">
-    {% for key, label in tabs.items() %}
-    <a href="/settings/{{ key }}" class="flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium
-        {{ 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900' if key == tab else 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/5' }}">
-      {{ label }}{% if counts.get(key) %}<span class="ml-auto rounded-full px-1.5 text-[11px] tabular-nums {{ 'bg-white/20' if key == tab else 'bg-zinc-200/70 dark:bg-white/10' }}">{{ counts[key] }}</span>{% endif %}
-    </a>
-    {% endfor %}
-  </nav>
-
-  <div class="min-w-0 max-w-4xl space-y-6">
+{% block settings %}
   {% if tab == 'people' %}
     <section>
       {% call section_head('People', 'Who can use Watson: the board and their own Claude connector. Everyone has a private Inbox and private meetings. A new person also needs their email in the Cloudflare Access policy to sign in.') %}{% endcall %}
@@ -133,10 +119,7 @@
         <div><dt class="text-xs muted">Owner</dt><dd>{{ access.owner }}</dd></div>
         <div><dt class="text-xs muted">Sync</dt><dd>Every {{ automation.sync_minutes }} minutes (repos, Google accounts, meeting notes)</dd></div>
         <div><dt class="text-xs muted">Auto-archive</dt><dd>{{ 'Done tasks after ' ~ automation.archive_days ~ ' days' if automation.archive_days else 'Off' }}</dd></div>
-        <div><dt class="text-xs muted">Activity</dt><dd><a class="underline" href="/activity">Changes and sync runs</a></dd></div>
-      </dl>
+              </dl>
     </section>
   {% endif %}
-  </div>
-</div>
 {% endblock %}

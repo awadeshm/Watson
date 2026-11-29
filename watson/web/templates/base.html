@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Watson">
 <title>{% block title %}Watson{% endblock %} · Watson</title>
-<link rel="stylesheet" href="/static/app.css?v=22">
+<link rel="stylesheet" href="/static/app.css?v=23">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2318181b'/><text x='16' y='22.5' font-size='17' font-family='-apple-system,Helvetica,sans-serif' font-weight='700' text-anchor='middle' fill='white'>W</text></svg>">
 <script src="/static/app.js?v=6" defer></script>
 </head>
@@ -30,7 +30,6 @@
       {% endfor %}
     </nav>
     <span class="flex-1 md:hidden"></span>
-    <a href="/activity" class="btn btn-ghost size-9 px-0 {{ 'bg-zinc-100 dark:bg-white/10' if active == 'activity' }}" title="Activity & sync runs">{{ icon('clock', 'size-5') }}</a>
     {% if is_owner %}<a href="/settings" class="btn btn-ghost size-9 px-0 {{ 'bg-zinc-100 dark:bg-white/10' if active == 'settings' }}" title="Settings & connectors">{{ icon('gear', 'size-5') }}</a>{% endif %}
     {% if viewer_name and user_names|length > 1 %}<span class="hidden rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium sm:inline dark:bg-white/10" title="Signed in as {{ viewer }}">{{ viewer_name }}</span>{% endif %}
     <button class="btn" data-post="/api/sync" title="Check all sources now">{{ icon('refresh', 'size-4') }}<span>Sync</span></button>
@@ -42,7 +41,7 @@
   <div class="mb-5 flex items-start gap-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-200 dark:ring-red-500/20">
     {{ icon('alert', 'mt-0.5 size-4 shrink-0') }}
     <div><b>{{ h.source }}</b> isn't syncing: {{ h.error }}.
-      Showing data from the last good sync ({{ h.last_success_at | ago or 'never' }}). <a class="font-medium underline" href="/activity">Details</a></div>
+      Showing data from the last good sync ({{ h.last_success_at | ago or 'never' }}). {% if is_owner %}<a class="font-medium underline" href="/settings/activity">Details</a>{% endif %}</div>
   </div>
   {% endfor %}
   {% block content %}{% endblock %}

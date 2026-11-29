@@ -203,7 +203,7 @@ def _code_hosts(conn) -> list[dict]:
 
 
 SETTINGS_TABS = {"people": "People & access", "google": "Google accounts", "code": "Code hosts",
-                 "claude": "Claude connectors", "general": "General"}
+                 "claude": "Claude connectors", "activity": "Activity & logs", "general": "General"}
 
 
 @router.get("/settings", response_class=HTMLResponse)
@@ -226,8 +226,15 @@ def settings_page(tab: str, request: Request, connected: str = "", error: str = 
     grants = oauth.list_grants(conn)
     names = users.names(conn)
     counts = {"people": len(people), "google": len(google_accounts), "claude": len(grants),
-              "code": sum(1 for h in _code_hosts(conn) if h["ok"])}
+              "code": sum(1 for h in _code_hosts(conn) if h["ok"]),
+              "activity": sum(1 for s in projects.list_sources(conn) if s["enabled"] and s["last_error"])}
     ctx = {"tab": tab, "tabs": SETTINGS_TABS, "counts": counts, "connected": connected, "error": error}
+    if tab == "activity":  # changes + sync runs; the count is failing sources
+        from watson.web import activity_view
+        show_all = request.query_params.get("all") == "1"
+        days, hidden = activity_view.entries(conn, show_minor=show_all)
+        return page(request, conn, "activity", active="settings", **ctx, days=days, hidden=hidden,
+                    show_all=show_all, runs=activity_view.sync_runs(conn))
     if tab == "people":
         ctx.update(people=people, members=[u for u in people if u["role"] == "member"],
                    shared_projects=[p for p in projects.list_projects(conn) if not p["owner"]])
@@ -288,12 +295,9 @@ def project_icon(name: str):
         "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"})
 
 
-@router.get("/activity", response_class=HTMLResponse)
-def activity_page(request: Request, all: int = 0, conn=Depends(get_conn)):
-    from watson.web import activity_view
-    days, hidden = activity_view.entries(conn, show_minor=bool(all))
-    return page(request, conn, "activity", days=days, hidden=hidden, show_all=bool(all),
-                runs=activity_view.sync_runs(conn))
+@router.get("/activity")
+def activity_page(all: int = 0):
+    return RedirectResponse("/settings/activity" + ("?all=1" if all else ""), status_code=302)
 
 
 # -- JSON API ----------------------------------------------------------------

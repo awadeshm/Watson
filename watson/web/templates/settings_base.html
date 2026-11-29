@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% from "_macros.html" import page_header %}
+{# Settings pages: tab list (side on desktop, pill bar on phones) + the tab's content. #}
+{% block content %}
+{% call page_header('Settings') %}{% block settings_actions %}{% endblock %}{% endcall %}
+<div class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 md:grid-cols-[200px_minmax(0,1fr)]">
+  {# Tabs: a side list on desktop, a scrolling pill bar on phones #}
+  <nav class="-mx-4 flex min-w-0 gap-1 overflow-x-auto px-4 pb-1 md:sticky md:top-20 md:mx-0 md:flex-col md:overflow-visible md:px-0" aria-label="Settings">
+    {% for key, label in tabs.items() %}
+    <a href="/settings/{{ key }}" class="flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium
+        {{ 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900' if key == tab else 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/5' }}">
+      {{ label }}{% if counts.get(key) %}<span class="ml-auto rounded-full px-1.5 text-[11px] tabular-nums {{ 'bg-white/20' if key == tab else 'bg-zinc-200/70 dark:bg-white/10' }}">{{ counts[key] }}</span>{% endif %}
+    </a>
+    {% endfor %}
+  </nav>
+
+  <div class="min-w-0 {% block settings_width %}max-w-4xl{% endblock %} space-y-6">
+{% block settings %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

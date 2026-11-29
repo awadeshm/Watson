@@ -211,7 +211,8 @@ MCP get_open_work), dismissable as "no notes needed".
 Settings (owner only) has one page per tab (`/settings/<tab>`, side list on
 desktop, pill bar on phones): `people` (add/remove people + a project × member
 access grid), `google` (connect / reconnect / disconnect), `code` (gh login,
-GitLab Keychain token), `claude` (MCP clients per person, revoke), `general`
+GitLab Keychain token), `claude` (MCP clients per person, revoke), `activity`
+(changes + sync runs; `/activity` redirects here; badge = failing sources), `general`
 (access and automation). `/settings` redirects to People (or to Google with a
 connect result).
 
@@ -367,8 +368,9 @@ blocked), Board (Kanban, drag; long-press on touch; status menu on touch
 cards), List (filters + sortable columns), Projects (cards) and project page
 (edit, link repos), Task detail (edit; fields I own are labelled "yours";
 source links; history), Needs review (Archive / Keep, Confirm task files,
-Merge duplicates), Activity (changes + sync runs). Source errors show as a
-banner on every page.
+Merge duplicates), Activity (Settings → Activity & logs: changes + sync runs).
+Source errors show as a banner on every page. Settings tabs share
+`settings_base.html` (blocks `settings`, `settings_actions`, `settings_width`).
 
 Secondary info (repos, website, context on cards; Edit / Repos / History on
 the project page; Source / History on the task page) sits in collapsed
