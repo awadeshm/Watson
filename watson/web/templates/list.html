@@ -47,7 +47,7 @@
     <td class="min-w-72"><a href="/tasks/{{ t.ref }}" class="font-medium hover:text-indigo-600 dark:hover:text-indigo-400">{{ t.title }}</a>
       {% if t.removed_from_source %}<span class="chip chip-warn ml-1">Removed from source</span>{% endif %}
       {% if t.auto_detected and t.source_url %}<a class="chip chip-source ml-1" href="{{ t.source_url }}" target="_blank" rel="noopener">{{ icon('external', 'size-3') }}source</a>{% endif %}</td>
-    <td><a class="chip" href="/projects/{{ t.project_slug }}">{{ t.project_name }}</a></td>
+    <td><a class="chip pl-1" href="/projects/{{ t.project_slug }}">{% if t.project_icon and t.project_icon != 'none' %}<img src="/icons/{{ t.project_icon }}" alt="" class="size-3.5 rounded-sm bg-white object-contain">{% else %}<span class="pl-1"></span>{% endif %}{{ t.project_name }}</a></td>
     <td>{{ status_pill(t) }}</td>
     <td>{% if t.priority %}<span class="prio prio-{{ t.priority }}">{{ PRIORITIES[t.priority] }}</span>{% endif %}</td>
     <td class="whitespace-nowrap">{% if t.due_date %}<span class="chip {{ 'chip-overdue' if t.overdue else 'chip-due' }}">{{ t.due_date | relday }}</span>{% endif %}</td>

@@ -146,3 +146,16 @@ def test_derive_key(conn):
     assert derive_key(conn, "8apps Tools") == "AT"
     projects.create_project(conn, me("t"), "emailEddie", "own_product")
     assert derive_key(conn, "Easy Edit") == "EA"  # EE taken -> another letter variant, not EE2
+
+
+def test_project_url_ownership(conn):
+    p = projects.create_project(conn, me("t"), "SaaS Insights", "client", url="saasinsights.com")
+    assert p["url"] == "https://saasinsights.com" and p["url_source"] == "me"
+    # Watson never replaces a URL I set
+    p = projects.update_project(conn, watson("meta"), p["id"], url="https://other.example.com")
+    assert p["url"] == "https://saasinsights.com"
+    projects.set_meta(conn, p["id"], icon="si-0123abcd.png")
+    p = projects.update_project(conn, me("board"), p["id"], url="www.saasinsights.com/")
+    assert p["url"] == "https://www.saasinsights.com" and p["icon"] is None  # logo refetched for the new site
+    with pytest.raises(WatsonError):
+        projects.update_project(conn, me("board"), p["id"], url="not a url")

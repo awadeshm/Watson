@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 
 from watson import db, logs
-from watson.sources import sync
+from watson.sources import projectmeta, sync
 from starlette.routing import Route
 
 from watson import mcp_server
@@ -47,6 +47,11 @@ def _scheduler() -> None:
                     log.info("%s sync %s: %s %s", trigger, r["source"], r["status"], r["summary"])
         except Exception:
             log.exception("scheduler pass failed")
+        try:
+            for r in projectmeta.refresh(conn):
+                log.info("project meta: %s", r)
+        except Exception:
+            log.exception("project meta pass failed")
         _wake.wait(SYNC_INTERVAL)
 
 

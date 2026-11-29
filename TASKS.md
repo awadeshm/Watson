@@ -27,3 +27,4 @@ task_files:
 - [x] Board redesign with Tailwind CSS · done: 2026-11-29
 - [x] Set up task management for the Watson repo · done: 2026-11-29
 - [x] GitLab repos as a task source · done: 2026-11-29
+- [x] Project URLs and logos: discovered from repos, favicon shown in the board · done: 2026-11-29

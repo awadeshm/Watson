@@ -1,12 +1,13 @@
-{% extends "base.html" %}{% from "_macros.html" import task_rows, page_header, new_task_btn, icon %}
+{% extends "base.html" %}{% from "_macros.html" import task_rows, page_header, new_task_btn, icon, project_mark %}
 {% block title %}{{ project.name }}{% endblock %}
 {% block content %}
 <a href="/projects" class="mb-2 inline-flex text-sm muted hover:text-zinc-900 dark:hover:text-white">← Projects</a>
 <div class="mb-6 flex flex-wrap items-center gap-3">
-  <span class="grid size-11 place-items-center rounded-xl bg-zinc-900 font-mono text-xs font-semibold text-white dark:bg-white dark:text-zinc-900">{{ project.key }}</span>
+  {{ project_mark(project.icon, project.key, 'size-12 rounded-2xl text-xs') }}
   <div>
     <h1 class="page-title">{{ project.name }}</h1>
-    <div class="flex items-center gap-2 text-sm muted">{{ PROJECT_TYPES[project.type] }} <span class="prio prio-{{ project.priority }}">{{ PRIORITIES[project.priority] }}</span></div>
+    <div class="flex flex-wrap items-center gap-x-2 text-sm muted"><span class="ref">{{ project.key }}</span>{{ PROJECT_TYPES[project.type] }} <span class="prio prio-{{ project.priority }}">{{ PRIORITIES[project.priority] }}</span>
+      {% if project.url %}<a class="inline-flex items-center gap-1 text-indigo-600 hover:underline dark:text-indigo-400" href="{{ project.url }}" target="_blank" rel="noopener">{{ project.url.split('//')[1] }}{{ icon('external', 'size-3.5') }}</a>{% endif %}</div>
   </div>
   <span class="flex-1"></span>
   <a class="btn" href="/board?project={{ project.slug }}">Board</a>
@@ -23,6 +24,7 @@
       <div class="col-span-2"><label class="field-label">Name</label><input class="input" name="name" value="{{ project.name }}" required></div>
       <div><label class="field-label">Task ID key</label><input class="input font-mono uppercase" name="key" value="{{ project.key }}" maxlength="6" autocapitalize="characters"></div>
       <div><label class="field-label">Status</label><select class="input" name="status">{% for s in ['active', 'paused', 'archived'] %}<option value="{{ s }}" {{ 'selected' if s == project.status }}>{{ s|capitalize }}</option>{% endfor %}</select></div>
+      <div class="col-span-2"><label class="field-label">Website{% if project.url_source == 'watson' %} <span class="font-normal">· found by Watson</span>{% endif %}</label><input class="input" name="url" value="{{ project.url or '' }}" placeholder="example.com" inputmode="url" autocapitalize="off"></div>
       <div><label class="field-label">Type</label><select class="input" name="type">{% for k, v in PROJECT_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if k == project.type }}>{{ v }}</option>{% endfor %}</select></div>
       <div><label class="field-label">Priority</label><select class="input" name="priority">{% for k, v in PRIORITIES.items() %}<option value="{{ k }}" {{ 'selected' if k == project.priority }}>{{ v }}</option>{% endfor %}</select></div>
       <div class="col-span-2"><label class="field-label">Context: deliverables, promised timelines</label><textarea class="input" name="context">{{ project.context }}</textarea></div>

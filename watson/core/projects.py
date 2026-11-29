@@ -8,7 +8,7 @@ from watson.core import WatsonError, activity
 from watson.db import now, today, transaction
 from watson.model import PRIORITIES, PRIORITY_RANK, PROJECT_TYPES, Actor
 
-PROJECT_FIELDS = {"name", "key", "type", "priority", "context", "status"}
+PROJECT_FIELDS = {"name", "key", "type", "priority", "context", "status", "url"}
 INBOX = "Inbox"
 
 
@@ -21,6 +21,18 @@ def normalize_key(value: str) -> str:
     if not re.fullmatch(r"[A-Z][A-Z0-9]{1,5}", k):
         raise WatsonError(f"Project key {value!r} must be 2-6 letters/digits, starting with a letter")
     return k
+
+
+def normalize_url(value: str | None) -> str | None:
+    """'saasinsights.com' -> 'https://saasinsights.com'; '' -> None."""
+    v = (value or "").strip()
+    if not v:
+        return None
+    if not re.match(r"^https?://", v, re.I):
+        v = "https://" + v
+    if not re.fullmatch(r"https?://[\w.-]+\.[a-z]{2,}(:\d+)?(/\S*)?", v, re.I):
+        raise WatsonError(f"{value!r} doesn't look like a website URL")
+    return v.rstrip("/") if v.count("/") == 3 else v
 
 
 def derive_key(conn: sqlite3.Connection, name: str) -> str:
@@ -127,7 +139,7 @@ def list_projects(conn: sqlite3.Connection, include_archived: bool = False) -> l
 
 def create_project(conn: sqlite3.Connection, actor: Actor, name: str, type: str,
                    priority: str = "medium", context: str = "", repos: list[str] = (),
-                   key: str | None = None) -> dict:
+                   key: str | None = None, url: str | None = None) -> dict:
     name = name.strip()
     if not name:
         raise WatsonError("Project name is required")
@@ -138,13 +150,15 @@ def create_project(conn: sqlite3.Connection, actor: Actor, name: str, type: str,
     if conn.execute("SELECT 1 FROM projects WHERE key = ?", (key,)).fetchone():
         raise WatsonError(f"Project key {key} is already used")
     values = {"name": name, "key": key, "type": normalize_type(type),
-              "priority": normalize_priority(priority) or "medium", "context": context.strip()}
+              "priority": normalize_priority(priority) or "medium", "context": context.strip(),
+              "url": normalize_url(url)}
     with transaction(conn):
         ts = now()
         cur = conn.execute(
-            "INSERT INTO projects (slug, name, key, type, priority, context, created_at, updated_at)"
-            " VALUES (?,?,?,?,?,?,?,?)",
-            (slug, values["name"], key, values["type"], values["priority"], values["context"], ts, ts),
+            "INSERT INTO projects (slug, name, key, type, priority, context, url, url_source,"
+            " created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (slug, values["name"], key, values["type"], values["priority"], values["context"],
+             values["url"], ("me" if actor.is_me else "watson") if values["url"] else None, ts, ts),
         )
         activity.log(conn, actor, "project", cur.lastrowid, "create", values)
         for repo in repos:
@@ -168,6 +182,10 @@ def update_project(conn: sqlite3.Connection, actor: Actor, ref: str | int, **cha
             raise WatsonError(f"Project key {changes['key']} is already used")
     if "status" in changes and changes["status"] not in ("active", "paused", "archived"):
         raise WatsonError("Project status is active, paused or archived")
+    if "url" in changes:
+        changes["url"] = normalize_url(changes["url"])
+        if not actor.is_me and project["url_source"] == "me":
+            changes.pop("url")  # my URL; Watson never replaces it
     if "name" in changes:
         changes["name"] = changes["name"].strip()
         if not changes["name"]:
@@ -183,8 +201,21 @@ def update_project(conn: sqlite3.Connection, actor: Actor, ref: str | int, **cha
         sets = ", ".join(f"{k} = ?" for k in diff)
         conn.execute(f"UPDATE projects SET {sets}, updated_at = ? WHERE id = ?",
                      (*[v for _, v in diff.values()], now(), project["id"]))
+        if "url" in diff:  # new site: refetch the logo
+            conn.execute("UPDATE projects SET url_source = ?, icon = NULL WHERE id = ?",
+                         (("me" if actor.is_me else "watson") if diff["url"][1] else None, project["id"]))
         activity.log(conn, actor, "project", project["id"], "update", diff)
     return get_project(conn, project["id"])
+
+
+def set_meta(conn: sqlite3.Connection, project_id: int, **fields) -> None:
+    """Housekeeping fields (icon, meta_checked_at); not user-visible changes, no activity entry."""
+    unknown = set(fields) - {"icon", "meta_checked_at"}
+    if unknown:
+        raise WatsonError(f"Not a meta field: {', '.join(unknown)}")
+    with transaction(conn):
+        sets = ", ".join(f"{k} = ?" for k in fields)
+        conn.execute(f"UPDATE projects SET {sets} WHERE id = ?", (*fields.values(), project_id))
 
 
 def inbox(conn: sqlite3.Connection, actor: Actor) -> dict:

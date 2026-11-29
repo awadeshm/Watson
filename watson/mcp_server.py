@@ -64,7 +64,8 @@ def _task(t: dict, detail: bool = False) -> dict:
 def _project(p: dict) -> dict:
     out = {"name": p["name"], "key": p["key"], "type": PROJECT_TYPES[p["type"]],
            "priority": PRIORITIES[p["priority"]], "status": p["status"],
-           "repos": [s["name"] for s in p.get("sources", [])], "context": p["context"] or None}
+           "website": p.get("url"), "repos": [s["name"] for s in p.get("sources", [])],
+           "context": p["context"] or None}
     for k in ("n_todo", "n_in_progress", "n_blocked", "n_deferred", "n_overdue", "n_removed"):
         if p.get(k):
             out[k[2:]] = p[k]
@@ -258,16 +259,19 @@ def update_task(task: str, status: str | None = None, priority: str | None = Non
 
 @server.tool(annotations=WRITE)
 def onboard_project(name: str, type: str, priority: str = "medium", repos: list[str] | None = None,
-                    context: str = "", key: str | None = None) -> dict:
+                    context: str = "", key: str | None = None, website: str | None = None) -> dict:
     """Start tracking a project. type: client, paying, own_product or personal.
     priority: urgent/high/medium/low. repos: GitHub "owner/repo" or full GitHub/GitLab URLs; Watson
     mirrors them and reads TASKS.md (or finds task files with AI and queues them
     for confirmation). context: deliverables and promised timelines. key: task ID
     prefix, 2-6 letters/digits starting with a letter. Pick a short, memorable
     one yourself (usually the initials, e.g. "emailEddie" -> EE), distinct from
-    the keys list_projects shows; don't ask Awadesh. Omitted, Watson derives one."""
+    the keys list_projects shows; don't ask Awadesh. Omitted, Watson derives one.
+    website: the product's site if known; otherwise Watson looks for it in the
+    repos and fetches its logo for the board."""
     with _conn() as conn:
-        p = _call(projects.create_project, conn, ME, name, type, priority, context, repos or [], key=key)
+        p = _call(projects.create_project, conn, ME, name, type, priority, context, repos or [], key=key,
+                  url=website)
     if repos:
         from watson import service
         service.request_sync()
@@ -282,6 +286,30 @@ def set_project_priority(project: str, priority: str, type: str | None = None) -
     with _conn() as conn:
         changes = {"priority": priority, **({"type": type} if type else {})}
         return _project(_call(projects.update_project, conn, ME, project, **changes))
+
+
+@server.tool(annotations=WRITE)
+def update_project(project: str, name: str | None = None, website: str | None = None,
+                   context: str | None = None, type: str | None = None, priority: str | None = None,
+                   status: str | None = None, key: str | None = None, add_repo: str | None = None) -> dict:
+    """Change a project's details: name, website (its logo is fetched for the
+    board; "" clears it), context (deliverables, promised timelines), type,
+    priority, status (active/paused/archived), key (task IDs are renumbered; old
+    IDs keep working) or link another repo (GitHub owner/repo or GitHub/GitLab URL)."""
+    with _conn() as conn:
+        changes = {k: v for k, v in {"name": name, "url": website, "context": context, "type": type,
+                                     "priority": priority, "status": status, "key": key}.items()
+                   if v is not None}
+        p = _call(projects.get_project, conn, project)
+        if changes:
+            p = _call(projects.update_project, conn, ME, p["id"], **changes)
+        if add_repo:
+            _call(projects.link_repo, conn, ME, p["id"], add_repo)
+            p = projects.get_project(conn, p["id"])
+    if add_repo or website:
+        from watson import service
+        service.request_sync()
+    return _project(p)
 
 
 @server.tool(annotations=WRITE)

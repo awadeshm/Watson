@@ -55,6 +55,8 @@ watson/
     tasksmd.py     TASKS.md parser
     matching.py    reconcile items <-> tasks: fingerprint, then AI; removed -> review
     sync.py        sync_source / sync_all / sync_locator (webhook); run log, locks
+    projectmeta.py project website (mine > TASKS.md `url:` > AI picks from URLs in the repos,
+                   weekly) and logo (apple-touch-icon / favicon -> data/icons/, /icons/<file>)
   core/agenda.py   Today / This week buckets, source health (board + MCP)
   web/             board web app (served by service.py)
     routes.py      pages (Jinja) + /api JSON writes (need X-Watson: 1 header)
@@ -113,7 +115,8 @@ data/              gitignored: watson.db, repos/ (mirrors), logs/
 
 ## Data model (see `migrations/001_init.sql`)
 
-- `projects`: key (task ID prefix, 2-6 chars), type `client|paying|own_product|personal`, priority
+- `projects`: url (+ url_source me|watson; Watson never replaces mine), icon
+  (file in data/icons/), key (task ID prefix, 2-6 chars), type `client|paying|own_product|personal`, priority
   `urgent|high|medium|low`, context (deliverables, promised timelines).
 - `sources`: one row per source instance: `kind` (adapter), `locator`,
   `project_id` (NULL for cross-project sources like a mailbox), `config` (JSON,
@@ -167,6 +170,8 @@ Every repo follows the format in "Task management" below (this repo too).
 Watson reads TASKS.md plus every file under `task_files`; files never contain
 task IDs. Parsed metadata: `priority`, `due`, `blocked-by` / `reason`,
 `effort`; other keys (`owner`, `client`, `done`) are kept in the raw snapshot.
+Optional `url:` (or `website:`) in TASKS.md frontmatter sets the project's
+website when I haven't set one.
 
 ## Build status
 

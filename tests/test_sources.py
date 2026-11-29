@@ -144,3 +144,25 @@ def test_gitlab_mirror_name_links_and_credentials():
                                "files": {"TASKS.md": "## To do\n- [ ] Ship it\n"}})
     items = a.extract(None, {"locator": "gitlab.com/saas-insights/admin"}, snap, 1)
     assert items[0].url == "https://gitlab.com/saas-insights/admin/-/blob/main/TASKS.md#L2"
+
+
+def test_icon_picking_and_paths(monkeypatch, tmp_path):
+    from watson.sources import projectmeta as pm
+    html = (b'<html><head><link rel="icon" href="/favicon-16.png" sizes="16x16">'
+            b'<link rel="apple-touch-icon" href="/apple.png" sizes="180x180"></head></html>')
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 100
+    fetched = []
+
+    def fake_get(url, limit):
+        fetched.append(url)
+        if url == "https://site.example.com":
+            return html, "text/html", url
+        return png, "image/png", url
+    monkeypatch.setattr(pm, "_get", fake_get)
+    data, ext = pm.fetch_icon("https://site.example.com")
+    assert ext == "png" and fetched[1] == "https://site.example.com/apple.png"
+    assert pm._kind(b"<html>", "text/html") is None
+    monkeypatch.setattr(pm, "ICON_DIR", tmp_path)
+    name = pm.save_icon({"key": "SI"}, data, ext)
+    assert pm.icon_path(name) == tmp_path / name
+    assert pm.icon_path("../watson.db") is None and pm.icon_path("x.html") is None

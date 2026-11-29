@@ -49,7 +49,11 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--repo", action="append", default=[], help="owner/repo (repeatable)")
     a.add_argument("--context", default="")
     a.add_argument("--key", help="task ID prefix, e.g. PE (default: derived from the name)")
+    a.add_argument("--url", help="website (default: Watson looks for it in the repos)")
     psub.add_parser("list")
+    s = psub.add_parser("meta", help="find missing websites (AI, weekly) and fetch logos now")
+    s.add_argument("project", nargs="?")
+    s.add_argument("--force", action="store_true", help="re-check even if checked this week")
     s = psub.add_parser("show")
     s.add_argument("project")
     s = psub.add_parser("set", help="watson project set pdfeddie priority=high")
@@ -115,7 +119,7 @@ def _run(conn, args) -> int:
     elif args.cmd == "project":
         if args.sub == "add":
             pr = projects.create_project(conn, ME, args.name, args.type, args.priority,
-                                         args.context, args.repo, key=args.key)
+                                         args.context, args.repo, key=args.key, url=args.url)
             print(f"Created project {pr['name']} (key {pr['key']})")
         elif args.sub == "list":
             for pr in projects.list_projects(conn):
@@ -127,7 +131,11 @@ def _run(conn, args) -> int:
             print(json.dumps(projects.get_project(conn, args.project), indent=2, default=str))
         elif args.sub == "set":
             pr = projects.update_project(conn, ME, args.project, **_kv(args.fields))
-            print(f"{pr['name']}: type {pr['type']}, priority {pr['priority']}")
+            print(f"{pr['name']}: type {pr['type']}, priority {pr['priority']}, website {pr['url'] or '-'}")
+        elif args.sub == "meta":
+            from watson.sources import projectmeta
+            for r in projectmeta.refresh(conn, args.project, force=args.force):
+                print(r)
         elif args.sub == "link":
             src = projects.link_repo(conn, ME, args.project, args.repo)
             print(f"Linked {src['locator']} (source {src['id']})")

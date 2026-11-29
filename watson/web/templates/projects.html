@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import page_header, icon %}
+{% extends "base.html" %}{% from "_macros.html" import page_header, icon, project_mark %}
 {% block title %}Projects{% endblock %}
 {% block content %}
 {% call page_header('Projects') %}<a class="btn btn-primary" href="/projects/new">{{ icon('plus', 'size-4') }}Project</a>{% endcall %}
@@ -6,11 +6,12 @@
   {% for p in projects %}
   <a class="surface group flex flex-col gap-4 p-5 transition hover:ring-zinc-300 dark:hover:ring-white/20 {{ 'opacity-60' if p.status != 'active' }}" href="/projects/{{ p.slug }}">
     <div class="flex items-start gap-3">
-      <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-zinc-100 font-mono text-xs font-semibold text-zinc-600 dark:bg-white/5 dark:text-zinc-300">{{ p.key }}</span>
+      {{ project_mark(p.icon, p.key) }}
       <div class="min-w-0 flex-1">
         <div class="truncate font-semibold group-hover:text-indigo-600 dark:group-hover:text-indigo-400">{{ p.name }}</div>
-        <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs muted">{{ PROJECT_TYPES[p.type] }}{% if p.status != 'active' %} · {{ p.status }}{% endif %}
+        <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs muted"><span class="ref">{{ p.key }}</span>{{ PROJECT_TYPES[p.type] }}{% if p.status != 'active' %} · {{ p.status }}{% endif %}
           <span class="prio prio-{{ p.priority }}">{{ PRIORITIES[p.priority] }}</span></div>
+        {% if p.url %}<div class="mt-0.5 truncate text-xs text-indigo-600 dark:text-indigo-400">{{ p.url.split('//')[1] }}</div>{% endif %}
       </div>
     </div>
     {% if p.context %}<p class="line-clamp-2 text-sm muted">{{ p.context }}</p>{% endif %}

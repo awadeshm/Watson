@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from watson import db
@@ -161,6 +161,18 @@ def review_page(request: Request, conn=Depends(get_conn)):
     return page(request, conn, "review", items=reviews.list_reviews(conn))
 
 
+@router.get("/icons/{name}")
+def project_icon(name: str):
+    from watson.sources.projectmeta import icon_path
+    path = icon_path(name)
+    if not path:
+        raise HTTPException(404)
+    # Logos are third-party files: never let one run as a page on this origin.
+    return FileResponse(path, headers={
+        "Cache-Control": "public, max-age=604800, immutable", "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"})
+
+
 @router.get("/activity", response_class=HTMLResponse)
 def activity_page(request: Request, conn=Depends(get_conn)):
     log = activity.recent(conn, limit=100)
@@ -214,7 +226,8 @@ async def api_add_project(request: Request, conn=Depends(get_conn)):
     b = await request.json()
     repos = [r.strip() for r in (b.get("repos") or "").replace(",", "\n").splitlines() if r.strip()]
     p = _call(projects.create_project, conn, ME, b.get("name", ""), b.get("type", ""),
-              b.get("priority") or "medium", b.get("context") or "", repos, key=b.get("key") or None)
+              b.get("priority") or "medium", b.get("context") or "", repos, key=b.get("key") or None,
+              url=b.get("url") or None)
     if repos:
         _sync_soon()
     return {"slug": p["slug"]}

@@ -109,7 +109,7 @@ def _task_dict(row: sqlite3.Row) -> dict:
 
 _SELECT = (
     "SELECT t.*, p.name AS project_name, p.slug AS project_slug, p.priority AS project_priority,"
-    " p.key AS project_key,"
+    " p.key AS project_key, p.icon AS project_icon, p.url AS project_url,"
     " p.type AS project_type, s.kind AS source_kind, s.name AS source_name"
     " FROM tasks t LEFT JOIN projects p ON p.id = t.project_id"
     " LEFT JOIN sources s ON s.id = t.source_id"

@@ -18,6 +18,15 @@
 <svg class="{{ cls }}" fill="none" viewBox="0 0 24 24" stroke-width="1.6" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ ICONS[name] }}"/></svg>
 {%- endmacro %}
 
+{# Project logo (fetched favicon) or its key as a badge. size: Tailwind size class. #}
+{% macro project_mark(icon, key, cls='size-10 rounded-xl text-xs') -%}
+{% if icon and icon != 'none' -%}
+<img src="/icons/{{ icon }}" alt="" class="{{ cls }} shrink-0 bg-white object-contain ring-1 ring-zinc-200/80 dark:ring-white/10" loading="lazy">
+{%- else -%}
+<span class="{{ cls }} grid shrink-0 place-items-center bg-zinc-100 font-mono font-semibold text-zinc-600 dark:bg-white/5 dark:text-zinc-300">{{ key }}</span>
+{%- endif %}
+{%- endmacro %}
+
 {% macro page_header(title, sub=none) -%}
 <div class="mb-6 flex flex-wrap items-center gap-3">
   <h1 class="page-title">{{ title }}</h1>
@@ -34,7 +43,7 @@
 {% macro chips(t, show_project=true) -%}
   <span class="ref">{{ t.ref }}</span>
   {% if t.priority %}<span class="prio prio-{{ t.priority }}">{{ PRIORITIES[t.priority] }}</span>{% endif %}
-  {% if show_project and t.project_name %}<a class="chip" href="/projects/{{ t.project_slug }}">{{ t.project_name }}</a>{% endif %}
+  {% if show_project and t.project_name %}<a class="chip pl-1" href="/projects/{{ t.project_slug }}">{% if t.project_icon and t.project_icon != 'none' %}<img src="/icons/{{ t.project_icon }}" alt="" class="size-3.5 rounded-sm bg-white object-contain" loading="lazy">{% else %}<span class="pl-1"></span>{% endif %}{{ t.project_name }}</a>{% endif %}
   {% if t.overdue %}<span class="chip chip-overdue">Overdue · {{ t.due_date | relday }}</span>
   {% elif t.due_date %}<span class="chip chip-due">Due {{ t.due_date | relday }}</span>{% endif %}
   {% if t.planned_date and not t.overdue %}<span class="chip">Planned {{ t.planned_date | relday }}</span>{% endif %}
