@@ -298,11 +298,14 @@ Every task file (and TASKS.md below the frontmatter) uses these sections:
   `data/cloudflared/` (gitignored). Both hostnames go to `127.0.0.1:8766`;
   `watson/web/auth.py` routes by Host.
 - `watson.awade.sh` (board): Cloudflare Access app `watson`, team
-  `simplifys.cloudflareaccess.com`, policy "Only Awadesh"
-  (awadesh@simplifys.com). Session 1 week. Login: one-time PIN (Google IdP can be added later
+  `simplifys.cloudflareaccess.com`, policy "Awadesh + Sanchit"
+  (awadesh@simplifys.com, sanchit@neo42.co). Other emails must be in both the
+  policy and `WATSON_BOARD_USERS` (.env, comma-separated); they get the board
+  but not Settings, Google connect or the MCP consent page (owner only), and
+  their edits are logged as me/board. Session 1 week. Login: one-time PIN (Google IdP can be added later
   without app changes). The app re-verifies the `Cf-Access-Jwt-Assertion` JWT
-  (signature via team JWKS, `aud`, `iss`, owner email); config in `.env`:
-  `WATSON_ACCESS_TEAM_DOMAIN`, `WATSON_ACCESS_AUD`, `WATSON_OWNER_EMAIL`.
+  (signature via team JWKS, `aud`, `iss`, owner or board-user email); config in `.env`:
+  `WATSON_ACCESS_TEAM_DOMAIN`, `WATSON_ACCESS_AUD`, `WATSON_OWNER_EMAIL`, `WATSON_BOARD_USERS`.
   Missing config = nobody gets in.
 - `watson-mcp.awade.sh` (MCP): not behind Access; only `/mcp`, `/.well-known/`,
   `/oauth/`, `/hooks/` are served, everything else 404.

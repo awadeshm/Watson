@@ -6,7 +6,9 @@ headers: admin access on this Mac) or through the Cloudflare Tunnel:
 - watson.awade.sh (board): Cloudflare Access sits in front of it. As a second
   check we verify the Access JWT (Cf-Access-Jwt-Assertion): signature against
   the team's JWKS, audience = the Access application's AUD tag, and the email
-  must be WATSON_OWNER_EMAIL. Missing config means nobody gets in.
+  must be WATSON_OWNER_EMAIL or in WATSON_BOARD_USERS (comma-separated; board
+  only: Settings, Google connect and the MCP consent page stay owner-only).
+  Missing config means nobody gets in.
 - watson-mcp.awade.sh (MCP, not behind Access): only OAuth metadata, client
   registration, the token endpoint, the HMAC-signed GitHub webhook and /mcp,
   which needs a bearer token issued by watson.core.oauth. The OAuth consent
@@ -32,6 +34,7 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1"}
 BOARD_HOST = os.environ.get("WATSON_BOARD_HOST", "watson.awade.sh")
 MCP_HOST = os.environ.get("WATSON_MCP_HOST", "watson-mcp.awade.sh")
 MCP_OPEN_PATHS = ("/.well-known/oauth-", "/oauth/register", "/oauth/token", "/hooks/")
+OWNER_ONLY_PATHS = ("/settings", "/oauth/", "/google/", "/api/google/", "/api/connector/")
 
 
 def _config() -> tuple[str, str, str]:
@@ -47,8 +50,12 @@ def _jwks(team_domain: str) -> jwt.PyJWKClient:
                            ssl_context=ssl.create_default_context(cafile=certifi.where()))
 
 
+def _board_users() -> set[str]:
+    return {e.strip().lower() for e in os.environ.get("WATSON_BOARD_USERS", "").split(",") if e.strip()}
+
+
 def verify_access_jwt(token: str) -> str:
-    """Return the verified owner email, or raise jwt.PyJWTError / ValueError."""
+    """Return the verified email (owner or board user), or raise jwt.PyJWTError / ValueError."""
     team, aud, owner = _config()
     if not (team and aud and owner):
         raise ValueError("Cloudflare Access is not configured")
@@ -56,8 +63,8 @@ def verify_access_jwt(token: str) -> str:
     claims = jwt.decode(token, key.key, algorithms=["RS256"], audience=aud,
                         issuer=f"https://{team}", options={"require": ["exp", "aud", "iss"]})
     email = (claims.get("email") or "").lower()
-    if email != owner:
-        raise ValueError(f"{email or 'no email'} is not the owner")
+    if email != owner and email not in _board_users():
+        raise ValueError(f"{email or 'no email'} is not allowed")
     return email
 
 
@@ -109,5 +116,7 @@ async def board_guard(request: Request, call_next):
             request.state.user = verify_access_jwt(token)
         except (jwt.PyJWTError, ValueError) as e:
             return _forbidden(str(e), request)
+        if path.startswith(OWNER_ONLY_PATHS) and request.state.user != _config()[2]:
+            return _forbidden(f"{request.state.user} is not the owner", request)
         return await call_next(request)
     return _forbidden("unknown host", request)
