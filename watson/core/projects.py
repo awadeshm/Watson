@@ -24,15 +24,27 @@ def normalize_key(value: str) -> str:
 
 
 def derive_key(conn: sqlite3.Connection, name: str) -> str:
-    """Initials for multi-word names ('Curate App' -> CA), else the first 4 letters."""
-    words = re.findall(r"[A-Za-z0-9]+", name)
-    base = "".join(w[0] for w in words) if len(words) > 1 else (words[0] if words else "P")
-    base = re.sub(r"^[^A-Za-z]+", "", base.upper())[:4] or "P"
-    base = base if len(base) > 1 else (base + "X")
-    key, n = base, 2
-    while conn.execute("SELECT 1 FROM projects WHERE key = ?", (key,)).fetchone():
-        key, n = f"{base}{n}", n + 1
-    return key
+    """A short, distinct key: initials of the words, camelCase humps included
+    ('Curate App' -> CA, 'emailEddie' -> EE, 'Workspace AddOns' -> WAO), else the
+    first letters ('Ratsense' -> RA). On a clash try longer letter variants
+    before falling back to a number."""
+    words = re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+", name)
+    letters = re.sub(r"[^A-Z0-9]", "", "".join(words).upper())
+    initials = "".join(w[0] for w in words).upper()
+    candidates = []
+    if len(initials) >= 2:
+        candidates += [initials[:4], initials[:3], initials[:2]]
+    candidates += [letters[:n] for n in (2, 3, 4)]
+    if words:
+        candidates += [(initials[:1] + w[1:3]).upper() for w in words]
+    taken = {r[0] for r in conn.execute("SELECT key FROM projects")}
+    for key in dict.fromkeys(c for c in candidates if len(c) >= 2 and c[0].isalpha()):
+        if key not in taken:
+            return key
+    base, n = (candidates[0] if candidates else "PX")[:4], 2
+    while f"{base}{n}" in taken:
+        n += 1
+    return f"{base}{n}"
 
 
 def normalize_type(value: str) -> str:

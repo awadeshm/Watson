@@ -263,7 +263,9 @@ def onboard_project(name: str, type: str, priority: str = "medium", repos: list[
     priority: urgent/high/medium/low. repos: GitHub "owner/repo" or full GitHub/GitLab URLs; Watson
     mirrors them and reads TASKS.md (or finds task files with AI and queues them
     for confirmation). context: deliverables and promised timelines. key: task ID
-    prefix (2-6 letters); omit to let Watson choose one."""
+    prefix, 2-6 letters/digits starting with a letter. Pick a short, memorable
+    one yourself (usually the initials, e.g. "emailEddie" -> EE), distinct from
+    the keys list_projects shows; don't ask Awadesh. Omitted, Watson derives one."""
     with _conn() as conn:
         p = _call(projects.create_project, conn, ME, name, type, priority, context, repos or [], key=key)
     if repos:

@@ -137,3 +137,12 @@ def test_project_specific_ids(conn, project):
     assert tasks.add_task(conn, ME, "loose end")["ref"] == "IN-1"
     with pytest.raises(WatsonError):
         tasks.get_task(conn, "PE-99")
+
+
+def test_derive_key(conn):
+    from watson.core.projects import derive_key
+    assert derive_key(conn, "emailEddie") == "EE"
+    assert derive_key(conn, "Workspace AddOns") == "WAO"
+    assert derive_key(conn, "8apps Tools") == "AT"
+    projects.create_project(conn, me("t"), "emailEddie", "own_product")
+    assert derive_key(conn, "Easy Edit") == "EA"  # EE taken -> another letter variant, not EE2
