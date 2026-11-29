@@ -174,11 +174,11 @@ def project_icon(name: str):
 
 
 @router.get("/activity", response_class=HTMLResponse)
-def activity_page(request: Request, conn=Depends(get_conn)):
-    log = activity.recent(conn, limit=100)
-    refs = {r["id"]: f"{r['key']}-{r['number']}" for r in conn.execute(
-        "SELECT t.id, p.key, t.number FROM tasks t JOIN projects p ON p.id = t.project_id")}
-    return page(request, conn, "activity", log=log, refs=refs, runs=runs.recent(conn, 20))
+def activity_page(request: Request, all: int = 0, conn=Depends(get_conn)):
+    from watson.web import activity_view
+    days, hidden = activity_view.entries(conn, show_minor=bool(all))
+    return page(request, conn, "activity", days=days, hidden=hidden, show_all=bool(all),
+                runs=activity_view.sync_runs(conn))
 
 
 # -- JSON API ----------------------------------------------------------------

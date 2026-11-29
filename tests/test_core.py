@@ -3,6 +3,7 @@ import pytest
 from watson import db
 from watson.core import WatsonError, activity, projects, reviews, tasks
 from watson.model import me, watson
+from watson.sources import tasksmd
 
 ME = me("test")
 W = watson("git")
@@ -176,3 +177,19 @@ def test_removed_task_mark_done_and_auto_clear(conn):
     tasks.update_task(conn, me("mcp"), b["id"], status="done")  # closing it myself clears the review
     assert reviews.list_reviews(conn) == []
     assert tasks.get_task(conn, c["id"])["removed_from_source"]
+
+
+def test_auto_archive_after_a_week(conn):
+    p = projects.create_project(conn, me("t"), "pdfEddie", "own_product", key="PE")
+    old = tasks.add_task(conn, me("t"), "Old", project=p["id"], status="done")
+    new = tasks.add_task(conn, me("t"), "New", project=p["id"], status="done")
+    open_ = tasks.add_task(conn, me("t"), "Open", project=p["id"])
+    conn.execute("UPDATE tasks SET completed_at = '2020-01-01T00:00:00Z' WHERE id = ?", (old["id"],))
+    assert tasks.auto_archive(conn, 7) == ["PE-1"]
+    assert [tasks.get_task(conn, t["id"])["status"] for t in (old, new, open_)] == ["archived", "done", "todo"]
+    assert tasks.auto_archive(conn, 0) == []
+
+
+def test_done_date_from_task_file():
+    items = tasksmd.parse_file("TASKS.md", "## Done\n- [x] Shipped · done: 2026-06-22\n- [x] Other\n")
+    assert [i.done_date for i in items] == ["2026-06-22", None]

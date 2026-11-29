@@ -18,11 +18,11 @@
 
 @layer components {
   /* surfaces */
-  .surface { @apply rounded-2xl bg-white ring-1 ring-zinc-200/80 shadow-[0_1px_2px_rgba(0,0,0,.04)] dark:bg-zinc-900 dark:ring-white/10 dark:shadow-none; }
-  .section-title { @apply mb-2 mt-8 flex items-baseline gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400; }
+  .surface { @apply rounded-xl bg-white ring-1 ring-zinc-200/80 shadow-[0_1px_2px_rgba(0,0,0,.04)] dark:bg-zinc-900 dark:ring-white/10 dark:shadow-none; }
+  .section-title { @apply mb-1.5 mt-6 flex items-baseline gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400; }
   .page-title { @apply text-2xl font-semibold tracking-tight; }
   .muted { @apply text-zinc-500 dark:text-zinc-400; }
-  .empty { @apply rounded-2xl border border-dashed border-zinc-200 px-4 py-6 text-center text-sm text-zinc-400 dark:border-white/10 dark:text-zinc-500; }
+  .empty { @apply rounded-xl border border-dashed border-zinc-200 px-4 py-2.5 text-center text-xs text-zinc-400 dark:border-white/10 dark:text-zinc-500; }
 
   /* buttons */
   .btn { @apply inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap transition
@@ -45,7 +45,7 @@
     background-position: right .6rem center; background-size: 1.1rem; }
 
   /* chips */
-  .chip { @apply inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-zinc-600 dark:bg-white/5 dark:text-zinc-300; }
+  .chip { @apply inline-flex items-center gap-1 rounded-full bg-zinc-100 px-1.5 py-px text-[11px] font-medium whitespace-nowrap text-zinc-600 dark:bg-white/5 dark:text-zinc-300; }
   a.chip { @apply hover:bg-zinc-200 dark:hover:bg-white/10; }
   .chip-overdue { @apply bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300; }
   .chip-due { @apply bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300; }
@@ -79,17 +79,17 @@
   .badge { @apply inline-flex min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] leading-4 font-semibold text-white; }
 
   /* task rows */
-  .task-row { @apply relative flex items-start gap-3 px-4 py-3 transition hover:bg-zinc-50/80 dark:hover:bg-white/[.03]; }
+  .task-row { @apply relative flex items-start gap-2.5 px-3.5 py-2 transition hover:bg-zinc-50/80 dark:hover:bg-white/[.03]; }
   .task-row + .task-row { @apply border-t border-zinc-100 dark:border-white/5; }
   .task-row.is-overdue::before { content: ""; @apply absolute inset-y-2 left-0 w-0.5 rounded-full bg-red-500; }
 
   /* kanban (hooks used by app.js: .kanban .col .col-body .kcard .count) */
-  .kanban { @apply -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:px-6
-                   lg:mx-0 lg:grid lg:snap-none lg:grid-cols-5 lg:overflow-visible lg:px-0 xl:gap-5; }
-  .col { @apply w-[85vw] max-w-sm shrink-0 snap-start rounded-2xl bg-zinc-100/70 p-3 transition lg:w-auto lg:max-w-none dark:bg-white/[.03]; }
+  .kanban { @apply -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:px-6
+                   lg:mx-0 lg:grid lg:snap-none lg:grid-cols-5 lg:overflow-visible lg:px-0; }
+  .col { @apply w-[85vw] max-w-sm shrink-0 snap-start rounded-xl bg-zinc-100/70 p-1.5 transition lg:w-auto lg:max-w-none dark:bg-white/[.03]; }
   .col.drop { @apply bg-indigo-50 ring-2 ring-indigo-400 ring-inset dark:bg-indigo-500/10; }
-  .col-body { @apply flex min-h-24 flex-col gap-2.5; }
-  .kcard { @apply cursor-grab rounded-xl bg-white p-3.5 ring-1 ring-zinc-200/80 shadow-[0_1px_2px_rgba(0,0,0,.04)] transition select-none hover:ring-zinc-300
+  .col-body { @apply flex min-h-24 flex-col gap-1.5; }
+  .kcard { @apply cursor-grab rounded-lg bg-white px-2.5 py-2 ring-1 ring-zinc-200/80 shadow-[0_1px_2px_rgba(0,0,0,.04)] transition select-none hover:ring-zinc-300
                   dark:bg-zinc-900 dark:ring-white/10 dark:hover:ring-white/20;
           touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; }
   .kcard a, .kcard img { -webkit-user-drag: none; }

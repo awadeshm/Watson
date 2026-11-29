@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Watson">
 <title>{% block title %}Watson{% endblock %} · Watson</title>
-<link rel="stylesheet" href="/static/app.css?v=7">
+<link rel="stylesheet" href="/static/app.css?v=10">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2318181b'/><text x='16' y='22.5' font-size='17' font-family='-apple-system,Helvetica,sans-serif' font-weight='700' text-anchor='middle' fill='white'>W</text></svg>">
 <script src="/static/app.js?v=6" defer></script>
 </head>
@@ -34,7 +34,7 @@
   </div>
 </header>
 
-<main class="mx-auto {{ self.width() }} px-4 pt-6 pb-32 sm:px-6 md:pb-16 lg:px-8">
+<main class="mx-auto {{ self.width() }} px-4 pt-4 pb-32 sm:px-6 md:pb-12 lg:px-8">
   {% for h in health %}
   <div class="mb-5 flex items-start gap-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-200 dark:ring-red-500/20">
     {{ icon('alert', 'mt-0.5 size-4 shrink-0') }}

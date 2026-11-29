@@ -216,7 +216,9 @@ def _insert(conn, actor, fields, owned, auto_detected, run_id=None) -> dict:
         raise WatsonError("New tasks can't start archived")
     ts = now()
     if fields.get("status") == "done":
-        fields["completed_at"] = ts
+        fields["completed_at"] = fields.get("completed_at") or ts  # a source may know the real date
+    else:
+        fields.pop("completed_at", None)
     fields.update(user_fields=json.dumps(owned), auto_detected=int(auto_detected),
                   first_seen_at=ts, last_seen_at=ts, created_at=ts, updated_at=ts)
     with transaction(conn):
@@ -284,6 +286,26 @@ def _same_text(a, b) -> bool:
     """Ignore case/whitespace-only differences from AI re-reads of the same source."""
     return (isinstance(a, str) and isinstance(b, str)
             and " ".join(a.lower().split()) == " ".join(b.lower().split()))
+
+
+def auto_archive(conn: sqlite3.Connection, days: int) -> list[str]:
+    """Archive tasks that have been Done for `days`+ days (from when they were marked
+    done). My standing rule, so Watson may do this one archive without asking."""
+    if days <= 0:
+        return []
+    actor = Actor("watson", "auto-archive")
+    rows = conn.execute("SELECT id FROM tasks WHERE status = 'done' AND completed_at IS NOT NULL"
+                        " AND completed_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)",
+                        (f"-{int(days)} days",)).fetchall()
+    archived = []
+    for r in rows:
+        task = get_task(conn, r["id"])
+        with transaction(conn):
+            conn.execute("UPDATE tasks SET status = 'archived', updated_at = ? WHERE id = ?", (now(), task["id"]))
+            activity.log(conn, actor, "task", task["id"], "archive", {"status": ["done", "archived"]},
+                         note=f"done for {days}+ days")
+        archived.append(task["ref"])
+    return archived
 
 
 def touch_seen(conn: sqlite3.Connection, task_id: int) -> None:

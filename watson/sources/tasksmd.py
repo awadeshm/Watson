@@ -108,6 +108,11 @@ def _item(path: str, text: str, section: str, checked: bool, line: int) -> Sourc
             item.due_date = date.fromisoformat(due).isoformat()
         except ValueError:
             pass
+    if status == "done" and meta.get("done"):
+        try:
+            item.done_date = date.fromisoformat(meta["done"]).isoformat()
+        except ValueError:
+            pass
     item.blocked_reason = meta.get("blocked-by") or meta.get("reason") or meta.get("waiting-on")
     effort = meta.get("effort") or meta.get("estimate")
     if effort:

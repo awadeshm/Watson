@@ -1,36 +1,62 @@
 {% extends "base.html" %}{% from "_macros.html" import page_header %}
 {% block title %}Activity{% endblock %}
 {% block content %}
-{% call page_header('Activity') %}{% endcall %}
-<div class="grid items-start gap-6 lg:grid-cols-[1fr_380px]">
-  <div>
-    <h2 class="section-title mt-0!">Changes</h2>
-    <ol class="surface">
-      {% for a in log %}
-      <li class="log-item">
-        <div class="flex flex-wrap items-center gap-x-1.5"><span class="who-{{ a.actor }}">{{ 'You' if a.actor == 'me' else 'Watson' }}</span>
-          {{ a.action }}
-          {% if a.entity == 'task' and refs.get(a.entity_id) %}<a class="ref hover:text-indigo-600" href="/tasks/{{ refs[a.entity_id] }}">{{ refs[a.entity_id] }}</a>{% else %}<span class="text-xs muted">{{ a.entity }} {{ a.entity_id }}</span>{% endif %}
-          <span class="ml-auto text-xs muted">via {{ a.via }} · {{ a.at | ago }}</span></div>
-        <div class="mt-0.5 truncate text-xs muted">{{ a.changes | tojson }}</div>
-      </li>
-      {% else %}<li class="log-item muted">No activity yet</li>{% endfor %}
-    </ol>
+{% call page_header('Activity') %}
+  {% if hidden or show_all %}
+  <a class="btn btn-ghost text-xs" href="/activity{{ '' if show_all else '?all=1' }}">
+    {{ 'Hide source-line updates' if show_all else 'Show ' ~ hidden ~ ' source-line updates' }}</a>
+  {% endif %}
+{% endcall %}
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+  <div class="min-w-0 space-y-5">
+    {% for day, items in days %}
+    <section>
+      <h2 class="section-title mt-0!">{{ day }}</h2>
+      <ol class="surface divide-y divide-zinc-100 dark:divide-white/5">
+        {% for e in items %}
+        <li class="flex gap-3 px-3.5 py-2 text-sm {{ 'opacity-60' if e.minor }}">
+          <span class="mt-0.5 w-11 shrink-0 text-xs tabular-nums muted">{{ e.time }}</span>
+          <div class="min-w-0 flex-1">
+            <div class="flex min-w-0 items-baseline gap-1.5">
+              <span class="shrink-0 {{ 'who-me' if e.actor == 'me' else 'who-watson' }}">{{ 'You' if e.actor == 'me' else 'Watson' }}</span>
+              <span class="shrink-0 muted">{{ e.action }}</span>
+              {% if e.href %}<a class="ref shrink-0 hover:text-indigo-600" href="{{ e.href }}">{{ e.ref }}</a>
+                <a class="min-w-0 truncate hover:text-indigo-600" href="{{ e.href }}">{{ e.title }}</a>
+              {% else %}<span class="min-w-0 truncate">{% if e.kind %}<span class="muted">{{ e.kind }}</span> {% endif %}{{ e.title }}</span>{% endif %}
+              <span class="ml-auto shrink-0 pl-2 text-[11px] muted">via {{ e.via }}</span>
+            </div>
+            {% if e.changes %}
+            <div class="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+              {% for c in e.changes %}
+              <span class="min-w-0 max-w-full truncate"><span class="muted">{{ c.label }}</span>
+                {% if c.old %}<span class="text-zinc-400 line-through decoration-zinc-300">{{ c.old }}</span> → {% endif %}{{ c.new }}</span>
+              {% endfor %}
+            </div>
+            {% elif e.minor %}<div class="mt-0.5 text-xs muted">source line moved</div>{% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+    </section>
+    {% else %}<div class="empty">No activity yet</div>{% endfor %}
   </div>
-  <div>
+
+  <aside class="min-w-0">
     <h2 class="section-title mt-0!">Sync runs</h2>
-    <ol class="surface">
-      {% for r in runs %}
-      <li class="log-item">
+    {% if runs.checked %}<p class="mb-2 text-xs muted">Last check {{ runs.checked }}: {{ runs.checked_n }} repos, no task changes.</p>{% endif %}
+    <ol class="surface divide-y divide-zinc-100 dark:divide-white/5">
+      {% for r in runs['items'] %}
+      <li class="px-3.5 py-2 text-sm">
         <div class="flex items-center gap-2">
           <span class="dot {{ 'bg-red-500' if r.status == 'error' else ('bg-zinc-300 dark:bg-zinc-600' if r.status == 'skipped' else 'bg-emerald-500') }}"></span>
-          <span class="font-medium {{ 'text-red-600 dark:text-red-400' if r.status == 'error' }}">{{ r.status|capitalize }}</span>
-          <span class="ml-auto text-xs muted">{{ r.trigger }} · {{ r.started_at | ago }}</span>
+          <span class="min-w-0 truncate font-medium">{{ r.source }}</span>
+          <span class="ml-auto shrink-0 text-[11px] muted">{{ r.when }}</span>
         </div>
-        {% if r.summary or r.error %}<div class="mt-1 text-xs muted break-words">{{ r.summary or r.error }}</div>{% endif %}
+        <div class="mt-0.5 truncate pl-4 text-xs {{ 'text-red-600 dark:text-red-400' if r.status == 'error' else 'muted' }}"
+             title="{{ r.error or r.summary or '' }}">{{ r.status|capitalize }}{% if r.error or r.summary %} · {{ r.error or r.summary }}{% endif %} · {{ r.trigger }}</div>
       </li>
-      {% else %}<li class="log-item muted">No runs yet</li>{% endfor %}
+      {% else %}<li class="px-3.5 py-2 text-sm muted">No changes found yet</li>{% endfor %}
     </ol>
-  </div>
+  </aside>
 </div>
 {% endblock %}

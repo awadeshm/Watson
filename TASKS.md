@@ -17,6 +17,8 @@ task_files:
 ## Deferred
 
 ## Done
+- [x] Compact board layout, folded secondary details, readable Activity page · done: 2026-11-29
+- [x] Auto-archive tasks a week after they are marked done · done: 2026-11-29
 - [x] Review the Tailwind board redesign on laptop and phone · priority: high · done: 2026-11-29
 - [x] Data store, core logic and CLI · done: 2026-11-28
 - [x] Git source with mirrors, 10-minute fetch, hash check, TASKS.md parser, AI fallback and dedup · done: 2026-11-28

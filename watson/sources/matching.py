@@ -138,7 +138,8 @@ def _create(conn, actor, source, item, run_id) -> dict:
         conn, actor, title=item.title, project_id=item.project_id or source["project_id"],
         source_id=source["id"], source_url=item.url, run_id=run_id, status=item.status,
         priority=item.priority, due_date=item.due_date, blocked_reason=item.blocked_reason,
-        effort_hours=item.effort_hours, details=item.details)
+        effort_hours=item.effort_hours, details=item.details,
+        completed_at=f"{item.done_date}T12:00:00Z" if item.status == "done" and item.done_date else None)
     _save_link(conn, task["id"], source, item, None)
     return task
 

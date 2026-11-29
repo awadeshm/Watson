@@ -94,8 +94,12 @@ data/              gitignored: watson.db, repos/ (mirrors), logs/
     `tasks.user_fields`). Watson never overrides them.
   - Exception: Watson may move a status I set **forward** on source evidence
     (rank: todo/deferred/blocked < in_progress < done).
-  - Watson never sets or leaves `archived`, and never writes `notes` or
-    `planned_date`.
+  - Watson never sets or leaves `archived` (one exception below), and never
+    writes `notes` or `planned_date`.
+  - Auto-archive (my standing rule): tasks Done for 7+ days, counted from
+    `completed_at`, are archived by `tasks.auto_archive` on each scheduler pass
+    (actor watson/auto-archive). `WATSON_AUTO_ARCHIVE_DAYS`, 0 = off. Imported
+    Done tasks take `completed_at` from the file's `· done: YYYY-MM-DD`.
   - Watson's rejected changes are dropped silently (they recur on every scan).
 - **Watson is the source of truth.** Repo task files (and later mail, notes,
   chats) are inputs; my decisions in Watson outrank anything a source says later.

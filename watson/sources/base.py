@@ -22,6 +22,7 @@ class SourceItem:
     due_date: str | None = None
     blocked_reason: str | None = None
     effort_hours: float | None = None
+    done_date: str | None = None   # when the source says it was finished (YYYY-MM-DD)
     details: str = ""
     url: str | None = None
     project_id: int | None = None  # for cross-project sources; git uses the source's project

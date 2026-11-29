@@ -16,6 +16,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 
 from watson import db, logs
+from watson.core import tasks
 from watson.sources import projectmeta, sync
 from starlette.routing import Route
 
@@ -28,6 +29,7 @@ HOST = os.environ.get("WATSON_HOST", "127.0.0.1")
 PORT = int(os.environ.get("WATSON_PORT", "8766"))
 SYNC_INTERVAL = int(os.environ.get("WATSON_SYNC_INTERVAL", "600"))
 RUN_SCHEDULER = os.environ.get("WATSON_SCHEDULER", "1") != "0"
+AUTO_ARCHIVE_DAYS = int(os.environ.get("WATSON_AUTO_ARCHIVE_DAYS", "7"))  # 0 = off
 FIRST_SYNC_DELAY = 20
 
 _stop = threading.Event()
@@ -47,6 +49,12 @@ def _scheduler() -> None:
                     log.info("%s sync %s: %s %s", trigger, r["source"], r["status"], r["summary"])
         except Exception:
             log.exception("scheduler pass failed")
+        try:
+            archived = tasks.auto_archive(conn, AUTO_ARCHIVE_DAYS)
+            if archived:
+                log.info("auto-archived %d done tasks: %s", len(archived), ", ".join(archived))
+        except Exception:
+            log.exception("auto-archive failed")
         try:
             for r in projectmeta.refresh(conn):
                 log.info("project meta: %s", r)

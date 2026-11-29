@@ -9,19 +9,19 @@
   </select>
   {{ new_task_btn(project.slug if project) }}
 {% endcall %}
-<div class="kanban">
+<div class="kanban -mt-2">
   {% for status, cards in columns.items() %}
   <section class="col" data-status="{{ status }}" data-label="{{ STATUSES[status] }}">
-    <div class="flex items-center gap-2 px-2 pt-1 pb-2.5 text-sm font-semibold">
+    <div class="flex items-center gap-2 px-1.5 pt-0.5 pb-1.5 text-[13px] font-semibold">
       <span class="dot dot-{{ status }}"></span>{{ STATUSES[status] }}
       <span class="count ml-auto rounded-full bg-white px-2 text-xs font-medium tabular-nums muted dark:bg-white/5">{{ cards|length }}</span>
     </div>
     <div class="col-body">
       {% for t in cards %}
       <article class="kcard {{ 'is-overdue' if t.overdue }}" data-ref="{{ t.ref }}">
-        <a class="block text-sm leading-snug font-medium text-zinc-900 hover:text-indigo-600 dark:text-zinc-100 dark:hover:text-indigo-400" href="/tasks/{{ t.ref }}">{{ t.title }}</a>
-        <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">{{ chips(t, show_project=not project) }}</div>
-        {% if t.blocked_reason and t.status in ('blocked', 'deferred') %}<p class="mt-2 text-xs muted">↳ {{ t.blocked_reason }}</p>{% endif %}
+        <a class="block text-[13px] leading-[1.35] font-medium text-zinc-900 hover:text-indigo-600 dark:text-zinc-100 dark:hover:text-indigo-400" href="/tasks/{{ t.ref }}">{{ t.title }}</a>
+        <div class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">{{ chips(t, show_project=not project) }}</div>
+        {% if t.blocked_reason and t.status in ('blocked', 'deferred') %}<p class="mt-1 line-clamp-2 text-[11px] leading-snug muted">↳ {{ t.blocked_reason }}</p>{% endif %}
         <select class="input" aria-label="Status">{% for s in ['todo','in_progress','blocked','deferred','done'] %}<option value="{{ s }}" {{ 'selected' if s == t.status }}>{{ STATUSES[s] }}</option>{% endfor %}</select>
       </article>
       {% endfor %}
