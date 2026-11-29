@@ -14,7 +14,12 @@
     1. TASKS.md exists        -> TASKS.md + its `task_files` (parser, no AI)
     2. confirmed file list    -> source.config['task_files'], interpreted by AI
     3. neither                -> AI discovers the files, a confirm_task_files
-                                 review shows me which were used
+                                 review shows me which were used. If there are
+                                 no candidate files or the AI finds no tasks,
+                                 nothing is asked (status none_found); it looks
+                                 again when candidate files change.
+  Rejected files pause the repo quietly (no error) until a TASKS.md appears or
+  files are set with `watson source files`.
 """
 import hashlib
 import json
@@ -117,9 +122,9 @@ class GitAdapter(SourceAdapter):
             "symbolic-ref", "--short", "HEAD", cwd=repo).strip()
         rev = _git("rev-parse", f"refs/heads/{branch}", cwd=repo).strip()
         mode, files = self._task_files(repo, rev, source)
-        if mode == "off":
-            raise WatsonError("Task files were rejected; set them with "
-                              f"`watson source files {source['id']} <path>...`")
+        if mode == "off":  # I said this repo's files aren't task lists: nothing to read
+            update_source(conn, source["id"], state={**source["state"], "revision": rev, "branch": branch})
+            return None
         blobs = self._blobs(repo, rev, files)
         content_hash = hashlib.sha256(
             json.dumps([mode, sorted(blobs.items())]).encode()).hexdigest()
@@ -179,6 +184,10 @@ class GitAdapter(SourceAdapter):
 
     def _ai_extract(self, conn, source, snapshot, mode, link, run_id) -> list[SourceItem]:
         files = snapshot.payload["files"]
+        if not files:  # nothing that looks like a task list: no AI, nothing to ask
+            if mode == "discover":
+                self._propose_files(conn, source, {}, run_id)
+            return []
         numbered = "\n\n".join(
             f"=== FILE: {path} ===\n" + "\n".join(f"{i:>4}| {l}" for i, l in
                                                   enumerate(text.splitlines(), 1))
@@ -213,6 +222,11 @@ class GitAdapter(SourceAdapter):
 
     def _propose_files(self, conn, source, chosen: dict, run_id: int) -> None:
         from watson.core import reviews
+        if not chosen:  # no tasks in this repo: don't ask me to confirm an empty list
+            update_source(conn, source["id"], config={**source["config"], "task_files": [],
+                                                      "task_files_status": "none_found"})
+            reviews.auto_resolve_source(conn, "confirm_task_files", source["id"], "no task files found")
+            return
         cfg = {**source["config"], "task_files": sorted(chosen), "task_files_status": "proposed"}
         update_source(conn, source["id"], config=cfg)
         reviews.open_review(conn, "confirm_task_files", source_id=source["id"],

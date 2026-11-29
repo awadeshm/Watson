@@ -41,7 +41,10 @@
             {% if s.last_error %}<span class="chip chip-overdue">Error</span>{% endif %}
             <span class="ml-auto text-xs muted">checked {{ s.last_run_at | ago or 'never' }}</span>
           </div>
-          {% if s.config.task_files %}<div class="mt-1 text-xs muted">Files: {{ s.config.task_files | join(', ') }} ({{ s.config.task_files_status }})</div>{% endif %}
+          {% set st = s.config.task_files_status %}
+          {% if st == 'none_found' %}<div class="mt-1 text-xs muted">No task files found (Watson looks again when files change, or add a TASKS.md)</div>
+          {% elif st == 'rejected' %}<div class="mt-1 text-xs muted">Paused: you rejected the proposed files. Add a TASKS.md to resume.</div>
+          {% elif s.config.task_files %}<div class="mt-1 text-xs muted">Files: {{ s.config.task_files | join(', ') }}{% if st == 'proposed' %} (waiting for your <a class="underline" href="/review">review</a>){% endif %}</div>{% endif %}
         </div>
         {% else %}<p class="px-4 py-3 text-sm muted">No repos linked</p>{% endfor %}
         <form class="flex gap-2 p-3" data-create data-endpoint="/api/projects/{{ project.slug }}/repos" data-redirect="/projects/{{ project.slug }}">

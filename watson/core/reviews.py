@@ -15,13 +15,17 @@ from watson.model import Actor
 
 def open_review(conn: sqlite3.Connection, kind: str, task_id: int | None = None,
                 source_id: int | None = None, payload: dict | None = None) -> int:
-    """Open a review unless an identical one is already open."""
+    """Open a review unless one is already open for the same thing; then refresh its payload
+    (e.g. the AI now proposes different task files)."""
     existing = conn.execute(
         "SELECT id FROM reviews WHERE status = 'open' AND kind = ?"
         " AND task_id IS ? AND source_id IS ?",
         (kind, task_id, source_id),
     ).fetchone()
     if existing:
+        if payload is not None:
+            with transaction(conn):
+                conn.execute("UPDATE reviews SET payload = ? WHERE id = ?", (json.dumps(payload), existing["id"]))
         return existing["id"]
     with transaction(conn):
         cur = conn.execute(
@@ -104,6 +108,14 @@ def approve_archive(conn: sqlite3.Connection, actor: Actor, task_ref_or_id: str 
     if not row:
         raise WatsonError(f"{task['ref']} isn't waiting for archive approval")
     return resolve(conn, actor, row["id"], "archive")
+
+
+def auto_resolve_source(conn: sqlite3.Connection, kind: str, source_id: int, resolution: str) -> None:
+    """Close an open source-level review that no longer needs me."""
+    with transaction(conn):
+        conn.execute("UPDATE reviews SET status = 'resolved', resolution = ?, resolved_at = ?"
+                     " WHERE status = 'open' AND kind = ? AND source_id = ?",
+                     (resolution, now(), kind, source_id))
 
 
 def auto_resolve(conn: sqlite3.Connection, kind: str, task_id: int, resolution: str) -> None:

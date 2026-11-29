@@ -165,8 +165,10 @@ commands (`GIT_CONFIG_*` env in `sources/git.py`). Source links use `/blob/`
 (GitHub) or `/-/blob/` (GitLab). Repos without TASKS.md:
 first run AI picks the files (`task_files_status: proposed`) and opens a
 `confirm_task_files` review; confirm -> stored in `sources.config.task_files`
-and reused on every scan; reject -> source paused until
-`watson source files <id> <paths>`.
+and reused on every scan; reject -> source paused quietly (no error) until a
+TASKS.md appears or `watson source files <id> <paths>`. No candidate files, or
+the AI finds no tasks -> `none_found`, no review; it looks again only when the
+candidate files change.
 
 ## TASKS.md standard (what the git source parses)
 

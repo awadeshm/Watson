@@ -181,3 +181,31 @@ def test_app_store_icon_uses_lookup(monkeypatch):
     monkeypatch.setattr(pm, "_get", fake_get)
     assert pm.fetch_icon("https://apps.apple.com/my/app/baby-sleep-white-noise-machine/id381501546")[1] == "png"
     assert calls[0] == "https://itunes.apple.com/lookup?id=381501546&country=my"
+
+
+def test_discovery_without_tasks_asks_nothing(repo, monkeypatch):
+    conn, push, sid = repo
+    calls = []
+    monkeypatch.setattr(ai, "ask_json", lambda *a, **k: calls.append(a) or {"task_files": [], "tasks": []})
+    push({"main.py": "print(1)\n"})  # no candidate files at all: no AI, no review
+    assert sync.sync_source(conn, sid)["status"] == "ok" and calls == []
+    assert projects.get_source(conn, sid)["config"]["task_files_status"] == "none_found"
+    push({"main.py": "print(1)\n", "NOTES.md": "Just notes, nothing to do.\n"})
+    assert sync.sync_source(conn, sid)["status"] == "ok" and len(calls) == 1  # looked, found none
+    assert reviews.list_reviews(conn) == []
+    assert sync.sync_source(conn, sid)["status"] == "skipped" and len(calls) == 1  # unchanged: no AI
+
+
+def test_rejected_task_files_pause_quietly(repo, monkeypatch):
+    conn, push, sid = repo
+    monkeypatch.setattr(ai, "ask_json", lambda *a, **k: {
+        "task_files": [{"path": "TODO.md", "why": "todo list"}],
+        "tasks": [{"file": "TODO.md", "line": 1, "title": "Fix login", "status": "todo", "priority": None,
+                   "due_date": None, "blocked_reason": None, "details": ""}]})
+    push({"TODO.md": "- [ ] Fix login\n"})
+    sync.sync_source(conn, sid)
+    (review,) = reviews.list_reviews(conn)
+    reviews.resolve(conn, me("board"), review["id"], "reject")
+    push({"TODO.md": "- [ ] Fix login\n- [ ] More\n"})
+    r = sync.sync_source(conn, sid)
+    assert r["status"] == "skipped" and projects.get_source(conn, sid)["last_error"] is None
