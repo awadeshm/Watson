@@ -3,14 +3,18 @@
 {% block width %}max-w-none{% endblock %}
 {% block content %}
 <div class="mb-4 flex flex-wrap items-center gap-3">
-  {% if project %}<a href="/projects/{{ project.slug }}" title="Open project">{{ project_mark(project.icon, project.key, 'size-8 rounded-lg text-[10px]') }}</a>{% endif %}
-  {# the title is the project switcher #}
-  <select class="title-select" aria-label="Show project" onchange="location.href = this.value ? '/board?project=' + this.value : '/board'">
+  {% if project %}
+  <a href="/projects/{{ project.slug }}" class="flex min-w-0 items-center gap-2.5 hover:opacity-80" title="Open project">
+    {{ project_mark(project.icon, project.key, 'size-8 rounded-lg text-[10px]') }}
+    <h1 class="page-title truncate">{{ project.name }}</h1>
+  </a>
+  {% else %}<h1 class="page-title">All projects</h1>{% endif %}
+  <span class="flex-1"></span>
+  <span class="hidden md:inline-flex">{{ pri_legend() }}</span>
+  <select class="input h-9! w-auto! min-w-40 text-sm" aria-label="Show project" onchange="location.href = this.value ? '/board?project=' + this.value : '/board'">
     <option value="">All projects</option>
     {% for p in projects %}<option value="{{ p.slug }}" {{ 'selected' if project and project.id == p.id }}>{{ p.name }}</option>{% endfor %}
   </select>
-  <span class="flex-1"></span>
-  <span class="hidden md:inline-flex">{{ pri_legend() }}</span>
   {{ new_task_btn(project.slug if project) }}
 </div>
 <div class="kanban -mt-2">
