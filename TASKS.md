@@ -17,6 +17,8 @@ task_files:
 ## Deferred
 
 ## Done
+- [x] Multi-user: people in Settings, changes recorded per person, private Inbox and meetings · done: 2026-11-29
+- [x] Give Sanchit access to the board and his own Claude connector · done: 2026-11-29
 - [x] Compact board layout, folded secondary details, readable Activity page · done: 2026-11-29
 - [x] Auto-archive tasks a week after they are marked done · done: 2026-11-29
 - [x] Review the Tailwind board redesign on laptop and phone · priority: high · done: 2026-11-29

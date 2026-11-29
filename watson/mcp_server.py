@@ -21,16 +21,21 @@ ME = me("mcp")
 FIELD_NAMES = {"due_date": "due", "planned_date": "planned", "project_id": "project"}  # core -> tool args
 DEFAULT_EFFORT = 1.0  # hours assumed for planning when a task has no estimate
 
-INSTRUCTIONS = """Watson is Awadesh's personal work assistant: one list of projects and tasks
-collected from GitHub and GitLab repos (TASKS.md files) and tasks he adds by hand.
+INSTRUCTIONS = """Watson is a shared work assistant (Awadesh's, used by his team): one list of
+projects and tasks collected from GitHub and GitLab repos (TASKS.md files),
+meeting notes, and tasks people add by hand.
+
+- You act as the person who connected this Claude (get_open_work returns `you`).
+  Changes are recorded under their name. Projects are shared; each person's
+  Inbox (tasks without a project) and meetings are private to them.
 
 - Task IDs look like PE-12 (project key + number). Always show them.
 - Dates are YYYY-MM-DD in IST; get_open_work returns today's date.
-- Ownership: fields Awadesh sets (status, priority, due, planned, notes...) are his;
-  Watson's syncs never override them. Changes made here count as Awadesh's.
+- Ownership: fields a person sets (status, priority, due, planned, notes...) are
+  theirs; Watson's syncs never override them.
 - Watson is the source of truth; repo task files are only inputs. Never delete.
   Tasks that disappear from their repo wait in the review queue: mark done,
-  keep open or archive, only after Awadesh says which (resolve_review /
+  keep open or archive, only after the user says which (resolve_review /
   approve_archive). Marking such a task done with update_task also clears it.
 - Start with get_open_work for "what's on my plate"; use plan_day for a day plan."""
 
@@ -90,7 +95,7 @@ def _review(r: dict) -> dict:
     elif r["kind"] == "meeting_item":
         p = r["payload"]
         out.update(title=p["title"], what=f"From meeting {p.get('meeting_title')!r}: owner unclear"
-                   + (f" ({p['owner_name']})" if p.get("owner_name") else "") + "; add as Awadesh's task?",
+                   + (f" ({p['owner_name']})" if p.get("owner_name") else "") + "; add as your task?",
                    decisions=["add", "skip"])
     elif r["kind"] == "possible_duplicate":
         out["what"] = f"Possible duplicate: {r['payload'].get('reason', '')}"
@@ -119,7 +124,10 @@ def get_open_work(project: str | None = None) -> dict:
         pid = _call(projects.get_project, conn, project)["id"] if project else None
         keep = (lambda t: t["project_id"] == pid) if pid else (lambda t: True)
         shown = set()
-        out = {"today": a["today"], "week_ends": a["week_end"]}
+        from watson.core import users
+        me_email = users.acting_user()
+        out = {"you": {"email": me_email, "name": users.names(conn).get(me_email, "")},
+               "today": a["today"], "week_ends": a["week_end"]}
         for bucket in ("overdue", "due_today", "in_progress", "this_week", "blocked"):
             rows = [t for t in a[bucket] if keep(t) and t["id"] not in shown]
             shown.update(t["id"] for t in rows)
@@ -175,7 +183,7 @@ def search_tasks(query: str, project: str | None = None, include_done: bool = Fa
 
 @server.tool(annotations=READ)
 def review_queue() -> list[dict]:
-    """Items waiting for Awadesh's decision: tasks removed from their source
+    """Items waiting for the user's decision: tasks removed from their source
     (mark done, keep open or archive), task files to confirm, possible duplicates."""
     with _conn() as conn:
         return [_review(r) for r in reviews.list_reviews(conn)]
@@ -279,7 +287,7 @@ def onboard_project(name: str, type: str, priority: str = "medium", repos: list[
     for confirmation). context: deliverables and promised timelines. key: task ID
     prefix, 2-6 letters/digits starting with a letter. Pick a short, memorable
     one yourself (usually the initials, e.g. "emailEddie" -> EE), distinct from
-    the keys list_projects shows; don't ask Awadesh. Omitted, Watson derives one.
+    the keys list_projects shows; don't ask the user. Omitted, Watson derives one.
     website: the product's site if known; otherwise Watson looks for it in the
     repos and fetches its logo for the board."""
     with _conn() as conn:
@@ -328,7 +336,7 @@ def update_project(project: str, name: str | None = None, website: str | None = 
 @server.tool(annotations=WRITE)
 def approve_archive(task: str) -> dict:
     """Archive a task that is waiting in the review queue because it disappeared
-    from its source. Only call this after Awadesh has said to archive it."""
+    from its source. Only call this after the user has said to archive it."""
     with _conn() as conn:
         _call(reviews.approve_archive, conn, ME, task)
         return _task(tasks.get_task(conn, task))
@@ -339,7 +347,7 @@ def resolve_review(review_id: int, decision: str) -> dict:
     """Decide a review-queue item (see review_queue for its allowed decisions):
     removed from source: done / keep / archive; task files: confirm / reject;
     possible duplicate: merge / keep; meeting item with unclear owner: add / skip.
-    Only on Awadesh's say-so."""
+    Only on the user's say-so."""
     with _conn() as conn:
         r = _call(reviews.resolve, conn, ME, review_id, decision)
         return {"review_id": review_id, "resolution": r["resolution"]}
@@ -378,14 +386,14 @@ def _meeting(m: dict, detail: bool = False) -> dict:
 @server.tool(annotations=WRITE)
 def add_meeting_notes(notes: str, title: str = "", meeting_time: str | None = None,
                       channel: str = "manual", external_id: str | None = None) -> dict:
-    """Send meeting notes to Watson. Use this whenever Awadesh pastes or shares
+    """Send meeting notes to Watson. Use this whenever the user pastes or shares
     meeting notes, minutes, a summary or a transcript (Gemini notes, Claude
     Meetings, an email from a participant...) and wants them in Watson, or asks
     to "send this to Watson". Pass the FULL text exactly as given, not your own
     summary. Watson works out which meeting it is (several copies of the same
-    call are merged), creates tasks for Awadesh's action items in the right
+    call are merged), creates tasks for the user's action items in the right
     project (else Inbox), skips items owned by others, queues unclear-owner
-    items for review, and dedups against existing tasks. Then tell Awadesh what
+    items for review, and dedups against existing tasks. Then tell the user what
     was created, what was skipped and what needs his decision.
     title: the meeting's name if known. meeting_time: ISO date/time if known.
     channel: manual (pasted, default), claude (from Claude Meetings), gemini, email.

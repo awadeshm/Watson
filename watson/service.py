@@ -90,6 +90,12 @@ _mcp = _MCPEndpoint()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from watson.core import users
+    conn = db.connect()
+    try:
+        users.seed(conn)  # owner + WATSON_BOARD_USERS; ownerless personal data -> owner
+    finally:
+        conn.close()
     if RUN_SCHEDULER:
         threading.Thread(target=_scheduler, name="watson-scheduler", daemon=True).start()
     _mcp.app = mcp_server.http_app()

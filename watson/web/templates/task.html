@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import chips, status_pill, icon, project_mark, fold %}
+{% extends "base.html" %}{% from "_macros.html" import chips, status_pill, icon, project_mark, fold, who %}
 {% block title %}{{ task.ref }}{% endblock %}
 {% macro lbl(field, text) %}<label class="field-label {{ 'owned' if field in task.user_fields }}">{{ text }}</label>{% endmacro %}
 {% block content %}
@@ -55,7 +55,7 @@
       <ol class="surface">
         {% for a in log %}
         <li class="log-item">
-          <div class="flex items-center gap-1.5"><span class="who-{{ a.actor }}">{{ 'You' if a.actor == 'me' else 'Watson' }}</span>
+          <div class="flex items-center gap-1.5">{{ who(a, viewer, user_names, owner_email) }}
             <span class="text-xs muted">{{ a.action }}{% if a.note %} ({{ a.note }}){% endif %} · via {{ a.via }} · {{ a.at | ago }}</span></div>
           {% set ch = a.changes.items() | rejectattr(0, 'in', ['source_id', 'project_id', 'auto_detected', 'number', 'details']) | list %}
           {% if ch %}<div class="mt-1 text-xs leading-relaxed">{% for k, v in ch %}<span class="muted">{{ k }}</span> {{ v[1] if v[1] is not none else '–' }}{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}

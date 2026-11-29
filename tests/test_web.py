@@ -49,7 +49,7 @@ def test_board_requires_owner_access_jwt(client, monkeypatch):
     import jwt
     from cryptography.hazmat.primitives.asymmetric import rsa
     from watson.web import auth
-    c, _, _ = client
+    c, conn, _ = client
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     team = "kk.cloudflareaccess.com"
     monkeypatch.setenv("WATSON_ACCESS_TEAM_DOMAIN", team)
@@ -81,7 +81,8 @@ def test_board_requires_owner_access_jwt(client, monkeypatch):
     assert c.get("/today", headers={"Host": "watson.awade.sh"}).status_code == 200
     c.cookies.clear()
     # A board user gets the board and the MCP consent page, but not Settings
-    monkeypatch.setenv("WATSON_BOARD_USERS", "pal@example.com")
+    from watson.core import users
+    users.add_user(conn, me("t"), "pal@example.com", "Pal")
     h = {"Host": "watson.awade.sh", "Cf-Ray": "x", "Cf-Access-Jwt-Assertion": token(email="pal@example.com")}
     assert c.get("/today", headers=h).status_code == 200
     assert c.get("/settings", headers=h).status_code == 403

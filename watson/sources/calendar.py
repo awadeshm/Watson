@@ -122,14 +122,16 @@ def link(conn) -> int:
 
 def missing_notes(conn, days: int = 7) -> list[dict]:
     """Meetings that happened but whose notes Watson hasn't received."""
+    from watson.core import users
+    cond, args = users.visible("s.owner")
     now_utc = datetime.now(UTC)
     lo = (now_utc - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
     hi = (now_utc - GRACE).strftime("%Y-%m-%dT%H:%M:%SZ")
     rows = conn.execute(
         "SELECT e.*, s.locator AS account FROM calendar_events e JOIN sources s ON s.id = e.source_id"
-        " WHERE e.end_at BETWEEN ? AND ? AND s.enabled = 1 AND e.ical_uid NOT IN ("
+        f" WHERE e.end_at BETWEEN ? AND ? AND s.enabled = 1 AND {cond} AND e.ical_uid NOT IN ("
         "   SELECT ical_uid FROM calendar_events WHERE meeting_id IS NOT NULL OR dismissed_at IS NOT NULL)"
-        " ORDER BY e.start_at DESC", (lo, hi)).fetchall()
+        " ORDER BY e.start_at DESC", (lo, hi, *args)).fetchall()
     seen, out = set(), []
     for r in rows:
         if r["ical_uid"] in seen:

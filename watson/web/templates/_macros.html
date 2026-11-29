@@ -62,6 +62,12 @@
 {%- endmacro %}
 
 {# Priority as a coloured left edge (see .task-row/.kcard[data-pri]); name on hover. #}
+{# Who made a change: "You", or the person's first name. Automated changes are the owner's. #}
+{% macro who(a, viewer, names, owner) -%}
+{%- set u = a.user or owner -%}
+<span class="{{ 'who-me' if u == viewer else 'who-other' }}">{{ 'You' if u == viewer else names.get(u, u.split('@')[0] if u else 'Watson') }}</span>
+{%- endmacro %}
+
 {% macro pri_attr(t) -%}
 {% if t.priority %}data-pri="{{ t.priority }}" title="{{ PRIORITIES[t.priority] }} priority"{% endif %}
 {%- endmacro %}

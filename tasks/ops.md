@@ -1,6 +1,8 @@
 ## In progress
 
 ## To do
+- [ ] Add and remove people in the Cloudflare Access policy from Watson's Settings · priority: low
+  - Today a new person goes in both Settings → People and the Access policy by hand
 - [ ] Hide the Cloudflare login option on the board login page · priority: low
 - [ ] Add a GitHub push webhook so repo changes sync within seconds · priority: low
   - Set WATSON_GITHUB_WEBHOOK_SECRET; URL https://watson-mcp.awade.sh/hooks/github

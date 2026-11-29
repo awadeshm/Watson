@@ -115,7 +115,10 @@ def main(argv: list[str] | None = None) -> int:
 
 def _run(conn, args) -> int:
     if args.cmd == "init":
-        print(f"watson.db ready at {db.config.DB_PATH} (schema v{db.migrate(conn)})")
+        from watson.core import users
+        version = db.migrate(conn)
+        users.seed(conn)
+        print(f"watson.db ready at {db.config.DB_PATH} (schema v{version})")
     elif args.cmd == "project":
         if args.sub == "add":
             pr = projects.create_project(conn, ME, args.name, args.type, args.priority,

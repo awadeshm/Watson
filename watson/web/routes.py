@@ -57,6 +57,11 @@ templates.env.filters["ago"] = lambda ts: (ts or "")[:16].replace("T", " ") + ("
 
 
 def page(request: Request, conn: sqlite3.Connection, name: str, **ctx) -> HTMLResponse:
+    from watson.core import users
+    viewer = users.acting_user()
+    names = users.names(conn)
+    ctx.update(viewer=viewer, viewer_name=names.get(viewer, ""), user_names=names, owner_email=users.owner_email(),
+               is_owner=users.is_owner(viewer) or not viewer)
     ctx.update(request=request, health=agenda.health(conn),
                review_count=len(reviews.list_reviews(conn)), active=ctx.get("active", name))
     return templates.TemplateResponse(request, f"{name}.html", ctx)
@@ -200,7 +205,9 @@ def settings_page(request: Request, connected: str = "", error: str = "", conn=D
     from watson import service
     from watson.core import oauth
     google_accounts = [s for s in projects.list_sources(conn, kind="google") if s["enabled"]]
+    from watson.core import users
     return page(request, conn, "settings", google_accounts=google_accounts, code_hosts=_code_hosts(conn),
+                people=users.list_users(conn),
                 grants=oauth.list_grants(conn), connected=connected, error=error,
                 access={"team": os.environ.get("WATSON_ACCESS_TEAM_DOMAIN", "-"),
                         "owner": os.environ.get("WATSON_OWNER_EMAIL", "-")},
@@ -342,6 +349,21 @@ def api_revoke_connector(client_id: str, conn=Depends(get_conn)):
     from watson.core import oauth
     n = _call(oauth.revoke_client, conn, ME, client_id)
     return {"message": f"Revoked ({n} tokens)"}
+
+
+@api.post("/users")
+async def api_add_user(request: Request, conn=Depends(get_conn)):
+    from watson.core import users
+    b = await request.json()
+    u = _call(users.add_user, conn, ME, b.get("email", ""), b.get("name", ""))
+    return {"ref": u["email"]}
+
+
+@api.post("/users/{email}/remove")
+def api_remove_user(email: str, conn=Depends(get_conn)):
+    from watson.core import users
+    _call(users.remove_user, conn, ME, email)
+    return {"message": f"Removed {email}"}
 
 
 @api.post("/calendar/{event_id}/dismiss")

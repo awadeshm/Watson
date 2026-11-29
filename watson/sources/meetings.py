@@ -14,6 +14,12 @@ The scheduler processes them (`process_pending`), one AI call per note:
   5. Tasks go through matching.reconcile with the meeting's own source
      (kind 'meeting'), so items repeated by another copy of the notes, or
      already tracked in that project, are deduped. Append-only: no removals.
+
+Notes and meetings are private to the person who brought them in
+(`meeting_notes.user`, `meetings.owner`): Google accounts are the owner's,
+notes sent from Claude are whoever's connector it is. "Me" in the notes is that
+person, their unassigned items go to their own Inbox, and copies are only
+grouped with their own meetings.
 """
 import hashlib
 import json
@@ -22,7 +28,7 @@ import re
 from datetime import date, timedelta
 
 from watson import ai, config
-from watson.core import WatsonError, activity, projects, reviews, runs, tasks
+from watson.core import WatsonError, activity, projects, reviews, runs, tasks, users
 from watson.db import now, today, transaction
 from watson.model import PRIORITIES, PROJECT_TYPES, Actor, watson
 from watson.sources import matching
@@ -30,7 +36,6 @@ from watson.sources.base import SourceItem
 
 log = logging.getLogger(__name__)
 
-ME = "Awadesh (Awadesh Madhogaria), the owner of this task list"
 CHANNELS = ("gemini", "claude", "email", "manual")
 MAX_CONTENT = 150_000
 ACTOR = watson("meeting")
@@ -70,9 +75,11 @@ def content_hash(text: str) -> str:
 # -- intake --------------------------------------------------------------------
 
 def ingest(conn, channel: str, content: str, *, title: str = "", started_at: str | None = None,
-           sender: str | None = None, account: str | None = None, external_id: str | None = None) -> dict:
-    """Store a copy of meeting notes for processing. Idempotent: the same external
-    id from a channel, or identical text, is stored once."""
+           sender: str | None = None, account: str | None = None, external_id: str | None = None,
+           user: str | None = None) -> dict:
+    """Store a copy of meeting notes for processing, as the acting person's (or `user`'s).
+    Idempotent per person: the same external id from a channel, or identical text, is stored once."""
+    user = (user or users.acting_user() or "").lower() or None
     if channel not in CHANNELS:
         raise WatsonError(f"channel must be one of {', '.join(CHANNELS)}")
     content = (content or "").strip()
@@ -80,16 +87,16 @@ def ingest(conn, channel: str, content: str, *, title: str = "", started_at: str
         raise WatsonError("These notes are empty")
     h = content_hash(content)
     existing = conn.execute(
-        "SELECT * FROM meeting_notes WHERE (channel = ? AND external_id = ? AND external_id IS NOT NULL)"
-        " OR content_hash = ?", (channel, external_id, h)).fetchone()
+        "SELECT * FROM meeting_notes WHERE ((channel = ? AND external_id = ? AND external_id IS NOT NULL)"
+        " OR content_hash = ?) AND user IS ?", (channel, external_id, h, user)).fetchone()
     if existing:
         return {**dict(existing), "duplicate": True}
     with transaction(conn):
         cur = conn.execute(
             "INSERT INTO meeting_notes (channel, account, external_id, title, started_at, sender, content,"
-            " content_hash, received_at) VALUES (?,?,?,?,?,?,?,?,?)",
+            " content_hash, received_at, user) VALUES (?,?,?,?,?,?,?,?,?,?)",
             (channel, account, external_id, (title or "")[:300], started_at, sender,
-             content[:MAX_CONTENT], h, now()))
+             content[:MAX_CONTENT], h, now(), user))
     return {**get_note(conn, cur.lastrowid), "duplicate": False}
 
 
@@ -107,7 +114,8 @@ def _meeting_dict(row) -> dict:
 
 
 def get_meeting(conn, meeting_id: int) -> dict:
-    row = conn.execute("SELECT * FROM meetings WHERE id = ?", (meeting_id,)).fetchone()
+    cond, args = users.visible("owner")
+    row = conn.execute(f"SELECT * FROM meetings WHERE id = ? AND {cond}", (meeting_id, *args)).fetchone()
     if not row:
         raise WatsonError(f"No meeting {meeting_id}")
     m = _meeting_dict(row)
@@ -117,40 +125,47 @@ def get_meeting(conn, meeting_id: int) -> dict:
     linked = {r["task_id"] for r in conn.execute("SELECT task_id FROM task_links WHERE source_id = ?",
                                                  (m["source_id"],))} if m["source_id"] else set()
     have = {t["id"] for t in m["tasks"]}
-    m["tasks"] += [tasks.get_task(conn, tid) for tid in sorted(linked - have)]  # matched existing tasks
+    for tid in sorted(linked - have):  # matched existing tasks (ones I may see)
+        try:
+            m["tasks"].append(tasks.get_task(conn, tid))
+        except WatsonError:
+            pass
     return m
 
 
 def list_meetings(conn, limit: int = 100) -> list[dict]:
+    cond, args = users.visible("m.owner")
     rows = conn.execute(
         "SELECT m.*, (SELECT COUNT(*) FROM meeting_notes n WHERE n.meeting_id = m.id) AS n_notes,"
         " (SELECT GROUP_CONCAT(DISTINCT n.channel) FROM meeting_notes n WHERE n.meeting_id = m.id) AS channels,"
         " (SELECT COUNT(*) FROM task_links l WHERE l.source_id = m.source_id) AS n_tasks"
-        " FROM meetings m ORDER BY COALESCE(m.date, substr(m.created_at, 1, 10)) DESC,"
-        " m.start_time DESC, m.id DESC LIMIT ?", (limit,)).fetchall()
+        f" FROM meetings m WHERE {cond} ORDER BY COALESCE(m.date, substr(m.created_at, 1, 10)) DESC,"
+        " m.start_time DESC, m.id DESC LIMIT ?", (*args, limit)).fetchall()
     return [_meeting_dict(r) for r in rows]
 
 
 def pending_notes(conn) -> list[dict]:
+    cond, args = users.visible("user")
     return [dict(r) for r in conn.execute(
         "SELECT id, channel, title, status, error, received_at FROM meeting_notes"
-        " WHERE status IN ('pending', 'error') OR meeting_id IS NULL AND status != 'ignored'"
-        " ORDER BY id DESC LIMIT 50")]
+        f" WHERE (status IN ('pending', 'error') OR meeting_id IS NULL AND status != 'ignored') AND {cond}"
+        " ORDER BY id DESC LIMIT 50", args)]
 
 
-def _nearby_meetings(conn, around: str) -> list[dict]:
+def _nearby_meetings(conn, around: str, owner: str | None) -> list[dict]:
     d = date.fromisoformat(around)
     lo, hi = (d - timedelta(days=3)).isoformat(), (d + timedelta(days=1)).isoformat()
     return [_meeting_dict(r) for r in conn.execute(
-        "SELECT * FROM meetings WHERE date BETWEEN ? AND ? ORDER BY date, start_time", (lo, hi))]
+        "SELECT * FROM meetings WHERE date BETWEEN ? AND ? AND owner IS ? ORDER BY date, start_time",
+        (lo, hi, owner))]
 
 
-def _create_meeting(conn, m: dict) -> dict:
+def _create_meeting(conn, m: dict, owner: str | None = None) -> dict:
     with transaction(conn):
         ts = now()
-        cur = conn.execute("INSERT INTO meetings (title, date, start_time, attendees, created_at, updated_at)"
-                           " VALUES (?,?,?,?,?,?)", (m["title"] or "Meeting", m["date"], m["start_time"],
-                                                       json.dumps(m["attendees"]), ts, ts))
+        cur = conn.execute("INSERT INTO meetings (title, date, start_time, attendees, created_at, updated_at, owner)"
+                           " VALUES (?,?,?,?,?,?,?)", (m["title"] or "Meeting", m["date"], m["start_time"],
+                                                         json.dumps(m["attendees"]), ts, ts, owner))
         mid = cur.lastrowid
         src = conn.execute("INSERT INTO sources (kind, locator, name, project_id, config, created_at)"
                            " VALUES ('meeting', ?, ?, NULL, ?, ?)",
@@ -183,10 +198,19 @@ def _projects_context(conn) -> tuple[str, dict]:
     return "\n".join(lines), keys
 
 
-def _prompt(note: dict, nearby: list[dict], projects_text: str) -> str:
+def _person(conn, email: str | None) -> tuple[str, str]:
+    """(first name, description) of the person whose notes these are."""
+    u = users.get(conn, email)
+    full = u["name"] if u else (email or "the owner").split("@")[0].title()
+    first = full.split()[0]
+    return first, f"{full}{f' ({email})' if email else ''}, the person whose task list this is"
+
+
+def _prompt(note: dict, nearby: list[dict], projects_text: str, person: tuple[str, str] = ("Awadesh", "Awadesh")) -> str:
+    first, me = person
     meetings = "\n".join(f"- id {m['id']}: {m['title']} on {m['date']} {m['start_time'] or ''}"
                          f" with {', '.join(m['attendees'][:12]) or 'unknown'}" for m in nearby) or "(none)"
-    return f"""You process meeting notes for Watson, the task list of {ME}.
+    return f"""You process meeting notes for Watson, the task list of {me}.
 Today is {today()} (IST).
 
 The text below came via {note['channel']}{f" (inbox/account {note['account']})" if note['account'] else ''}{f", from {note['sender']}" if note['sender'] else ''}{f", titled {note['title']!r}" if note['title'] else ''}{f", meeting time {note['started_at']}" if note['started_at'] else ''}.
@@ -198,7 +222,7 @@ It may be Gemini notes, a Claude Meetings summary or transcript, or an email (po
 4. summary: one or two sentences.
 5. items: every action item / follow-up / commitment. For each:
    - title: short imperative task title in the notes' wording.
-   - owner: "me" if it is Awadesh's (assigned to him by name, or "I will ..." when he is the speaker/author, or he clearly took it on); "other" if explicitly someone else's; "unclear" if unassigned, group-wide ("we should ...", "someone needs to ...") or you can't tell. Judge from context; names may be partial or misspelled.
+   - owner: "me" if it is {first}'s (assigned to them by name, or "I will ..." when they are the speaker/author, or they clearly took it on); "other" if explicitly someone else's; "unclear" if unassigned, group-wide ("we should ...", "someone needs to ...") or you can't tell. Judge from context; names may be partial or misspelled.
    - owner_name: who, if named.
    - project_key: the key of the project below this belongs to, judged from the meeting topic, names, products, clients; null if none fits.
    - due_date if a date or deadline is stated (resolve relative dates like "Friday" against the meeting date), priority only if stated, details (one line of context), quote (the source sentence).
@@ -215,17 +239,24 @@ Meetings already known around that date:
 
 
 def process_note(conn, note_id: int, trigger: str = "schedule") -> dict:
-    """Extract one note's meeting and action items into Watson. Safe to retry: a
-    failed run changes nothing (AI call happens before any write)."""
+    """Extract one note's meeting and action items into Watson, as the person whose
+    notes they are. Safe to retry: a failed run changes nothing (AI call happens
+    before any write)."""
     note = get_note(conn, note_id)
+    with users.acting(note["user"]):
+        return _process(conn, note, trigger)
+
+
+def _process(conn, note: dict, trigger: str) -> dict:
+    note_id, owner = note["id"], note["user"]
     around = (note["started_at"] or note["received_at"] or today())[:10]
-    nearby = _nearby_meetings(conn, around)
+    nearby = _nearby_meetings(conn, around, owner)
     projects_text, keys = _projects_context(conn)
     run_id = runs.start(conn, "meeting", None, trigger)
     with transaction(conn):
         conn.execute("UPDATE meeting_notes SET attempts = attempts + 1 WHERE id = ?", (note_id,))
     try:
-        out = ai.ask_json(_prompt(note, nearby, projects_text), EXTRACT_SCHEMA, timeout=900)
+        out = ai.ask_json(_prompt(note, nearby, projects_text, _person(conn, owner)), EXTRACT_SCHEMA, timeout=900)
     except Exception as e:
         err = f"{type(e).__name__}: {e}"[:500]
         runs.finish(conn, run_id, "error", error=err)
@@ -250,7 +281,7 @@ def process_note(conn, note_id: int, trigger: str = "schedule") -> dict:
     if m["start_time"] and not re.fullmatch(r"\d{1,2}:\d{2}", m["start_time"]):
         m["start_time"] = None
     same = out["same_meeting_id"] if out["same_meeting_id"] in {x["id"] for x in nearby} else None
-    meeting = get_meeting(conn, same) if same else _create_meeting(conn, m)
+    meeting = get_meeting(conn, same) if same else _create_meeting(conn, m, owner)
     if same:
         _merge_meeting(conn, meeting, m, out["summary"])
     else:
@@ -258,7 +289,7 @@ def process_note(conn, note_id: int, trigger: str = "schedule") -> dict:
             conn.execute("UPDATE meetings SET summary = ? WHERE id = ?", (out["summary"], meeting["id"]))
     source = projects.get_source(conn, meeting["source_id"])
     url = f"{config.BOARD_URL}/meetings/{meeting['id']}"
-    inbox = projects.inbox(conn, ACTOR)["id"]
+    inbox = projects.inbox(conn, ACTOR, owner)["id"]
 
     mine, unclear = [], []
     for it in out["items"]:
@@ -288,7 +319,7 @@ def process_note(conn, note_id: int, trigger: str = "schedule") -> dict:
                          (err, meeting["id"], note_id))
         return {"status": "error", "error": err}
     for item in unclear:
-        _queue_unclear(conn, meeting, note_id, item)
+        _queue_unclear(conn, meeting, note_id, item, owner)
     with transaction(conn):
         conn.execute("UPDATE meeting_notes SET status = 'done', error = NULL, meeting_id = ?, result = ?,"
                      " processed_at = ? WHERE id = ?", (meeting["id"], json.dumps(out), now(), note_id))
@@ -301,7 +332,7 @@ def process_note(conn, note_id: int, trigger: str = "schedule") -> dict:
             "to_review": len(unclear), "for_others": others, "same_meeting": bool(same)}
 
 
-def _queue_unclear(conn, meeting: dict, note_id: int, item: SourceItem) -> None:
+def _queue_unclear(conn, meeting: dict, note_id: int, item: SourceItem, user: str | None = None) -> None:
     """Owner unclear: ask me. Skip if the same item is already waiting for this meeting."""
     fp = matching.fingerprint(item.title)
     for r in reviews.list_reviews(conn):
@@ -309,12 +340,12 @@ def _queue_unclear(conn, meeting: dict, note_id: int, item: SourceItem) -> None:
                 and r["payload"].get("fingerprint") == fp:
             return
     with transaction(conn):
-        conn.execute("INSERT INTO reviews (kind, task_id, source_id, payload, created_at) VALUES (?,?,?,?,?)",
+        conn.execute("INSERT INTO reviews (kind, task_id, source_id, payload, created_at, user) VALUES (?,?,?,?,?,?)",
                      ("meeting_item", None, meeting["source_id"], json.dumps({
                          "meeting_id": meeting["id"], "meeting_title": meeting["title"], "note_id": note_id,
                          "fingerprint": fp, "title": item.title, "details": item.details,
                          "due_date": item.due_date, "priority": item.priority, "project_id": item.project_id,
-                         "owner_name": item.raw.get("owner_name")}), now()))
+                         "owner_name": item.raw.get("owner_name")}), now(), user))
 
 
 def resolve_item(conn, actor: Actor, review: dict, decision: str) -> None:

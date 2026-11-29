@@ -35,7 +35,7 @@ from urllib.parse import urlencode
 import httpx
 
 from watson import config
-from watson.core import WatsonError, activity, projects
+from watson.core import WatsonError, activity, projects, users
 from watson.db import now, transaction
 from watson.sources import meetings
 from watson.sources.base import SourceAdapter
@@ -133,9 +133,9 @@ def finish_connect(conn, actor, code: str, state: str) -> dict:
             conn.execute("UPDATE sources SET enabled = 1, last_error = NULL WHERE id = ?", (existing["id"],))
             sid = existing["id"]
         else:
-            sid = conn.execute("INSERT INTO sources (kind, locator, name, project_id, config, created_at)"
-                               " VALUES ('google', ?, ?, NULL, ?, ?)",
-                               (email, email, json.dumps({}), now())).lastrowid
+            sid = conn.execute("INSERT INTO sources (kind, locator, name, project_id, config, created_at, owner)"
+                               " VALUES ('google', ?, ?, NULL, ?, ?, ?)",
+                               (email, email, json.dumps({}), now(), users.acting_user() or None)).lastrowid
         activity.log(conn, actor, "source", sid, "connect", {"google": [None, email]})
     src = projects.get_source(conn, sid)
     projects.update_source(conn, sid, config={**src["config"], "scopes": sorted(granted & set(SCOPES[2:]))})
@@ -302,7 +302,8 @@ class GoogleAdapter(SourceAdapter):
                 continue
             try:
                 note = meetings.ingest(conn, n["channel"], n["content"], title=n["title"], started_at=n["started_at"],
-                                       sender=n.get("sender"), account=source["locator"], external_id=n["external_id"])
+                                       sender=n.get("sender"), account=source["locator"], external_id=n["external_id"],
+                                       user=source.get("owner"))
                 new += 0 if note["duplicate"] else 1
             except WatsonError as e:
                 log.warning("google %s: skipped %s: %s", source["locator"], n["external_id"], e)

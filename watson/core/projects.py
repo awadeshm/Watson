@@ -103,11 +103,17 @@ def parse_repo(repo: str) -> tuple[str, str]:
 
 
 def get_project(conn: sqlite3.Connection, ref: str | int) -> dict:
-    """Find a project by id, slug or name (case-insensitive)."""
+    """Find a project by id, slug or name (case-insensitive). "Inbox" means the
+    acting person's own Inbox; other people's private projects don't exist here."""
+    from watson.core import users
     s = str(ref).strip()
+    if s.lower() in ("inbox", "in") and users.current() is not None:
+        return inbox(conn, None)
+    cond, args = users.visible("owner")
     row = conn.execute(
-        "SELECT * FROM projects WHERE id = ? OR slug = ? OR lower(name) = lower(?) OR key = upper(?)",
-        (int(s) if s.isdigit() else -1, slugify(s), s, s),
+        "SELECT * FROM projects WHERE (id = ? OR slug = ? OR lower(name) = lower(?) OR key = upper(?))"
+        f" AND {cond} ORDER BY owner IS NOT NULL",
+        (int(s) if s.isdigit() else -1, slugify(s), s, s, *args),
     ).fetchone()
     if not row:
         raise WatsonError(f"No project {ref!r}")
@@ -117,6 +123,8 @@ def get_project(conn: sqlite3.Connection, ref: str | int) -> dict:
 
 
 def list_projects(conn: sqlite3.Connection, include_archived: bool = False) -> list[dict]:
+    from watson.core import users
+    cond, args = users.visible("p.owner")
     rows = conn.execute(
         "SELECT p.*,"
         " SUM(t.status = 'todo') AS n_todo, SUM(t.status = 'in_progress') AS n_in_progress,"
@@ -125,10 +133,10 @@ def list_projects(conn: sqlite3.Connection, include_archived: bool = False) -> l
         " SUM(t.status IN ('todo','in_progress','blocked') AND t.due_date < ?)"
         "   AS n_overdue,"
         " SUM(t.removed_from_source = 1 AND t.status != 'archived') AS n_removed"
-        " FROM projects p LEFT JOIN tasks t ON t.project_id = p.id"
-        + ("" if include_archived else " WHERE p.status != 'archived'")
+        f" FROM projects p LEFT JOIN tasks t ON t.project_id = p.id WHERE {cond}"
+        + ("" if include_archived else " AND p.status != 'archived'")
         + " GROUP BY p.id",
-        (today(),),
+        (today(), *args),
     ).fetchall()
     projects = [{k: (v or 0) if k.startswith("n_") else v for k, v in dict(r).items()} for r in rows]
     for p in projects:
@@ -218,13 +226,32 @@ def set_meta(conn: sqlite3.Connection, project_id: int, **fields) -> None:
         conn.execute(f"UPDATE projects SET {sets} WHERE id = ?", (*fields.values(), project_id))
 
 
-def inbox(conn: sqlite3.Connection, actor: Actor) -> dict:
-    """The project for tasks added without one (key IN)."""
-    try:
-        return get_project(conn, INBOX)
-    except WatsonError:
-        return create_project(conn, actor, INBOX, "personal", "low",
-                              context="Tasks added without a project", key="IN")
+def inbox(conn: sqlite3.Connection, actor: Actor | None, user: str | None = None) -> dict:
+    """The acting person's private Inbox: tasks added without a project. The
+    owner's is "Inbox" (key IN); a member's is "Inbox (Name)" (key IN + initial)."""
+    from watson.core import users
+    from watson.model import watson
+    user = (user or users.acting_user() or "").lower() or None
+    row = conn.execute("SELECT id FROM projects WHERE is_inbox = 1 AND owner IS ? ORDER BY id LIMIT 1",
+                       (user,)).fetchone()
+    if not row and users.is_owner(user):  # pre-008 Inbox not yet given to the owner
+        row = conn.execute("SELECT id FROM projects WHERE is_inbox = 1 AND owner IS NULL").fetchone()
+    if row:
+        with users.acting(None):
+            return get_project(conn, row["id"])
+    first = (users.names(conn).get(user) or (user or "x").split("@")[0]).split()[0] if user else ""
+    mine = not user or users.is_owner(user)
+    name = INBOX if mine else f"{INBOX} ({first.title()})"
+    key = "IN" if mine else next(
+        (k for k in [f"IN{first[:1].upper()}", f"IN{first[:2].upper()}", f"IN{first[:3].upper()}"]
+         if re.fullmatch(r"[A-Z][A-Z0-9]{1,5}", k)
+         and not conn.execute("SELECT 1 FROM projects WHERE key = ?", (k,)).fetchone()), None)
+    with users.acting(None):
+        p = create_project(conn, actor or watson("inbox"), name, "personal", "low",
+                           context="Private: tasks added without a project", key=key)
+        with transaction(conn):
+            conn.execute("UPDATE projects SET is_inbox = 1, owner = ? WHERE id = ?", (user, p["id"]))
+        return get_project(conn, p["id"])
 
 
 def link_repo(conn: sqlite3.Connection, actor: Actor, project_ref: str | int, repo: str) -> dict:

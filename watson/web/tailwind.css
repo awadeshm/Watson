@@ -129,6 +129,7 @@
   .log-item + .log-item { @apply border-t border-zinc-100 dark:border-white/5; }
   .who-me { @apply font-semibold text-indigo-600 dark:text-indigo-400; }
   .who-watson { @apply font-semibold text-emerald-600 dark:text-emerald-400; }
+  .who-other { @apply font-semibold text-amber-600 dark:text-amber-400; }
 
   /* toast (app.js) */
   .toast { @apply pointer-events-none fixed bottom-24 left-1/2 z-50 -translate-x-1/2 translate-y-2 rounded-full bg-zinc-900 px-4 py-2 text-sm font-medium text-white opacity-0 shadow-lg transition duration-200

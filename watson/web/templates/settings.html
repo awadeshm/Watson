@@ -44,6 +44,25 @@
   </section>
 
   <section>
+    <h2 class="section-title mt-0!">People</h2>
+    <p class="mb-2 text-xs muted">Who can use Watson: the board and their own Claude connector. Each person has a private Inbox and private meetings; projects are shared. Also add their email to the Cloudflare Access policy, or they can't sign in.</p>
+    <div class="surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
+      {% for u in people %}
+      <div class="flex flex-wrap items-center gap-2 px-3.5 py-2.5" data-remove-on-done>
+        <span class="font-medium">{{ u.name }}</span><span class="text-xs muted">{{ u.email }}</span>
+        <span class="chip">{{ 'Owner' if u.role == 'owner' else 'Member' }}</span><span class="flex-1"></span>
+        {% if u.role != 'owner' %}<button class="btn btn-ghost h-7 text-xs" data-post="/api/users/{{ u.email|urlencode }}/remove" data-confirm="Tap again to remove">Remove</button>{% endif %}
+      </div>
+      {% endfor %}
+      <form class="flex flex-wrap gap-2 px-3.5 py-2.5" data-create data-endpoint="/api/users" data-redirect="/settings">
+        <input class="input h-8! w-auto! flex-1 text-sm" name="email" type="email" required placeholder="email@company.com">
+        <input class="input h-8! w-auto! flex-1 text-sm" name="name" placeholder="Name">
+        <button class="btn h-8 text-xs" type="submit">{{ icon('plus', 'size-3.5') }}Add person</button>
+      </form>
+    </div>
+  </section>
+
+  <section>
     <h2 class="section-title mt-0!">Claude connector</h2>
     <p class="mb-2 text-xs muted">Clients connected to watson-mcp.awade.sh/mcp. Revoking signs them out; reconnect from Claude's connector settings.</p>
     <div class="surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
@@ -61,7 +80,7 @@
   <section>
     <h2 class="section-title mt-0!">Access &amp; automation</h2>
     <dl class="surface grid gap-x-6 gap-y-2 p-3.5 text-sm sm:grid-cols-2">
-      <div><dt class="text-xs muted">Board login</dt><dd>Cloudflare Access ({{ access.team }}), only {{ access.owner }}, email PIN, 1-week session</dd></div>
+      <div><dt class="text-xs muted">Board login</dt><dd>Cloudflare Access ({{ access.team }}), the people above, email PIN, 1-week session</dd></div>
       <div><dt class="text-xs muted">Sync</dt><dd>Every {{ automation.sync_minutes }} minutes (repos, Google accounts, meeting notes)</dd></div>
       <div><dt class="text-xs muted">Auto-archive</dt><dd>{{ 'Done tasks after ' ~ automation.archive_days ~ ' days' if automation.archive_days else 'Off' }}</dd></div>
       <div><dt class="text-xs muted">Activity</dt><dd><a class="underline" href="/activity">Changes and sync runs</a></dd></div>

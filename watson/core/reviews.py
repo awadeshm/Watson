@@ -35,7 +35,17 @@ def open_review(conn: sqlite3.Connection, kind: str, task_id: int | None = None,
     return cur.lastrowid
 
 
+def _visible_sql() -> tuple[str, list]:
+    """Reviews meant for someone else (r.user), or about a task in their Inbox, are hidden."""
+    from watson.core import users
+    who = users.current()
+    if who is None:
+        return "1=1", []
+    return "(r.user IS NULL OR r.user = ?) AND (pt.owner IS NULL OR pt.owner = ?)", [who, who]
+
+
 def list_reviews(conn: sqlite3.Connection, status: str = "open") -> list[dict]:
+    cond, args = _visible_sql()
     rows = conn.execute(
         "SELECT r.*, t.title AS task_title, t.status AS task_status, t.source_url,"
         " pt.key || '-' || t.number AS task_ref,"
@@ -45,8 +55,8 @@ def list_reviews(conn: sqlite3.Connection, status: str = "open") -> list[dict]:
         " LEFT JOIN projects p ON p.id = COALESCE(t.project_id,"
         "   (SELECT project_id FROM sources WHERE id = r.source_id))"
         " LEFT JOIN sources s ON s.id = r.source_id"
-        " WHERE r.status = ? ORDER BY r.id",
-        (status,),
+        f" WHERE r.status = ? AND {cond} ORDER BY r.id",
+        (status, *args),
     ).fetchall()
     out = []
     for r in rows:
@@ -57,7 +67,10 @@ def list_reviews(conn: sqlite3.Connection, status: str = "open") -> list[dict]:
 
 
 def get_review(conn: sqlite3.Connection, review_id: int) -> dict:
-    row = conn.execute("SELECT * FROM reviews WHERE id = ?", (review_id,)).fetchone()
+    cond, args = _visible_sql()
+    row = conn.execute(f"SELECT r.* FROM reviews r LEFT JOIN tasks t ON t.id = r.task_id"
+                       f" LEFT JOIN projects pt ON pt.id = t.project_id WHERE r.id = ? AND {cond}",
+                       (review_id, *args)).fetchone()
     if not row:
         raise WatsonError(f"No review item {review_id}")
     return {**dict(row), "payload": json.loads(row["payload"])}

@@ -1,6 +1,6 @@
 # Watson
 
-Watson is Awadesh's personal work assistant. It runs on the Mac Mini at
+Watson is Awadesh's work assistant, shared with a few people (Sanchit). It runs on the Mac Mini at
 `~/KrankyKoder/watson`, collects tasks from sources (v1: GitHub repos, plus
 manual tasks), keeps them in one SQLite database, and serves them through a
 board web app and a remote MCP server used from claude.ai.
@@ -48,6 +48,7 @@ watson/
     activity.py    activity log (actor me|watson, via board|mcp|cli|git|...)
     runs.py        run log for every sync / AI run
     oauth.py       OAuth 2.1 server for the MCP connector (clients, codes, tokens; hashes only)
+    users.py       people (owner + members), the current user (contextvar), visibility
   sources/         pluggable source adapters
     base.py        SourceAdapter contract (check -> extract), SourceItem, Snapshot
     registry.py    kind -> adapter; register new adapters here
@@ -83,9 +84,27 @@ data/              gitignored: watson.db, repos/ (mirrors), logs/
 
 - **Every interface goes through `watson.core`.** No SQL in the board, MCP
   server or adapters, so ownership rules, dedup and the activity log always apply.
-- **Actors.** Every write carries an `Actor`: `me(via)` for anything I do
-  (board, chat via MCP, CLI) and `watson(via)` for automated changes (via is
-  the adapter kind, e.g. `git`). The activity log records both.
+- **Actors.** Every write carries an `Actor`: `me(via)` for anything a person
+  does (board, chat via MCP, CLI) and `watson(via)` for automated changes (via
+  is the adapter kind, e.g. `git`). The activity log records both, plus
+  `activity.user`: the current person for `me` changes, the owner for automated
+  ones (and CLI / scheduler).
+- **People** (`core/users.py`, migration 008). The owner is `WATSON_OWNER_EMAIL`
+  (name `WATSON_OWNER_NAME`); members are added in Settings → People (or
+  seeded from `WATSON_BOARD_USERS` at startup). `web/auth.py` sets the current
+  user per request (Access JWT on the board, the OAuth grant's email on /mcp);
+  no current user = the system, which sees everything.
+  - Projects are shared. Each person has a **private Inbox** (`projects.owner`,
+    `is_inbox`; owner: "Inbox" `IN`, members: "Inbox (Name)" `IN<initial>`);
+    "Inbox"/"IN" resolves to the acting person's own.
+  - Meeting notes and meetings are private to whoever brought them in
+    (`meeting_notes.user`, `meetings.owner`); Google accounts are their
+    connector's (`sources.owner`); `meeting_item` reviews have `reviews.user`.
+  - Reads go through `users.visible(...)` in core (`get_project`,
+    `list_projects`, `get_task`, `list_tasks`, reviews, meetings, activity,
+    calendar missing notes): someone else's private rows behave as if absent.
+  - Owner only: Settings (Google accounts, code hosts, connectors, People).
+  - "Mine" fields (`user_fields`) mean set by a person, any person.
 - **Ownership** (`core/tasks.py`):
   - Watson creates tasks and keeps `title`, `details`, `source_id`,
     `source_url` and `last_seen_at` in sync with the source.
@@ -299,14 +318,13 @@ Every task file (and TASKS.md below the frontmatter) uses these sections:
   `watson/web/auth.py` routes by Host.
 - `watson.awade.sh` (board): Cloudflare Access app `watson`, team
   `simplifys.cloudflareaccess.com`, policy "Awadesh + Sanchit"
-  (awadesh@simplifys.com, sanchit@neo42.co). Other emails must be in both the
-  policy and `WATSON_BOARD_USERS` (.env, comma-separated); they get the board
-  and can connect their own Claude (MCP consent page), but not Settings or
-  Google connect (owner only); their edits are logged as me. Their MCP
-  connections show (and can be revoked) in Settings. Session 1 week. Login: one-time PIN (Google IdP can be added later
+  (awadesh@simplifys.com, sanchit@neo42.co). A new person goes in both the
+  policy and Settings → People; they get the board and can connect their own
+  Claude (MCP consent page). Removing someone in Settings also revokes their
+  Claude connections. Session 1 week. Login: one-time PIN (Google IdP can be added later
   without app changes). The app re-verifies the `Cf-Access-Jwt-Assertion` JWT
   (signature via team JWKS, `aud`, `iss`, owner or board-user email); config in `.env`:
-  `WATSON_ACCESS_TEAM_DOMAIN`, `WATSON_ACCESS_AUD`, `WATSON_OWNER_EMAIL`, `WATSON_BOARD_USERS`.
+  `WATSON_ACCESS_TEAM_DOMAIN`, `WATSON_ACCESS_AUD`, `WATSON_OWNER_EMAIL` (+ optional `WATSON_OWNER_NAME`, `WATSON_BOARD_USERS` seed).
   Missing config = nobody gets in.
 - `watson-mcp.awade.sh` (MCP): not behind Access; only `/mcp`, `/.well-known/`,
   `/oauth/`, `/hooks/` are served, everything else 404.
@@ -353,6 +371,7 @@ medium, grey low), with a legend on Board and List; overdue is the chip only. Pa
 the Board uses the full window (`{% block width %}`).
 
 Edit forms send only the fields that changed, so only those become mine.
+History shows who made each change (`who` macro: "You" or the person's first name).
 Server-rendered Jinja + Tailwind CSS v4, no external JS/CSS at runtime. Styles:
 edit templates (Tailwind utilities) or `watson/web/tailwind.css`, then run
 `deploy/build-css.sh` (Tailwind standalone CLI, `brew install tailwindcss`,

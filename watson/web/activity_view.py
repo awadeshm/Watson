@@ -74,7 +74,7 @@ def entries(conn: sqlite3.Connection, show_minor: bool = False, limit: int = 120
         if shown >= limit:
             break
         shown += 1
-        e = {"actor": a["actor"], "via": a["via"], "action": ACTIONS.get(a["action"], a["action"].replace("_", " ")),
+        e = {"actor": a["actor"], "user": a["user"], "via": a["via"], "action": ACTIONS.get(a["action"], a["action"].replace("_", " ")),
              "changes": changes, "minor": minor, "note": a["note"], "time": _local(a["at"]).strftime("%H:%M")}
         if a["entity"] == "task" and a["entity_id"] in tasks:
             e["ref"], e["title"] = tasks[a["entity_id"]]
