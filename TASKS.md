@@ -9,7 +9,6 @@ task_files:
 ---
 
 ## In progress
-- [ ] Review the Tailwind board redesign on laptop and phone · priority: high
 
 ## To do
 
@@ -18,6 +17,7 @@ task_files:
 ## Deferred
 
 ## Done
+- [x] Review the Tailwind board redesign on laptop and phone · priority: high · done: 2026-11-29
 - [x] Data store, core logic and CLI · done: 2026-11-28
 - [x] Git source with mirrors, 10-minute fetch, hash check, TASKS.md parser, AI fallback and dedup · done: 2026-11-28
 - [x] Project-specific task IDs · done: 2026-11-28
