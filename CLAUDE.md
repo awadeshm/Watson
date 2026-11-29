@@ -94,7 +94,12 @@ data/              gitignored: watson.db, repos/ (mirrors), logs/
   seeded from `WATSON_BOARD_USERS` at startup). `web/auth.py` sets the current
   user per request (Access JWT on the board, the OAuth grant's email on /mcp);
   no current user = the system, which sees everything.
-  - Projects are shared. Each person has a **private Inbox** (`projects.owner`,
+  - Project access (migration 009, `project_members`): the owner sees every
+    shared project; a member sees only projects enabled for them (Settings →
+    People, or a project's People fold; `users.set_project_access`). New
+    projects start hidden from members. `users.project_visible(alias)` is the
+    SQL condition every project/task read uses.
+  - Each person has a **private Inbox** (`projects.owner`,
     `is_inbox`; owner: "Inbox" `IN`, members: "Inbox (Name)" `IN<initial>`);
     "Inbox"/"IN" resolves to the acting person's own.
   - Meeting notes and meetings are private to whoever brought them in
@@ -103,7 +108,7 @@ data/              gitignored: watson.db, repos/ (mirrors), logs/
   - Reads go through `users.visible(...)` in core (`get_project`,
     `list_projects`, `get_task`, `list_tasks`, reviews, meetings, activity,
     calendar missing notes): someone else's private rows behave as if absent.
-  - Owner only: Settings (Google accounts, code hosts, connectors, People).
+  - Owner only: Settings (Google accounts, code hosts, connectors, People, project access).
   - "Mine" fields (`user_fields`) mean set by a person, any person.
 - **Ownership** (`core/tasks.py`):
   - Watson creates tasks and keeps `title`, `details`, `source_id`,

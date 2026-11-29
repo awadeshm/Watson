@@ -12,13 +12,14 @@ LABELS = {"status": "status", "priority": "priority", "due_date": "due", "planne
           "title": "title", "notes": "notes", "blocked_reason": "blocked by", "effort_hours": "effort",
           "project_id": "project", "key": "key", "url": "website", "type": "type", "name": "name",
           "context": "context", "locator": "repo", "resolution": "decision", "task_files": "task files",
-          "client": "client", "email": "signed in as"}
+          "client": "client", "email": "signed in as", "member": "with"}
 NOISE = {"source_url", "details", "source_id", "auto_detected", "number", "user_fields", "removed_from_source"}
 ACTIONS = {"create": "added", "update": "changed", "archive": "archived", "link": "linked a repo",
            "removed_from_source": "removed from its source", "back_in_source": "back in its source",
            "resolve": "decided a review", "authorize": "connected", "revoke": "disconnected",
            "task_files_confirm": "confirmed task files", "task_files_reject": "rejected task files",
-           "task_files_set": "set task files"}
+           "task_files_set": "set task files",
+           "share": "shared", "unshare": "unshared"}
 
 
 def _local(ts: str) -> datetime:

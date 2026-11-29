@@ -109,7 +109,7 @@ def get_project(conn: sqlite3.Connection, ref: str | int) -> dict:
     s = str(ref).strip()
     if s.lower() in ("inbox", "in") and users.current() is not None:
         return inbox(conn, None)
-    cond, args = users.visible("owner")
+    cond, args = users.project_visible("projects")
     row = conn.execute(
         "SELECT * FROM projects WHERE (id = ? OR slug = ? OR lower(name) = lower(?) OR key = upper(?))"
         f" AND {cond} ORDER BY owner IS NOT NULL",
@@ -124,7 +124,7 @@ def get_project(conn: sqlite3.Connection, ref: str | int) -> dict:
 
 def list_projects(conn: sqlite3.Connection, include_archived: bool = False) -> list[dict]:
     from watson.core import users
-    cond, args = users.visible("p.owner")
+    cond, args = users.project_visible("p")
     rows = conn.execute(
         "SELECT p.*,"
         " SUM(t.status = 'todo') AS n_todo, SUM(t.status = 'in_progress') AS n_in_progress,"

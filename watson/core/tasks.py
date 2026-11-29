@@ -135,7 +135,7 @@ def resolve_ref(conn: sqlite3.Connection, ref: str | int) -> int:
 def get_task(conn: sqlite3.Connection, ref: str | int) -> dict:
     from watson.core import users
     task_id = resolve_ref(conn, ref)
-    cond, args = users.visible("p.owner")
+    cond, args = users.project_visible("p")
     row = conn.execute(_SELECT + f" WHERE t.id = ? AND {cond}", (task_id, *args)).fetchone()
     if not row:
         raise WatsonError(f"No task {ref}")
@@ -155,7 +155,7 @@ def list_tasks(conn: sqlite3.Connection, project: str | int | None = None,
     """Filtered task list, sorted by project priority, task priority, due date.
     Other people's private projects (their Inbox) are left out."""
     from watson.core import users
-    cond, args = users.visible("p.owner")
+    cond, args = users.project_visible("p")
     sql = _SELECT + f" WHERE {cond}"
     if project is not None:
         sql, args = sql + " AND t.project_id = ?", [*args, get_project(conn, project)["id"]]

@@ -36,12 +36,13 @@ def open_review(conn: sqlite3.Connection, kind: str, task_id: int | None = None,
 
 
 def _visible_sql() -> tuple[str, list]:
-    """Reviews meant for someone else (r.user), or about a task in their Inbox, are hidden."""
+    """Reviews meant for someone else (r.user), or about a project I can't see, are hidden."""
     from watson.core import users
     who = users.current()
     if who is None:
         return "1=1", []
-    return "(r.user IS NULL OR r.user = ?) AND (pt.owner IS NULL OR pt.owner = ?)", [who, who]
+    cond, args = users.project_visible("p")
+    return f"(r.user IS NULL OR r.user = ?) AND (p.id IS NULL OR {cond})", [who, *args]
 
 
 def list_reviews(conn: sqlite3.Connection, status: str = "open") -> list[dict]:
@@ -69,7 +70,9 @@ def list_reviews(conn: sqlite3.Connection, status: str = "open") -> list[dict]:
 def get_review(conn: sqlite3.Connection, review_id: int) -> dict:
     cond, args = _visible_sql()
     row = conn.execute(f"SELECT r.* FROM reviews r LEFT JOIN tasks t ON t.id = r.task_id"
-                       f" LEFT JOIN projects pt ON pt.id = t.project_id WHERE r.id = ? AND {cond}",
+                       " LEFT JOIN projects p ON p.id = COALESCE(t.project_id,"
+                       "   (SELECT project_id FROM sources WHERE id = r.source_id))"
+                       f" WHERE r.id = ? AND {cond}",
                        (review_id, *args)).fetchone()
     if not row:
         raise WatsonError(f"No review item {review_id}")

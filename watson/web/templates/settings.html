@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import page_header, icon %}
+{% extends "base.html" %}{% from "_macros.html" import page_header, icon, access_toggle %}
 {% block title %}Settings{% endblock %}
 {% macro status(ok) %}<span class="dot {{ 'bg-emerald-500' if ok else 'bg-red-500' }}"></span>{% endmacro %}
 {% macro scope_chip(on, label) %}<span class="chip {{ '' if on else 'line-through opacity-50' }}">{{ label }}</span>{% endmacro %}
@@ -45,13 +45,20 @@
 
   <section>
     <h2 class="section-title mt-0!">People</h2>
-    <p class="mb-2 text-xs muted">Who can use Watson: the board and their own Claude connector. Each person has a private Inbox and private meetings; projects are shared. Also add their email to the Cloudflare Access policy, or they can't sign in.</p>
+    <p class="mb-2 text-xs muted">Who can use Watson: the board and their own Claude connector. You see every project; members see only the projects switched on below (new projects start hidden). Everyone has a private Inbox and private meetings. Also add their email to the Cloudflare Access policy, or they can't sign in.</p>
     <div class="surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
       {% for u in people %}
-      <div class="flex flex-wrap items-center gap-2 px-3.5 py-2.5" data-remove-on-done>
-        <span class="font-medium">{{ u.name }}</span><span class="text-xs muted">{{ u.email }}</span>
-        <span class="chip">{{ 'Owner' if u.role == 'owner' else 'Member' }}</span><span class="flex-1"></span>
-        {% if u.role != 'owner' %}<button class="btn btn-ghost h-7 text-xs" data-post="/api/users/{{ u.email|urlencode }}/remove" data-confirm="Tap again to remove">Remove</button>{% endif %}
+      <div class="px-3.5 py-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="font-medium">{{ u.name }}</span><span class="text-xs muted">{{ u.email }}</span>
+          <span class="chip">{{ 'Owner · all projects' if u.role == 'owner' else 'Member · ' ~ u.access|length ~ ' of ' ~ shared_projects|length ~ ' projects' }}</span><span class="flex-1"></span>
+          {% if u.role != 'owner' %}<button class="btn btn-ghost h-7 text-xs" data-post="/api/users/{{ u.email|urlencode }}/remove" data-confirm="Tap again to remove">Remove</button>{% endif %}
+        </div>
+        {% if u.role != 'owner' %}
+        <div class="mt-2 flex flex-wrap gap-1.5">
+          {% for p in shared_projects %}{{ access_toggle(u.email, p, p.id in u.access) }}{% endfor %}
+        </div>
+        {% endif %}
       </div>
       {% endfor %}
       <form class="flex flex-wrap gap-2 px-3.5 py-2.5" data-create data-endpoint="/api/users" data-redirect="/settings">

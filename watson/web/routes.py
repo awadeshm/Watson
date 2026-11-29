@@ -92,8 +92,11 @@ def new_project_page(request: Request, conn=Depends(get_conn)):
 
 @router.get("/projects/{ref}", response_class=HTMLResponse)
 def project_page(ref: str, request: Request, conn=Depends(get_conn)):
+    from watson.core import users
     project = _or_404(projects.get_project, conn, ref)
-    return page(request, conn, "project", active="projects", project=project,
+    members = [{**u, "on": project["id"] in users.project_access(conn, u["email"])}
+               for u in users.list_users(conn) if u["role"] == "member"] if not project["owner"] else []
+    return page(request, conn, "project", active="projects", project=project, members=members,
                 tasks=tasks.list_tasks(conn, project=project["id"]),
                 log=activity.recent(conn, "project", project["id"], limit=15))
 
@@ -207,7 +210,8 @@ def settings_page(request: Request, connected: str = "", error: str = "", conn=D
     google_accounts = [s for s in projects.list_sources(conn, kind="google") if s["enabled"]]
     from watson.core import users
     return page(request, conn, "settings", google_accounts=google_accounts, code_hosts=_code_hosts(conn),
-                people=users.list_users(conn),
+                people=[{**u, "access": users.project_access(conn, u["email"])} for u in users.list_users(conn)],
+                shared_projects=[p for p in projects.list_projects(conn) if not p["owner"]],
                 grants=oauth.list_grants(conn), connected=connected, error=error,
                 access={"team": os.environ.get("WATSON_ACCESS_TEAM_DOMAIN", "-"),
                         "owner": os.environ.get("WATSON_OWNER_EMAIL", "-")},
@@ -357,6 +361,15 @@ async def api_add_user(request: Request, conn=Depends(get_conn)):
     b = await request.json()
     u = _call(users.add_user, conn, ME, b.get("email", ""), b.get("name", ""))
     return {"ref": u["email"]}
+
+
+@api.post("/users/{email}/projects")
+async def api_user_project(email: str, request: Request, conn=Depends(get_conn)):
+    from watson.core import users
+    b = await request.json()
+    project = _call(projects.get_project, conn, b.get("project", ""))
+    _call(users.set_project_access, conn, ME, email, project["id"], bool(b.get("enabled")))
+    return {"message": f"{project['name']} {'enabled' if b.get('enabled') else 'disabled'} for {email}"}
 
 
 @api.post("/users/{email}/remove")

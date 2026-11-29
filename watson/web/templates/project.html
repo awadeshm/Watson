@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import task_rows, page_header, new_task_btn, icon, project_mark, fold, who %}
+{% extends "base.html" %}{% from "_macros.html" import task_rows, page_header, new_task_btn, icon, project_mark, fold, access_toggle, who %}
 {% block title %}{{ project.name }}{% endblock %}
 {% block content %}
 <a href="/projects" class="mb-2 inline-flex text-sm muted hover:text-zinc-900 dark:hover:text-white">← Projects</a>
@@ -55,6 +55,15 @@
         </form>
       </div>
     {% endcall %}
+
+    {% if is_owner and members %}
+    {% call fold('People', (members|selectattr('on')|list|length) ~ ' of ' ~ members|length ~ ' can see it') %}
+      <div class="surface flex flex-wrap items-center gap-1.5 p-3 text-sm">
+        <span class="mr-1 text-xs muted">Visible to:</span>
+        {% for u in members %}{{ access_toggle(u.email, project, u.on, u.name) }}{% endfor %}
+      </div>
+    {% endcall %}
+    {% endif %}
 
     {% if log %}
     {% call fold('History', log|length ~ ' changes') %}

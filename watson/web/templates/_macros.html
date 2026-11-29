@@ -68,6 +68,13 @@
 <span class="{{ 'who-me' if u == viewer else 'who-other' }}">{{ 'You' if u == viewer else names.get(u, u.split('@')[0] if u else 'Watson') }}</span>
 {%- endmacro %}
 
+{# A project switch for one member: on = they can see the project. Click toggles it. #}
+{% macro access_toggle(email, project, on, label=none) -%}
+<button type="button" class="chip cursor-pointer {{ 'bg-indigo-600! text-white! ring-indigo-600!' if on else 'opacity-60 hover:opacity-100' }}"
+  data-post="/api/users/{{ email|urlencode }}/projects" data-body='{{ {"project": project.slug, "enabled": not on}|tojson }}'
+  title="{{ 'Visible to' if on else 'Hidden from' }} {{ email }}. Click to {{ 'hide' if on else 'show' }}.">{{ '✓ ' if on }}{{ label or project.name }}</button>
+{%- endmacro %}
+
 {% macro pri_attr(t) -%}
 {% if t.priority %}data-pri="{{ t.priority }}" title="{{ PRIORITIES[t.priority] }} priority"{% endif %}
 {%- endmacro %}

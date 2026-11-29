@@ -59,6 +59,46 @@ def visible(owner_col: str) -> tuple[str, list]:
     return f"({owner_col} IS NULL OR {owner_col} = ?)", [who]
 
 
+def project_visible(alias: str) -> tuple[str, list]:
+    """SQL condition (with args) for projects (table alias) the current person may see:
+    the system and the owner see every shared project, members the ones enabled
+    for them; everyone sees their own private Inbox and nobody else's."""
+    who = current()
+    if who is None:
+        return "1=1", []
+    if is_owner(who):
+        return f"({alias}.owner IS NULL OR {alias}.owner = ?)", [who]
+    # IFNULL: keep the result strictly true/false, so NOT (...) works for shared projects.
+    return (f"(IFNULL({alias}.owner = ?, 0) OR ({alias}.owner IS NULL AND {alias}.id IN"
+            f" (SELECT project_id FROM project_members WHERE email = ?)))", [who, who])
+
+
+def project_access(conn: sqlite3.Connection, email: str) -> set[int]:
+    """Shared project ids enabled for a member."""
+    return {r["project_id"] for r in conn.execute("SELECT project_id FROM project_members WHERE email = ?",
+                                                   (email.lower(),))}
+
+
+def set_project_access(conn: sqlite3.Connection, actor, email: str, project_id: int, enabled: bool) -> None:
+    from watson.core import activity
+    u = get(conn, email)
+    if not u:
+        raise WatsonError(f"No user {email}")
+    if u["role"] == "owner":
+        raise WatsonError("The owner sees every project")
+    p = conn.execute("SELECT id, owner FROM projects WHERE id = ?", (project_id,)).fetchone()
+    if not p or p["owner"]:
+        raise WatsonError("Only shared projects can be enabled for people")
+    with transaction(conn):
+        if enabled:
+            conn.execute("INSERT OR IGNORE INTO project_members (project_id, email, added_at) VALUES (?,?,?)",
+                         (project_id, u["email"], now()))
+        else:
+            conn.execute("DELETE FROM project_members WHERE project_id = ? AND email = ?", (project_id, u["email"]))
+        activity.log(conn, actor, "project", project_id, "share" if enabled else "unshare",
+                     {"member": [None, u["email"]] if enabled else [u["email"], None]})
+
+
 def _default_name(email: str) -> str:
     return email.split("@")[0].replace(".", " ").title()
 

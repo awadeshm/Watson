@@ -32,6 +32,11 @@ def agenda(conn: sqlite3.Connection, days: int = 7) -> dict:
 
 def health(conn: sqlite3.Connection) -> list[dict]:
     """Sources whose last run failed: shown on the board and in the morning overview."""
+    from watson.core import users
+    from watson.core.projects import list_projects
+    who = users.current()
+    mine = None if who is None or users.is_owner(who) else {p["id"] for p in list_projects(conn)}
     return [{"source": s["name"], "kind": s["kind"], "error": s["last_error"],
              "last_success_at": s["last_success_at"], "last_run_at": s["last_run_at"]}
-            for s in list_sources(conn, enabled_only=True) if s["last_error"]]
+            for s in list_sources(conn, enabled_only=True) if s["last_error"]
+            and (mine is None or s["project_id"] in mine or s.get("owner") == who)]

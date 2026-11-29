@@ -20,6 +20,7 @@ def conn(tmp_path, monkeypatch):
     projects.create_project(c, me("t"), "pdfEddie", "own_product", key="PE")
     users.seed(c)
     users.add_user(c, me("t"), PAL, "Pal Friend")
+    users.set_project_access(c, me("t"), PAL, projects.get_project(c, "PE")["id"], True)
     yield c
     c.close()
 
@@ -128,3 +129,25 @@ def test_mcp_acts_as_the_connected_person(conn, monkeypatch):
         assert c.post("/mcp", headers=h, json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"}).status_code == 401
     (row,) = [a for a in activity.recent(conn) if a["entity"] == "task"]
     assert row["user"] == PAL and row["via"] == "mcp"
+
+
+def test_members_see_only_enabled_projects_owner_sees_all(conn):
+    secret = projects.create_project(conn, me("t"), "Client X", "client", key="CX")
+    t = tasks.add_task(conn, me("board"), "Draft the contract", project="CX")
+    with users.acting(PAL):
+        assert {p["key"] for p in projects.list_projects(conn)} == {"PE"}
+        for call in (lambda: projects.get_project(conn, "CX"), lambda: tasks.get_task(conn, t["ref"]),
+                     lambda: tasks.add_task(conn, me("mcp"), "Sneak in", project="CX")):
+            with pytest.raises(WatsonError):
+                call()
+        assert not any(r["entity_id"] == secret["id"] for r in activity.recent(conn) if r["entity"] == "project")
+    with users.acting(OWNER):
+        assert {"PE", "CX", "IN"} <= {p["key"] for p in projects.list_projects(conn)} | {"IN"}
+        with pytest.raises(WatsonError):  # the owner can't share someone's private Inbox, or with themselves
+            users.set_project_access(conn, me("board"), OWNER, secret["id"], True)
+    users.set_project_access(conn, me("board"), PAL, secret["id"], True)
+    with users.acting(PAL):
+        assert tasks.get_task(conn, t["ref"])["title"] == "Draft the contract"
+    users.set_project_access(conn, me("board"), PAL, secret["id"], False)
+    with users.acting(PAL):
+        assert {p["key"] for p in projects.list_projects(conn)} == {"PE"}
