@@ -59,7 +59,8 @@ watson/
     routes.py      pages (Jinja) + /api JSON writes (need X-Watson: 1 header)
     auth.py        host/access guard: localhost, board (Access JWT), MCP host (MCP paths only)
     templates/     base.html, _macros.html, one template per view
-    static/        app.css (mobile-first, light/dark), app.js (vanilla: drag, forms)
+    tailwind.css   Tailwind v4 source (components: .surface .btn .input .chip ...)
+    static/        app.css (built from tailwind.css, committed), app.js (vanilla: drag, forms)
   ai.py            claude -p wrapper: ask_json(prompt, schema), no tools
   service.py       always-on process: scheduler thread + FastAPI app (127.0.0.1:8766)
   logs.py          data/logs/watson.log
@@ -219,8 +220,12 @@ Merge duplicates), Activity (changes + sync runs). Source errors show as a
 banner on every page.
 
 Edit forms send only the fields that changed, so only those become mine.
-Server-rendered, no build step, no external JS/CSS. Bump `?v=` in base.html
-when changing static files.
+Server-rendered Jinja + Tailwind CSS v4, no external JS/CSS at runtime. Styles:
+edit templates (Tailwind utilities) or `watson/web/tailwind.css`, then run
+`deploy/build-css.sh` (Tailwind standalone CLI, `brew install tailwindcss`,
+no Node) and commit the rebuilt `static/app.css`. Bump `?v=` in base.html when
+changing static files. Hooks used by app.js: `.kanban .col .col-body .kcard
+.count .toast`, `form[data-edit]`, `form[data-create]`, `[data-post]`.
 
 ## Working on Watson
 

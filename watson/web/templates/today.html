@@ -1,13 +1,24 @@
-{% extends "base.html" %}{% from "_macros.html" import task_rows %}
+{% extends "base.html" %}{% from "_macros.html" import task_rows, page_header, new_task_btn %}
 {% block title %}Today{% endblock %}
 {% block content %}
-<div class="row"><h1>Today <span class="muted small">{{ agenda.today }}</span></h1><span class="spacer"></span>
-  <a class="btn primary" href="/tasks/new">+ Task</a></div>
+{% set d = agenda.today %}
+{% call page_header('Today', d) %}{{ new_task_btn() }}{% endcall %}
 
-{% if agenda.overdue %}<h2>Overdue</h2>{{ task_rows(agenda.overdue) }}{% endif %}
-<h2>Due or planned today</h2>{{ task_rows(agenda.due_today) }}
-<h2>In progress</h2>{{ task_rows(agenda.in_progress) }}
-<h2>This week <span class="muted small">to {{ agenda.week_end }}</span></h2>{{ task_rows(agenda.this_week) }}
-{% if agenda.blocked %}<h2>Blocked</h2>{{ task_rows(agenda.blocked, show_status=false) }}{% endif %}
-<p class="small muted" style="margin-top:2rem"><a href="/activity">Activity &amp; sync runs</a></p>
+<div class="mb-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
+  {% for label, n, tone in [('Overdue', agenda.overdue|length, 'text-red-600 dark:text-red-400'),
+                            ('Today', agenda.due_today|length, 'text-zinc-900 dark:text-white'),
+                            ('In progress', agenda.in_progress|length, 'text-indigo-600 dark:text-indigo-400'),
+                            ('Blocked', agenda.blocked|length, 'text-zinc-900 dark:text-white')] %}
+  <div class="surface px-4 py-3">
+    <div class="text-xs font-medium muted">{{ label }}</div>
+    <div class="mt-1 text-2xl font-semibold tabular-nums {{ tone if n else 'text-zinc-300 dark:text-zinc-700' }}">{{ n }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+{% if agenda.overdue %}<h2 class="section-title text-red-600! dark:text-red-400!">Overdue</h2>{{ task_rows(agenda.overdue) }}{% endif %}
+<h2 class="section-title">Due or planned today</h2>{{ task_rows(agenda.due_today) }}
+<h2 class="section-title">In progress</h2>{{ task_rows(agenda.in_progress, show_status=false) }}
+<h2 class="section-title">This week <span class="normal-case tracking-normal font-normal">to {{ agenda.week_end }}</span></h2>{{ task_rows(agenda.this_week) }}
+{% if agenda.blocked %}<h2 class="section-title">Blocked</h2>{{ task_rows(agenda.blocked, show_status=false) }}{% endif %}
 {% endblock %}

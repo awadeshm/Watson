@@ -1,27 +1,36 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% from "_macros.html" import page_header %}
 {% block title %}Activity{% endblock %}
 {% block content %}
-<h1>Activity</h1>
-<div class="grid2">
+{% call page_header('Activity') %}{% endcall %}
+<div class="grid items-start gap-6 lg:grid-cols-[1fr_380px]">
   <div>
-    <h2>Changes</h2>
-    <ul class="log panel">
+    <h2 class="section-title mt-0!">Changes</h2>
+    <ol class="surface">
       {% for a in log %}
-      <li><span class="who-{{ a.actor }}">{{ 'You' if a.actor == 'me' else 'Watson' }}</span>
-        <span class="muted">via {{ a.via }} · {{ a.at | ago }}</span> ·
-        {% if a.entity == 'task' and refs.get(a.entity_id) %}<a href="/tasks/{{ refs[a.entity_id] }}">{{ refs[a.entity_id] }}</a>{% else %}{{ a.entity }} {{ a.entity_id }}{% endif %}
-        {{ a.action }} <span class="muted">{{ a.changes | tojson | truncate(110) }}</span></li>
-      {% endfor %}
-    </ul>
+      <li class="log-item">
+        <div class="flex flex-wrap items-center gap-x-1.5"><span class="who-{{ a.actor }}">{{ 'You' if a.actor == 'me' else 'Watson' }}</span>
+          {{ a.action }}
+          {% if a.entity == 'task' and refs.get(a.entity_id) %}<a class="ref hover:text-indigo-600" href="/tasks/{{ refs[a.entity_id] }}">{{ refs[a.entity_id] }}</a>{% else %}<span class="text-xs muted">{{ a.entity }} {{ a.entity_id }}</span>{% endif %}
+          <span class="ml-auto text-xs muted">via {{ a.via }} · {{ a.at | ago }}</span></div>
+        <div class="mt-0.5 truncate text-xs muted">{{ a.changes | tojson }}</div>
+      </li>
+      {% else %}<li class="log-item muted">No activity yet</li>{% endfor %}
+    </ol>
   </div>
   <div>
-    <h2>Sync runs</h2>
-    <ul class="log panel">
+    <h2 class="section-title mt-0!">Sync runs</h2>
+    <ol class="surface">
       {% for r in runs %}
-      <li><b class="{{ 'who-watson' if r.status in ('ok', 'skipped') else '' }}" {% if r.status == 'error' %}style="color:var(--danger)"{% endif %}>{{ r.status }}</b>
-        <span class="muted">{{ r.trigger }} · {{ r.started_at | ago }}</span><br>{{ r.summary or r.error or '' }}</li>
-      {% endfor %}
-    </ul>
+      <li class="log-item">
+        <div class="flex items-center gap-2">
+          <span class="dot {{ 'bg-red-500' if r.status == 'error' else ('bg-zinc-300 dark:bg-zinc-600' if r.status == 'skipped' else 'bg-emerald-500') }}"></span>
+          <span class="font-medium {{ 'text-red-600 dark:text-red-400' if r.status == 'error' }}">{{ r.status|capitalize }}</span>
+          <span class="ml-auto text-xs muted">{{ r.trigger }} · {{ r.started_at | ago }}</span>
+        </div>
+        {% if r.summary or r.error %}<div class="mt-1 text-xs muted break-words">{{ r.summary or r.error }}</div>{% endif %}
+      </li>
+      {% else %}<li class="log-item muted">No runs yet</li>{% endfor %}
+    </ol>
   </div>
 </div>
 {% endblock %}

@@ -1,0 +1,118 @@
+/* Watson board styles. Source for static/app.css; rebuild with deploy/build-css.sh
+   (Tailwind standalone CLI, no Node). Utilities are used in templates; repeated
+   patterns live here as small components. */
+@import "tailwindcss";
+@source "./templates";
+@source "./static/app.js";
+
+@theme {
+  --font-sans: "Inter var", "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+  body { @apply bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100; }
+  :root { color-scheme: light dark; }
+}
+
+@layer components {
+  /* surfaces */
+  .surface { @apply rounded-2xl bg-white ring-1 ring-zinc-200/80 shadow-[0_1px_2px_rgba(0,0,0,.04)] dark:bg-zinc-900 dark:ring-white/10 dark:shadow-none; }
+  .section-title { @apply mb-2 mt-8 flex items-baseline gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400; }
+  .page-title { @apply text-2xl font-semibold tracking-tight; }
+  .muted { @apply text-zinc-500 dark:text-zinc-400; }
+  .empty { @apply rounded-2xl border border-dashed border-zinc-200 px-4 py-6 text-center text-sm text-zinc-400 dark:border-white/10 dark:text-zinc-500; }
+
+  /* buttons */
+  .btn { @apply inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap transition
+               bg-white text-zinc-700 ring-1 ring-zinc-200 hover:bg-zinc-50 hover:text-zinc-900 active:scale-[.98] disabled:opacity-50
+               dark:bg-zinc-900 dark:text-zinc-200 dark:ring-white/10 dark:hover:bg-zinc-800; }
+  .btn-primary { @apply bg-zinc-900 text-white ring-zinc-900 hover:bg-zinc-800 hover:text-white
+                        dark:bg-white dark:text-zinc-900 dark:ring-white dark:hover:bg-zinc-200; }
+  .btn-danger { @apply text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-500/10; }
+  .btn-ghost { @apply bg-transparent ring-0 shadow-none hover:bg-zinc-100 dark:bg-transparent dark:hover:bg-zinc-800; }
+
+  /* forms */
+  .field-label { @apply mb-1.5 block text-xs font-medium text-zinc-500 dark:text-zinc-400; }
+  .field-label.owned::after { content: "yours"; @apply ml-1.5 rounded-full bg-indigo-50 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300; }
+  .input { @apply block h-10 w-full rounded-xl border-0 bg-white px-3 text-sm text-zinc-900 ring-1 ring-zinc-200 outline-none transition
+                 placeholder:text-zinc-400 focus:ring-2 focus:ring-indigo-500
+                 dark:bg-zinc-900 dark:text-zinc-100 dark:ring-white/10 dark:focus:ring-indigo-400; }
+  textarea.input { @apply h-auto min-h-28 py-2.5 leading-relaxed; }
+  select.input { @apply appearance-none bg-no-repeat pr-9;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%2371717a'%3E%3Cpath d='M5.2 7.6a.75.75 0 0 1 1.06.04L10 11.6l3.74-3.96a.75.75 0 1 1 1.1 1.02l-4.3 4.55a.75.75 0 0 1-1.1 0l-4.3-4.55a.75.75 0 0 1 .06-1.06Z'/%3E%3C/svg%3E");
+    background-position: right .6rem center; background-size: 1.1rem; }
+
+  /* chips */
+  .chip { @apply inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-zinc-600 dark:bg-white/5 dark:text-zinc-300; }
+  a.chip { @apply hover:bg-zinc-200 dark:hover:bg-white/10; }
+  .chip-overdue { @apply bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300; }
+  .chip-due { @apply bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300; }
+  .chip-warn { @apply bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300; }
+  .chip-source { @apply bg-transparent ring-1 ring-zinc-200 ring-inset dark:bg-transparent dark:ring-white/10; }
+  .ref { @apply font-mono text-[11px] font-medium whitespace-nowrap text-zinc-400 dark:text-zinc-500; }
+
+  /* priority: a small coloured flag + label */
+  .prio { @apply inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap; }
+  .prio::before { content: ""; @apply size-1.5 rounded-full bg-current; }
+  .prio-urgent { @apply text-red-600 dark:text-red-400; }
+  .prio-high { @apply text-orange-600 dark:text-orange-400; }
+  .prio-medium { @apply text-indigo-600 dark:text-indigo-400; }
+  .prio-low { @apply text-zinc-400; }
+
+  /* status dot */
+  .dot { @apply inline-block size-2 shrink-0 rounded-full; }
+  .dot-todo { @apply bg-zinc-300 dark:bg-zinc-600; }
+  .dot-in_progress { @apply bg-indigo-500; }
+  .dot-blocked { @apply bg-red-500; }
+  .dot-deferred { @apply bg-amber-400; }
+  .dot-done { @apply bg-emerald-500; }
+  .dot-archived { @apply bg-zinc-400; }
+
+  /* nav */
+  .nav-link { @apply relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-500 transition hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100; }
+  .nav-link.on { @apply bg-zinc-100 text-zinc-900 dark:bg-white/10 dark:text-white; }
+  .tab-link { @apply flex flex-1 flex-col items-center gap-0.5 py-1.5 text-[10px] font-medium text-zinc-400 dark:text-zinc-500; }
+  .tab-link.on { @apply text-zinc-900 dark:text-white; }
+  .tab-link svg { @apply size-6; }
+  .badge { @apply inline-flex min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] leading-4 font-semibold text-white; }
+
+  /* task rows */
+  .task-row { @apply relative flex items-start gap-3 px-4 py-3 transition hover:bg-zinc-50/80 dark:hover:bg-white/[.03]; }
+  .task-row + .task-row { @apply border-t border-zinc-100 dark:border-white/5; }
+  .task-row.is-overdue::before { content: ""; @apply absolute inset-y-2 left-0 w-0.5 rounded-full bg-red-500; }
+
+  /* kanban (hooks used by app.js: .kanban .col .col-body .kcard .count) */
+  .kanban { @apply -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-4 md:mx-0 md:grid md:snap-none md:grid-cols-5 md:overflow-visible md:px-0; }
+  .col { @apply w-[82vw] max-w-sm shrink-0 snap-start rounded-2xl bg-zinc-100/70 p-2 transition md:w-auto md:max-w-none dark:bg-white/[.03]; }
+  .col.drop { @apply bg-indigo-50 ring-2 ring-indigo-400 ring-inset dark:bg-indigo-500/10; }
+  .col-body { @apply flex min-h-24 flex-col gap-2; }
+  .kcard { @apply cursor-grab rounded-xl bg-white p-3 ring-1 ring-zinc-200/80 shadow-[0_1px_2px_rgba(0,0,0,.04)] transition select-none hover:ring-zinc-300
+                  dark:bg-zinc-900 dark:ring-white/10 dark:hover:ring-white/20; touch-action: pan-y; }
+  .kcard.is-overdue { @apply ring-red-300 dark:ring-red-500/40; }
+  .kcard.dragging { @apply opacity-30; }
+  .kcard select { @apply mt-2 hidden h-8 text-xs; }
+  @media (hover: none) { .kcard select { @apply block; } .kcard { @apply cursor-default; } }
+  .ghost { @apply pointer-events-none fixed z-50 rotate-2 shadow-2xl ring-2 ring-indigo-400; }
+
+  /* table */
+  .tbl { @apply w-full text-sm; }
+  .tbl th { @apply px-4 py-2.5 text-left text-[11px] font-semibold tracking-wider whitespace-nowrap text-zinc-500 uppercase; }
+  .tbl th a { @apply inline-flex items-center gap-1 hover:text-zinc-900 dark:hover:text-zinc-100; }
+  .tbl td { @apply border-t border-zinc-100 px-4 py-3 align-top dark:border-white/5; }
+  .tbl tbody tr { @apply transition hover:bg-zinc-50/80 dark:hover:bg-white/[.03]; }
+  .tbl tr.is-overdue td:first-child { @apply shadow-[inset_2px_0_0_var(--color-red-500)]; }
+
+  /* activity log */
+  .log-item { @apply px-4 py-3 text-sm; }
+  .log-item + .log-item { @apply border-t border-zinc-100 dark:border-white/5; }
+  .who-me { @apply font-semibold text-indigo-600 dark:text-indigo-400; }
+  .who-watson { @apply font-semibold text-emerald-600 dark:text-emerald-400; }
+
+  /* toast (app.js) */
+  .toast { @apply pointer-events-none fixed bottom-24 left-1/2 z-50 -translate-x-1/2 translate-y-2 rounded-full bg-zinc-900 px-4 py-2 text-sm font-medium text-white opacity-0 shadow-lg transition duration-200
+                  md:bottom-8 dark:bg-white dark:text-zinc-900; }
+  .toast.show { @apply translate-y-0 opacity-100; }
+  .toast.err { @apply bg-red-600 text-white; }
+}

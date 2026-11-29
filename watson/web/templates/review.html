@@ -1,35 +1,38 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% from "_macros.html" import page_header, icon %}
 {% block title %}Needs review{% endblock %}
 {% block content %}
-<h1>Needs review</h1>
-{% if not items %}<div class="empty">Nothing needs your review.</div>{% endif %}
-<ul class="tasks">
+{% call page_header('Needs review', (items|length ~ ' open') if items) %}{% endcall %}
+{% if not items %}
+<div class="empty py-16!">{{ icon('check', 'mx-auto mb-2 size-8 text-emerald-500') }}All clear. Nothing needs your review.</div>
+{% endif %}
+<ul class="space-y-3">
 {% for r in items %}
-  <li data-remove-on-done>
-    <div class="title">
+  <li class="surface flex flex-col gap-4 p-4 sm:flex-row sm:items-center" data-remove-on-done>
+    <div class="min-w-0 flex-1 text-sm">
       {% if r.kind == 'removed_from_source' %}
-        <a href="/tasks/{{ r.task_ref }}">{{ r.task_title }}</a>
-        <div class="meta"><span class="ref">{{ r.task_ref }}</span><span class="chip">{{ r.project_name }}</span>
-          <span class="chip removed">removed from {{ r.source_name or 'source' }}</span>
-          <span class="muted small">was in {{ r.payload.ref }} · {{ r.created_at | ago }}</span></div>
+        <span class="chip chip-warn mb-1.5">Removed from {{ r.source_name or 'source' }}</span>
+        <a href="/tasks/{{ r.task_ref }}" class="block text-[15px] font-medium hover:text-indigo-600">{{ r.task_title }}</a>
+        <div class="mt-1 flex flex-wrap items-center gap-2 text-xs muted"><span class="ref">{{ r.task_ref }}</span>{{ r.project_name }} · was in {{ r.payload.ref }} · {{ r.created_at | ago }}</div>
       {% elif r.kind == 'confirm_task_files' %}
-        <b>{{ r.source_name }}</b>: Watson found tasks in these files. Use them from now on?
-        <ul class="small">{% for path, why in r.payload.files.items() %}<li><code>{{ path }}</code> <span class="muted">{{ why }}</span></li>{% endfor %}</ul>
+        <span class="chip mb-1.5">Task files</span>
+        <div class="text-[15px]"><b>{{ r.source_name }}</b>: Watson found tasks in these files. Use them from now on?</div>
+        <ul class="mt-2 space-y-1">{% for path, why in r.payload.files.items() %}<li><code class="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs dark:bg-white/5">{{ path }}</code> <span class="text-xs muted">{{ why }}</span></li>{% endfor %}</ul>
       {% elif r.kind == 'possible_duplicate' %}
-        <a href="/tasks/{{ r.task_ref }}">{{ r.task_title }}</a> may be the same as another task.
-        <div class="meta"><span class="ref">{{ r.task_ref }}</span><span class="muted small">{{ r.payload.reason }}</span></div>
+        <span class="chip mb-1.5">Possible duplicate</span>
+        <a href="/tasks/{{ r.task_ref }}" class="block text-[15px] font-medium hover:text-indigo-600">{{ r.task_title }}</a>
+        <div class="mt-1 text-xs muted"><span class="ref">{{ r.task_ref }}</span> {{ r.payload.reason }}</div>
       {% endif %}
     </div>
-    <div class="row" style="flex:0 0 auto">
+    <div class="flex shrink-0 gap-2 *:flex-1 sm:*:flex-none">
       {% if r.kind == 'removed_from_source' %}
         <button class="btn" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"keep"}'>Keep</button>
-        <button class="btn danger" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"archive"}' data-confirm="Tap again to archive">Archive</button>
+        <button class="btn btn-danger" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"archive"}' data-confirm="Tap again to archive">Archive</button>
       {% elif r.kind == 'confirm_task_files' %}
         <button class="btn" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"reject"}'>Reject</button>
-        <button class="btn primary" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"confirm"}'>Confirm</button>
+        <button class="btn btn-primary" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"confirm"}'>Confirm</button>
       {% elif r.kind == 'possible_duplicate' %}
         <button class="btn" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"keep"}'>Keep both</button>
-        <button class="btn primary" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"merge"}'>Merge</button>
+        <button class="btn btn-primary" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"merge"}'>Merge</button>
       {% endif %}
     </div>
   </li>

@@ -1,31 +1,32 @@
-{% extends "base.html" %}{% from "_macros.html" import chips %}
+{% extends "base.html" %}{% from "_macros.html" import chips, page_header, new_task_btn %}
 {% block title %}Board{% endblock %}
 {% block content %}
-<div class="row" style="margin-bottom:.75rem">
-  <h1 style="margin:0">Board</h1>
-  <select onchange="location.href = this.value ? '/board?project=' + this.value : '/board'" style="width:auto">
+{% call page_header('Board') %}
+  <select class="input w-auto! min-w-44" onchange="location.href = this.value ? '/board?project=' + this.value : '/board'">
     <option value="">All projects</option>
     {% for p in projects %}<option value="{{ p.slug }}" {{ 'selected' if project and project.id == p.id }}>{{ p.name }}</option>{% endfor %}
   </select>
-  <span class="spacer"></span>
-  <a class="btn primary" href="/tasks/new{{ '?project=' ~ project.slug if project }}">+ Task</a>
-</div>
-<p class="muted small" style="margin-top:0">Drag cards between columns (long-press on a phone, or use the menu on each card). Done shows the last 14 days.</p>
+  {{ new_task_btn(project.slug if project) }}
+{% endcall %}
 <div class="kanban">
   {% for status, cards in columns.items() %}
   <section class="col" data-status="{{ status }}" data-label="{{ STATUSES[status] }}">
-    <div class="col-head"><span>{{ STATUSES[status] }}</span><span class="count muted">{{ cards|length }}</span></div>
+    <div class="flex items-center gap-2 px-2 pt-1 pb-2.5 text-sm font-semibold">
+      <span class="dot dot-{{ status }}"></span>{{ STATUSES[status] }}
+      <span class="count ml-auto rounded-full bg-white px-2 text-xs font-medium tabular-nums muted dark:bg-white/5">{{ cards|length }}</span>
+    </div>
     <div class="col-body">
       {% for t in cards %}
       <article class="kcard {{ 'is-overdue' if t.overdue }}" data-ref="{{ t.ref }}">
-        <a class="t" href="/tasks/{{ t.ref }}">{{ t.title }}</a>
-        <div class="meta">{{ chips(t, show_project=not project) }}</div>
-        {% if t.blocked_reason and t.status in ('blocked', 'deferred') %}<div class="muted small">{{ t.blocked_reason }}</div>{% endif %}
-        <select aria-label="Status">{% for s in ['todo','in_progress','blocked','deferred','done'] %}<option value="{{ s }}" {{ 'selected' if s == t.status }}>{{ STATUSES[s] }}</option>{% endfor %}</select>
+        <a class="block text-sm leading-snug font-medium text-zinc-900 hover:text-indigo-600 dark:text-zinc-100 dark:hover:text-indigo-400" href="/tasks/{{ t.ref }}">{{ t.title }}</a>
+        <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">{{ chips(t, show_project=not project) }}</div>
+        {% if t.blocked_reason and t.status in ('blocked', 'deferred') %}<p class="mt-2 text-xs muted">↳ {{ t.blocked_reason }}</p>{% endif %}
+        <select class="input" aria-label="Status">{% for s in ['todo','in_progress','blocked','deferred','done'] %}<option value="{{ s }}" {{ 'selected' if s == t.status }}>{{ STATUSES[s] }}</option>{% endfor %}</select>
       </article>
       {% endfor %}
     </div>
   </section>
   {% endfor %}
 </div>
+<p class="mt-3 text-xs muted">Drag cards between columns. On a phone, long-press to drag or use the menu on each card. Done shows the last 14 days.</p>
 {% endblock %}
