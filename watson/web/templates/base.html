@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Watson">
 <title>{% block title %}Watson{% endblock %} · Watson</title>
-<link rel="stylesheet" href="/static/app.css?v=6">
+<link rel="stylesheet" href="/static/app.css?v=7">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2318181b'/><text x='16' y='22.5' font-size='17' font-family='-apple-system,Helvetica,sans-serif' font-weight='700' text-anchor='middle' fill='white'>W</text></svg>">
 <script src="/static/app.js?v=6" defer></script>
 </head>
@@ -17,7 +17,7 @@
 {% set nav = [('today', '/today', 'Today', 'sun'), ('board', '/board', 'Board', 'columns'), ('list', '/list', 'List', 'list'),
               ('projects', '/projects', 'Projects', 'folder'), ('review', '/review', 'Review', 'inbox')] %}
 <header class="sticky top-0 z-30 border-b border-zinc-200/70 bg-zinc-50/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl dark:border-white/5 dark:bg-zinc-950/80">
-  <div class="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4">
+  <div class="mx-auto flex h-14 {% block width %}max-w-[1600px]{% endblock %} items-center gap-4 px-4 sm:px-6 lg:px-8">
     <a href="/today" class="flex items-center gap-2 font-semibold tracking-tight">
       <span class="grid size-7 place-items-center rounded-lg bg-zinc-900 text-sm font-bold text-white dark:bg-white dark:text-zinc-900">W</span>
       Watson
@@ -34,7 +34,7 @@
   </div>
 </header>
 
-<main class="mx-auto max-w-6xl px-4 pt-6 pb-32 md:pb-16">
+<main class="mx-auto {{ self.width() }} px-4 pt-6 pb-32 sm:px-6 md:pb-16 lg:px-8">
   {% for h in health %}
   <div class="mb-5 flex items-start gap-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-200 dark:ring-red-500/20">
     {{ icon('alert', 'mt-0.5 size-4 shrink-0') }}

@@ -303,6 +303,12 @@ source links; history), Needs review (Archive / Keep, Confirm task files,
 Merge duplicates), Activity (changes + sync runs). Source errors show as a
 banner on every page.
 
+Secondary info (repos, website, context on cards; Edit / Repos / History on
+the project page; Source / History on the task page) sits in collapsed
+`<details class="fold">` sections (`fold` macro). Task rows and board cards
+don't show the source link; the task page does. Pages are up to 1600px wide;
+the Board uses the full window (`{% block width %}`).
+
 Edit forms send only the fields that changed, so only those become mine.
 Server-rendered Jinja + Tailwind CSS v4, no external JS/CSS at runtime. Styles:
 edit templates (Tailwind utilities) or `watson/web/tailwind.css`, then run

@@ -2,32 +2,40 @@
 {% block title %}Projects{% endblock %}
 {% block content %}
 {% call page_header('Projects') %}<a class="btn btn-primary" href="/projects/new">{{ icon('plus', 'size-4') }}Project</a>{% endcall %}
-<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+<div class="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
   {% for p in projects %}
-  <a class="surface group flex flex-col gap-4 p-5 transition hover:ring-zinc-300 dark:hover:ring-white/20 {{ 'opacity-60' if p.status != 'active' }}" href="/projects/{{ p.slug }}">
-    <div class="flex items-start gap-3">
+  <div class="surface group relative flex flex-col gap-4 p-5 transition hover:ring-zinc-300 dark:hover:ring-white/20 {{ 'opacity-60' if p.status != 'active' }}">
+    <div class="flex items-center gap-3">
       {{ project_mark(p.icon, p.key) }}
       <div class="min-w-0 flex-1">
-        <div class="truncate font-semibold group-hover:text-indigo-600 dark:group-hover:text-indigo-400">{{ p.name }}</div>
-        <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs muted"><span class="ref">{{ p.key }}</span>{{ PROJECT_TYPES[p.type] }}{% if p.status != 'active' %} · {{ p.status }}{% endif %}
+        {# stretched link: the whole card opens the project; the repo fold sits above it #}
+        <a href="/projects/{{ p.slug }}" class="block truncate font-semibold after:absolute after:inset-0 after:rounded-2xl group-hover:text-indigo-600 dark:group-hover:text-indigo-400">{{ p.name }}</a>
+        <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs muted">{{ PROJECT_TYPES[p.type] }}{% if p.status != 'active' %} · {{ p.status|capitalize }}{% endif %}
           <span class="prio prio-{{ p.priority }}">{{ PRIORITIES[p.priority] }}</span></div>
-        {% if p.url %}<div class="mt-0.5 truncate text-xs text-indigo-600 dark:text-indigo-400">{{ p.url.split('//')[1] }}</div>{% endif %}
       </div>
+      {% if p.n_overdue or p.n_removed %}
+      <div class="flex flex-col items-end gap-1">
+        {% if p.n_overdue %}<span class="chip chip-overdue">{{ p.n_overdue }} overdue</span>{% endif %}
+        {% if p.n_removed %}<span class="chip chip-warn">{{ p.n_removed }} to review</span>{% endif %}
+      </div>
+      {% endif %}
     </div>
-    {% if p.context %}<p class="line-clamp-2 text-sm muted">{{ p.context }}</p>{% endif %}
-    <div class="mt-auto grid grid-cols-3 gap-2 border-t border-zinc-100 pt-4 dark:border-white/5">
-      {% for label, n, hot in [('To do', p.n_todo, false), ('In progress', p.n_in_progress, false), ('Blocked', p.n_blocked, false)] %}
-      <div><div class="text-lg font-semibold tabular-nums">{{ n }}</div><div class="text-[11px] muted">{{ label }}</div></div>
+    <div class="grid grid-cols-3 gap-2">
+      {% for label, n in [('To do', p.n_todo), ('In progress', p.n_in_progress), ('Blocked', p.n_blocked)] %}
+      <div><div class="text-xl font-semibold tabular-nums {{ 'text-zinc-300 dark:text-zinc-700' if not n }}">{{ n }}</div><div class="text-[11px] muted">{{ label }}</div></div>
       {% endfor %}
     </div>
-    {% if p.n_overdue or p.n_removed or p.sources %}
-    <div class="-mt-1 flex flex-wrap gap-1.5">
-      {% if p.n_overdue %}<span class="chip chip-overdue">{{ p.n_overdue }} overdue</span>{% endif %}
-      {% if p.n_removed %}<span class="chip chip-warn">{{ p.n_removed }} to review</span>{% endif %}
-      {% for s in p.sources %}<span class="chip chip-source">{{ s.name }}</span>{% endfor %}
-    </div>
+    {% if p.url or p.sources or p.context %}
+    <details class="fold relative z-10 -mb-2 border-t border-zinc-100 pt-2 dark:border-white/5">
+      <summary>Details{% if p.sources %} <span class="fold-meta">· {{ p.sources|length }} repo{{ 's' if p.sources|length != 1 }}</span>{% endif %}</summary>
+      <div class="fold-body space-y-2 pb-2 text-sm">
+        {% if p.url %}<a class="inline-flex items-center gap-1 text-indigo-600 hover:underline dark:text-indigo-400" href="{{ p.url }}" target="_blank" rel="noopener">{{ p.url.split('//')[1]|truncate(40, true) }}{{ icon('external', 'size-3.5') }}</a>{% endif %}
+        {% if p.context %}<p class="line-clamp-3 muted">{{ p.context }}</p>{% endif %}
+        {% if p.sources %}<div class="flex flex-wrap gap-1.5">{% for s in p.sources %}<span class="chip chip-source">{{ s.name }}</span>{% endfor %}</div>{% endif %}
+      </div>
+    </details>
     {% endif %}
-  </a>
+  </div>
   {% else %}<div class="empty sm:col-span-2 lg:col-span-3">No projects yet</div>{% endfor %}
 </div>
 {% endblock %}

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import task_rows, page_header, new_task_btn, icon, project_mark %}
+{% extends "base.html" %}{% from "_macros.html" import task_rows, page_header, new_task_btn, icon, project_mark, fold %}
 {% block title %}{{ project.name }}{% endblock %}
 {% block content %}
 <a href="/projects" class="mb-2 inline-flex text-sm muted hover:text-zinc-900 dark:hover:text-white">← Projects</a>
@@ -19,7 +19,9 @@
     <h2 class="section-title mt-0!">Open tasks <span class="tabular-nums">{{ tasks|length }}</span></h2>
     {{ task_rows(tasks, show_project=false) }}
   </div>
-  <div class="space-y-6">
+  <div class="space-y-3">
+    {% if project.context %}<p class="surface p-4 text-sm leading-relaxed whitespace-pre-wrap muted">{{ project.context }}</p>{% endif %}
+    {% call fold('Edit project') %}
     <form class="surface grid grid-cols-2 gap-4 p-5" data-edit data-endpoint="/api/projects/{{ project.slug }}" data-redirect="/projects/{slug}">
       <div class="col-span-2"><label class="field-label">Name</label><input class="input" name="name" value="{{ project.name }}" required></div>
       <div><label class="field-label">Task ID key</label><input class="input font-mono uppercase" name="key" value="{{ project.key }}" maxlength="6" autocapitalize="characters"></div>
@@ -30,15 +32,16 @@
       <div class="col-span-2"><label class="field-label">Context: deliverables, promised timelines</label><textarea class="input" name="context">{{ project.context }}</textarea></div>
       <div class="col-span-2"><button class="btn btn-primary w-full" type="submit">Save project</button></div>
     </form>
+    {% endcall %}
 
-    <div>
-      <h2 class="section-title mt-0!">Repos</h2>
+    {% set errors = project.sources | selectattr('last_error') | list %}
+    {% call fold('Repos', (project.sources|length ~ (' · ' ~ errors|length ~ ' failing' if errors else ''))) %}
       <div class="surface divide-y divide-zinc-100 dark:divide-white/5">
         {% for s in project.sources %}
         <div class="px-4 py-3 text-sm">
           <div class="flex items-center gap-2">
             <a class="font-medium hover:text-indigo-600" href="https://{{ s.locator }}" target="_blank" rel="noopener">{{ s.name }}</a>
-            {% if s.last_error %}<span class="chip chip-overdue">Error</span>{% endif %}
+            {% if s.last_error %}<span class="chip chip-overdue" title="{{ s.last_error }}">Error</span>{% endif %}
             <span class="ml-auto text-xs muted">checked {{ s.last_run_at | ago or 'never' }}</span>
           </div>
           {% set st = s.config.task_files_status %}
@@ -48,17 +51,16 @@
         </div>
         {% else %}<p class="px-4 py-3 text-sm muted">No repos linked</p>{% endfor %}
         <form class="flex gap-2 p-3" data-create data-endpoint="/api/projects/{{ project.slug }}/repos" data-redirect="/projects/{{ project.slug }}">
-          <input class="input" name="repo" placeholder="owner/repo"><button class="btn" type="submit">Link</button>
+          <input class="input" name="repo" placeholder="owner/repo or GitLab URL"><button class="btn" type="submit">Link</button>
         </form>
       </div>
-    </div>
+    {% endcall %}
 
     {% if log %}
-    <div>
-      <h2 class="section-title mt-0!">History</h2>
+    {% call fold('History', log|length ~ ' changes') %}
       <ul class="surface">{% for a in log %}<li class="log-item"><span class="who-{{ a.actor }}">{{ 'You' if a.actor == 'me' else 'Watson' }}</span> {{ a.action }} <span class="text-xs muted">· {{ a.at | ago }}</span>
         <div class="mt-0.5 truncate text-xs muted">{{ a.changes | tojson }}</div></li>{% endfor %}</ul>
-    </div>
+    {% endcall %}
     {% endif %}
   </div>
 </div>

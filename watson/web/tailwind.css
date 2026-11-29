@@ -84,11 +84,12 @@
   .task-row.is-overdue::before { content: ""; @apply absolute inset-y-2 left-0 w-0.5 rounded-full bg-red-500; }
 
   /* kanban (hooks used by app.js: .kanban .col .col-body .kcard .count) */
-  .kanban { @apply -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-4 md:mx-0 md:grid md:snap-none md:grid-cols-5 md:overflow-visible md:px-0; }
-  .col { @apply w-[82vw] max-w-sm shrink-0 snap-start rounded-2xl bg-zinc-100/70 p-2 transition md:w-auto md:max-w-none dark:bg-white/[.03]; }
+  .kanban { @apply -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:px-6
+                   lg:mx-0 lg:grid lg:snap-none lg:grid-cols-5 lg:overflow-visible lg:px-0 xl:gap-5; }
+  .col { @apply w-[85vw] max-w-sm shrink-0 snap-start rounded-2xl bg-zinc-100/70 p-3 transition lg:w-auto lg:max-w-none dark:bg-white/[.03]; }
   .col.drop { @apply bg-indigo-50 ring-2 ring-indigo-400 ring-inset dark:bg-indigo-500/10; }
-  .col-body { @apply flex min-h-24 flex-col gap-2; }
-  .kcard { @apply cursor-grab rounded-xl bg-white p-3 ring-1 ring-zinc-200/80 shadow-[0_1px_2px_rgba(0,0,0,.04)] transition select-none hover:ring-zinc-300
+  .col-body { @apply flex min-h-24 flex-col gap-2.5; }
+  .kcard { @apply cursor-grab rounded-xl bg-white p-3.5 ring-1 ring-zinc-200/80 shadow-[0_1px_2px_rgba(0,0,0,.04)] transition select-none hover:ring-zinc-300
                   dark:bg-zinc-900 dark:ring-white/10 dark:hover:ring-white/20;
           touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; }
   .kcard a, .kcard img { -webkit-user-drag: none; }
@@ -105,6 +106,15 @@
   .tbl td { @apply border-t border-zinc-100 px-4 py-3 align-top dark:border-white/5; }
   .tbl tbody tr { @apply transition hover:bg-zinc-50/80 dark:hover:bg-white/[.03]; }
   .tbl tr.is-overdue td:first-child { @apply shadow-[inset_2px_0_0_var(--color-red-500)]; }
+
+  /* fold: secondary details (repos, history, source) hidden until expanded */
+  .fold > summary { @apply flex cursor-pointer list-none items-center gap-1.5 py-1.5 text-xs font-semibold tracking-wider text-zinc-500 uppercase select-none hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100; }
+  .fold > summary::-webkit-details-marker { display: none; }
+  .fold > summary::before { content: ""; @apply size-3 shrink-0 bg-current transition-transform;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7.2 4.6a.75.75 0 0 1 1.06 0l4.87 4.87a.75.75 0 0 1 0 1.06L8.26 15.4a.75.75 0 1 1-1.06-1.06L11.54 10 7.2 5.66a.75.75 0 0 1 0-1.06Z'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .fold[open] > summary::before { @apply rotate-90; }
+  .fold > summary .fold-meta { @apply font-normal tracking-normal normal-case; }
+  .fold-body { @apply mt-2; }
 
   /* activity log */
   .log-item { @apply px-4 py-3 text-sm; }

@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import chips, page_header, new_task_btn %}
 {% block title %}Board{% endblock %}
+{% block width %}max-w-none{% endblock %}
 {% block content %}
 {% call page_header('Board') %}
   <select class="input w-auto! min-w-44" onchange="location.href = this.value ? '/board?project=' + this.value : '/board'">

@@ -27,6 +27,14 @@
 {%- endif %}
 {%- endmacro %}
 
+{# Collapsed section: {% call fold('Repos', '7') %}...{% endcall %} #}
+{% macro fold(title, meta=none, open=false, cls='') -%}
+<details class="fold {{ cls }}" {{ 'open' if open }}>
+  <summary>{{ title }}{% if meta %} <span class="fold-meta">· {{ meta }}</span>{% endif %}</summary>
+  <div class="fold-body">{{ caller() }}</div>
+</details>
+{%- endmacro %}
+
 {% macro page_header(title, sub=none) -%}
 <div class="mb-6 flex flex-wrap items-center gap-3">
   <h1 class="page-title">{{ title }}</h1>
@@ -40,7 +48,7 @@
 <a class="btn btn-primary" href="/tasks/new{{ '?project=' ~ project if project }}">{{ icon('plus', 'size-4') }}Task</a>
 {%- endmacro %}
 
-{% macro chips(t, show_project=true) -%}
+{% macro chips(t, show_project=true, show_source=false) -%}
   <span class="ref">{{ t.ref }}</span>
   {% if t.priority %}<span class="prio prio-{{ t.priority }}">{{ PRIORITIES[t.priority] }}</span>{% endif %}
   {% if show_project and t.project_name %}<a class="chip pl-1" href="/projects/{{ t.project_slug }}">{% if t.project_icon and t.project_icon != 'none' %}<img src="/icons/{{ t.project_icon }}" alt="" class="size-3.5 rounded-sm bg-white object-contain" loading="lazy">{% else %}<span class="pl-1"></span>{% endif %}{{ t.project_name }}</a>{% endif %}
@@ -49,7 +57,7 @@
   {% if t.planned_date and not t.overdue %}<span class="chip">Planned {{ t.planned_date | relday }}</span>{% endif %}
   {% if t.effort_hours %}<span class="chip">{{ '%g' % t.effort_hours }}h</span>{% endif %}
   {% if t.removed_from_source %}<span class="chip chip-warn">Removed from source</span>{% endif %}
-  {% if t.auto_detected and t.source_url %}<a class="chip chip-source" href="{{ t.source_url }}" target="_blank" rel="noopener" title="Auto-detected from {{ t.source_name }}">{{ icon('external', 'size-3') }}source</a>{% endif %}
+  {% if show_source and t.auto_detected and t.source_url %}<a class="chip chip-source" href="{{ t.source_url }}" target="_blank" rel="noopener" title="Auto-detected from {{ t.source_name }}">{{ icon('external', 'size-3') }}source</a>{% endif %}
 {%- endmacro %}
 
 {% macro status_pill(t) -%}
