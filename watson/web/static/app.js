@@ -374,3 +374,17 @@ document.addEventListener("submit", async e => {
     input.focus();
   }
 });
+
+// -- Tags input: click a suggestion to add it (or remove it if already there) ---
+
+document.addEventListener("click", e => {
+  const btn = e.target.closest("[data-tags] [data-tag]");
+  if (!btn) return;
+  e.preventDefault();
+  const input = btn.closest("[data-tags]").querySelector("input[name=tags]");
+  const tags = input.value.split(",").map(t => t.trim().replace(/^#/, "")).filter(Boolean);
+  const i = tags.findIndex(t => t.toLowerCase() === btn.dataset.tag);
+  if (i >= 0) tags.splice(i, 1); else tags.push(btn.dataset.tag);
+  input.value = tags.join(", ");
+  btn.classList.toggle("chip-tag-on", i < 0);
+});

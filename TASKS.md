@@ -1,7 +1,7 @@
 ---
 project: Watson
 repo: Watson
-updated: 2026-11-29
+updated: 2026-11-30
 task_files:
   - tasks/mcp.md: MCP server, claude.ai connector and morning overview
   - tasks/sources.md: New source adapters (Gmail, Drive, WhatsApp)
@@ -17,6 +17,9 @@ task_files:
 ## Deferred
 
 ## Done
+- [x] Task tags (ios / android / web...): board, list, task page, MCP and TASKS.md `tags:` · done: 2026-11-30
+- [x] Calendar events link to meetings per instance, not per recurring series · done: 2026-11-30
+- [x] Inline subtasks on Board cards and List rows · done: 2026-11-29
 - [x] Subtasks: add and tick them on the task page, progress on board cards · done: 2026-11-29
 - [x] Project picker in the top bar, remembered across pages · done: 2026-11-29
 - [x] Inbox triage page: move tasks to projects one by one, in bulk, or from AI suggestions · done: 2026-11-29

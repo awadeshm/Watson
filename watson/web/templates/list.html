@@ -1,8 +1,8 @@
-{% extends "base.html" %}{% from "_macros.html" import chips, subs_toggle, subs_panel, status_pill, page_header, new_task_btn, icon, pri_attr, pri_legend %}
+{% extends "base.html" %}{% from "_macros.html" import chips, tag_chips, subs_toggle, subs_panel, status_pill, page_header, new_task_btn, icon, pri_attr, pri_legend %}
 {% block title %}List{% endblock %}
 {% macro sorth(key, label, cls='') -%}
   {% set d = 'desc' if f.sort == key and f.dir == 'asc' else 'asc' %}
-  <th class="{{ cls }}"><a href="?project={{ f.project }}&status={{ f.status }}&priority={{ f.priority }}&q={{ f.q|urlencode }}&origin={{ f.origin }}&sort={{ key }}&dir={{ d }}">{{ label }}{% if f.sort == key %}<span class="text-indigo-500">{{ '↑' if f.dir == 'asc' else '↓' }}</span>{% endif %}</a></th>
+  <th class="{{ cls }}"><a href="?project={{ f.project }}&status={{ f.status }}&priority={{ f.priority }}&q={{ f.q|urlencode }}&origin={{ f.origin }}&tag={{ f.tag|urlencode }}&sort={{ key }}&dir={{ d }}">{{ label }}{% if f.sort == key %}<span class="text-indigo-500">{{ '↑' if f.dir == 'asc' else '↓' }}</span>{% endif %}</a></th>
 {%- endmacro %}
 {% block content %}
 {% call page_header('List', rows|length ~ ' tasks') %}
@@ -17,6 +17,7 @@
     {% for k, v in STATUSES.items() %}<option value="{{ k }}" {{ 'selected' if f.status == k }}>{{ v }}</option>{% endfor %}
   </select>
   <select class="input lg:w-36" name="priority" onchange="this.form.submit()"><option value="">Any priority</option>{% for k, v in PRIORITIES.items() %}<option value="{{ k }}" {{ 'selected' if f.priority == k }}>{{ v }}</option>{% endfor %}<option value="none" {{ 'selected' if f.priority == 'none' }}>No priority</option></select>
+  {% if tags %}<select class="input lg:w-36" name="tag" onchange="this.form.submit()"><option value="">Any tag</option>{% for g in tags %}<option value="{{ g.tag }}" {{ 'selected' if f.tag == g.tag }}>#{{ g.tag }} ({{ g.n }})</option>{% endfor %}</select>{% endif %}
   <select class="input lg:w-36" name="origin" onchange="this.form.submit()"><option value="">Any origin</option><option value="auto" {{ 'selected' if f.origin == 'auto' }}>Auto-detected</option><option value="manual" {{ 'selected' if f.origin == 'manual' }}>Added by me</option></select>
   <input type="hidden" name="sort" value="{{ f.sort }}"><input type="hidden" name="dir" value="{{ f.dir }}">
 </form>
@@ -48,6 +49,7 @@
     <td class="min-w-72"><a href="/tasks/{{ t.ref }}" class="font-medium hover:text-indigo-600 dark:hover:text-indigo-400">{{ t.title }}</a>
       {% if t.removed_from_source %}<span class="chip chip-warn ml-1">Removed from source</span>{% endif %}
       {% if t.auto_detected and t.source_url %}<a class="chip chip-source ml-1" href="{{ t.source_url }}" target="_blank" rel="noopener">{{ icon('external', 'size-3') }}source</a>{% endif %}
+      {% if t.tags %}<span class="ml-1 inline-flex flex-wrap gap-1 align-middle">{{ tag_chips(t) }}</span>{% endif %}
       {% if t.parent_ref %}<a class="chip ml-1" href="/tasks/{{ t.parent_ref }}" title="Subtask of {{ t.parent_title }}">↳ {{ t.parent_ref }}</a>{% endif %}
       <span class="ml-1 inline-flex align-middle">{{ subs_toggle(t, add=true) }}</span>
       {{ subs_panel(t, subs.get(t.id, [])) }}</td>

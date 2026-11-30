@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% from "_macros.html" import tag_input %}
 {% block title %}New task{% endblock %}
 {% block content %}
 <div class="mx-auto max-w-2xl">
@@ -11,6 +11,7 @@
   <div><label class="field-label">Effort (hours)</label><input class="input" type="number" step="0.25" min="0" inputmode="decimal" name="effort_hours"></div>
   <div><label class="field-label">Due</label><input class="input" type="date" name="due_date"></div>
   <div><label class="field-label">Planned for</label><input class="input" type="date" name="planned_date"></div>
+  <div class="sm:col-span-2">{{ tag_input([], tag_suggestions, '<label class="field-label">Tags</label>'|safe) }}</div>
   <div class="sm:col-span-2"><label class="field-label">Notes</label><textarea class="input" name="notes"></textarea></div>
   <div class="sm:col-span-2"><button class="btn btn-primary w-full sm:w-auto" type="submit">Add task</button></div>
 </form>

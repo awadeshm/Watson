@@ -78,8 +78,22 @@
 {% endif %}
 {%- endmacro %}
 
-{% macro chips(t, show_project=true, show_source=false) -%}
-  <span class="ref">{{ t.ref }}</span>
+{# Tags: free labels (#ios). Chips link to a tag filter (List by default, Board passes its own). #}
+{% macro tag_chips(t, href='/list') -%}
+  {% for g in t.tags %}<a class="chip chip-tag" href="{{ href }}?tag={{ g|urlencode }}" title="Show tasks tagged {{ g }}">#{{ g }}</a>{% endfor %}
+{%- endmacro %}
+
+{# Tags input: comma-separated text plus one-click suggestions (tags already in use). #}
+{% macro tag_input(value, suggestions, label_html) -%}
+<div data-tags>
+  {{ label_html }}
+  <input class="input" name="tags" value="{{ value|join(', ') }}" placeholder="e.g. ios, android, web" autocomplete="off">
+  {% if suggestions %}<div class="mt-1.5 flex flex-wrap gap-1">{% for s in suggestions[:24] %}<button type="button" class="chip chip-tag cursor-pointer {{ 'chip-tag-on' if s.tag in value }}" data-tag="{{ s.tag }}">#{{ s.tag }}</button>{% endfor %}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro chips(t, show_project=true, show_source=false, tag_href='/list') -%}
+  <span class="ref">{{ t.ref }}</span>{{ tag_chips(t, tag_href) }}
   {% if t.n_subtasks %}{{ subs_toggle(t) }}{% endif %}
   {% if t.parent_ref %}<a class="chip" href="/tasks/{{ t.parent_ref }}" title="Subtask of {{ t.parent_title }}">↳ {{ t.parent_ref }}</a>{% endif %}
   {% if show_project and t.project_name %}<a class="chip pl-1" href="/projects/{{ t.project_slug }}">{% if t.project_icon and t.project_icon != 'none' %}<img src="/icons/{{ t.project_icon }}" alt="" class="size-3.5 rounded-sm bg-white object-contain" loading="lazy">{% else %}<span class="pl-1"></span>{% endif %}{{ t.project_name }}</a>{% endif %}

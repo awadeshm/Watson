@@ -158,9 +158,10 @@ def _subtasks(conn, scope) -> dict[int, list[dict]]:
 
 
 @router.get("/board", response_class=HTMLResponse)
-def board_page(request: Request, conn=Depends(get_conn)):
+def board_page(request: Request, tag: str = "", conn=Depends(get_conn)):
     proj = _scope(request, conn)
-    rows = tasks.list_tasks(conn, project=proj["id"] if proj else None, include_closed=True, top_level=True)
+    pid = proj["id"] if proj else None
+    rows = tasks.list_tasks(conn, project=pid, include_closed=True, top_level=True, tag=tag or None)
     recent = (date.fromisoformat(db.today()) - timedelta(days=14)).isoformat()
     columns = {s: [] for s in ("todo", "in_progress", "blocked", "deferred", "done")}
     for t in rows:
@@ -168,7 +169,8 @@ def board_page(request: Request, conn=Depends(get_conn)):
             continue  # Done column shows the last 14 days
         if t["status"] in columns:
             columns[t["status"]].append(t)
-    return page(request, conn, "board", columns=columns, project=proj, subs=_subtasks(conn, proj))
+    return page(request, conn, "board", columns=columns, project=proj, subs=_subtasks(conn, proj),
+                tags=tasks.tags_in_use(conn, pid), tag=next(iter(tasks.normalize_tags(tag)), ""))
 
 
 SORTS = {
@@ -186,14 +188,14 @@ SORTS = {
 @router.get("/list", response_class=HTMLResponse)
 def list_page(request: Request, status: str = "open", priority: str = "",
               q: str = "", origin: str = "", sort: str = "", dir: str = "asc",
-              conn=Depends(get_conn)):
+              tag: str = "", conn=Depends(get_conn)):
     statuses = {"open": None, "all": list(STATUSES), "closed": ["done", "archived"],
                 "review": None}.get(status, [status] if status in STATUSES else None)
     scope = _scope(request, conn)
     project = scope["slug"] if scope else ""
     rows = tasks.list_tasks(conn, project=scope["id"] if scope else None, status=statuses,
                             removed_only=status == "review", search=q or None,
-                            include_closed=status in ("all", "closed"))
+                            include_closed=status in ("all", "closed"), tag=tag or None)
     if priority:
         rows = [t for t in rows if (t["priority"] or "none") == priority]
     if origin:
@@ -203,14 +205,16 @@ def list_page(request: Request, status: str = "open", priority: str = "",
     # Subtasks sit in their parent's panel; listed on their own only when the parent isn't.
     shown = {t["id"] for t in rows}
     rows = [t for t in rows if t["parent_id"] not in shown]
-    return page(request, conn, "list", rows=rows, subs=_subtasks(conn, scope), projects=projects.list_projects(conn),
+    return page(request, conn, "list", rows=rows, subs=_subtasks(conn, scope),
+                tags=tasks.tags_in_use(conn, scope["id"] if scope else None), projects=projects.list_projects(conn),
                 f={"project": project, "status": status, "priority": priority, "q": q,
-                   "origin": origin, "sort": sort, "dir": dir})
+                   "origin": origin, "sort": sort, "dir": dir, "tag": tag.strip().lstrip("#").lower()})
 
 
 @router.get("/tasks/new", response_class=HTMLResponse)
 def new_task_page(request: Request, project: str = "", conn=Depends(get_conn)):
     return page(request, conn, "task_new", active="list", projects=projects.list_projects(conn),
+                tag_suggestions=tasks.tags_in_use(conn),
                 project=project)
 
 
@@ -225,6 +229,7 @@ def task_page(ref: str, request: Request, conn=Depends(get_conn)):
     subtasks = [] if task["parent_id"] else tasks.list_tasks(conn, parent=task["id"], include_closed=True)
     subtasks = sorted((s for s in subtasks if s["status"] != "archived"), key=lambda s: s["number"])
     return page(request, conn, "task", active="list", task=task, links=links, subtasks=subtasks,
+                tag_suggestions=tasks.tags_in_use(conn, task["project_id"]) or tasks.tags_in_use(conn),
                 projects=projects.list_projects(conn),
                 log=activity.recent(conn, "task", task["id"], limit=30))
 

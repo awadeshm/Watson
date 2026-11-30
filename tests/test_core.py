@@ -217,3 +217,23 @@ def test_subtasks(conn, project):
     # Moving a subtask on its own makes it a top-level task there
     tasks.update_task(conn, me("board"), kids[0]["ref"], project_id=pdf_key(conn))
     assert tasks.get_task(conn, kids[0]["id"])["parent_id"] is None
+
+
+def test_tags(conn, project):
+    item = tasksmd.parse_file("TASKS.md", "## To do\n- [ ] Dark mode · priority: high · tags: iOS, Android\n")[0]
+    assert item.tags == ["iOS", "Android"]
+    assert tasksmd.parse_file("TASKS.md", "## To do\n- [ ] Plain\n")[0].tags == []
+    assert tasks.normalize_tags("iOS, #Android, web app") == ["ios", "android", "web-app"]
+    assert tasks.normalize_tags("ios web ios") == ["ios", "web"]
+    # the source sets tags until I set them; then they're mine
+    t = _source_task(conn, project, tags=item.tags)
+    assert t["tags"] == ["ios", "android"] and "tags" not in t["user_fields"]
+    assert tasks.update_task(conn, W, t["id"], tags=["ios"])
+    tasks.update_task(conn, ME, t["id"], tags="ios, web")
+    assert tasks.update_task(conn, W, t["id"], tags=["android"]) == {}
+    t = tasks.get_task(conn, t["id"])
+    assert t["tags"] == ["ios", "web"] and "tags" in t["user_fields"]
+    tasks.add_task(conn, ME, "Web export", project="pe", tags=["web"])
+    assert [x["title"] for x in tasks.list_tasks(conn, tag="#WEB")] == ["Ship 1.2.1", "Web export"]
+    assert tasks.tags_in_use(conn, "pe") == [{"tag": "web", "n": 2}, {"tag": "ios", "n": 1}]
+    assert activity.recent(conn, "task", t["id"])[0]["changes"]["tags"] == [["ios"], ["ios", "web"]]

@@ -154,6 +154,16 @@ data/              gitignored: watson.db, repos/ (mirrors), logs/
   `project_id` (NULL for cross-project sources like a mailbox), `config` (JSON,
   incl. my confirmed task-file list), `state` (JSON cursor), health fields.
 - `tasks`: statuses `todo|in_progress|blocked|deferred|done|archived`.
+  `tags` (migration 012): JSON array of lower-case labels (`ios`, `web`, ...),
+  free-form per task; `tasks.normalize_tags` cleans input ("iOS, #Web" ->
+  `["ios", "web"]`). A user-owned field: TASKS.md `· tags:` sets them until a
+  person edits them (only a source that states tags may set or clear them).
+  `list_tasks(tag=)` filters, `tags_in_use()` lists tags with counts (filters
+  and suggestions). Board: tag pills (`/board?tag=`); List: tag filter; chips
+  `#tag` link to the filter; task and new-task forms have a tags input with
+  one-click suggestions from the project's tags. MCP: add_task(tags),
+  update_task(tags / add_tags / remove_tags), search_tasks(tag), get_project
+  returns the project's tags.
   `parent_id` (migration 010): subtasks, one level deep, always in the parent's
   project (`add_task(parent=...)`); they are ordinary tasks with their own IDs.
   Moving a parent moves its subtasks; moving a subtask alone detaches it. The
@@ -247,8 +257,8 @@ candidate files change.
 
 Every repo follows the format in "Task management" below (this repo too).
 Watson reads TASKS.md plus every file under `task_files`; files never contain
-task IDs. Parsed metadata: `priority`, `due`, `blocked-by` / `reason`,
-`effort`; other keys (`owner`, `client`, `done`) are kept in the raw snapshot.
+task IDs. Parsed metadata: `priority`, `due`, `tags` (comma-separated),
+`blocked-by` / `reason`, `effort`; other keys (`owner`, `client`, `done`) are kept in the raw snapshot.
 Optional `url:` (or `website:`) in TASKS.md frontmatter sets the project's
 website when I haven't set one.
 
@@ -286,7 +296,7 @@ Every task file (and TASKS.md below the frontmatter) uses these sections:
 ## In progress
 - [ ] Short task title · priority: high · due: 2026-12-05
 ## To do
-- [ ] Short task title · priority: medium
+- [ ] Short task title · priority: medium · tags: ios, android
   - Optional notes or subtasks as indented bullets
 ## Blocked
 - [ ] Short task title · blocked-by: waiting on Vishal for API keys
@@ -299,8 +309,12 @@ Every task file (and TASKS.md below the frontmatter) uses these sections:
 **Format rules**
 - One task per line; a clear, specific title first, then metadata as
   "· key: value".
-- Allowed keys: priority (high/medium/low), due (YYYY-MM-DD), owner, client,
-  blocked-by, reason, done (YYYY-MM-DD). Omit keys that don't apply.
+- Allowed keys: priority (high/medium/low), due (YYYY-MM-DD), tags, owner,
+  client, blocked-by, reason, done (YYYY-MM-DD). Omit keys that don't apply.
+- tags: short lower-case labels, comma-separated, for the platform or area a
+  task belongs to (e.g. `· tags: ios, android, web` or `· tags: backend`).
+  Reuse the tags already used in this repo's task files; don't invent
+  near-duplicates (ios, not iOS-app / iphone). Leave tags off when none fit.
 - No task IDs, numbers or references to other systems.
 - Status changes = move the line to the right section in the same file.
 - Finished tasks: check the box, move to Done, add a done date. Cancelled

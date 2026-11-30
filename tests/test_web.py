@@ -164,3 +164,16 @@ def test_subtasks_on_task_page_and_board(client):
     assert f'data-subs-host data-ref="{sub}"' not in lst and f'data-ref="{sub}"' in lst
     c.post(f"/api/tasks/{t['ref']}", json={"status": "done"}, headers=H)
     assert f'data-subs-host data-ref="{sub}"' in c.get("/list").text  # parent closed: listed on its own
+
+
+def test_tags_on_pages_and_filters(client):
+    c, conn, t = client
+    c.post(f"/api/tasks/{t['ref']}", json={"tags": "iOS, web"}, headers=H)
+    r = c.post("/api/tasks", json={"title": "Android widget", "project": "pe", "tags": "android"}, headers=H)
+    other = r.json()["ref"]
+    page = c.get(f"/tasks/{t['ref']}").text
+    assert 'value="ios, web"' in page and 'data-tag="android"' in page  # suggestions from the project
+    board = c.get("/board?tag=ios").text
+    assert f'data-ref="{t["ref"]}"' in board and f'data-ref="{other}"' not in board and "#android" in board
+    lst = c.get("/list?tag=android").text
+    assert other in lst and f'>{t["ref"]}<' not in lst

@@ -31,8 +31,11 @@ meeting notes, and tasks people add by hand.
 
 - Task IDs look like PE-12 (project key + number). Always show them.
 - Dates are YYYY-MM-DD in IST; get_open_work returns today's date.
-- Ownership: fields a person sets (status, priority, due, planned, notes...) are
-  theirs; Watson's syncs never override them.
+- Ownership: fields a person sets (status, priority, due, planned, notes, tags...)
+  are theirs; Watson's syncs never override them.
+- Tags are free labels on tasks (e.g. ios, android, web for an app); a project's
+  tags in use come with get_project. Reuse existing tags rather than inventing
+  near-duplicates; filter with search_tasks(tag=...).
 - Watson is the source of truth; repo task files are only inputs. Never delete.
   Tasks that disappear from their repo wait in the review queue: mark done,
   keep open or archive, only after the user says which (resolve_review /
@@ -60,7 +63,7 @@ def _task(t: dict, detail: bool = False) -> dict:
            "due": t["due_date"], "planned": t["planned_date"], "effort_hours": t["effort_hours"],
            "overdue": t["overdue"] or None, "blocked_reason": t["blocked_reason"],
            "removed_from_source": t["removed_from_source"] or None,
-           "source_url": t["source_url"], "parent": t.get("parent_ref"),
+           "source_url": t["source_url"], "parent": t.get("parent_ref"), "tags": t.get("tags"),
            "subtasks_done": f"{t['n_subtasks_done']}/{t['n_subtasks']}" if t.get("n_subtasks") else None}
     if detail:
         out.update(notes=t["notes"] or None, details=t["details"] or None,
@@ -162,6 +165,7 @@ def get_project(project: str, include_done: bool = False) -> dict:
         p = _call(projects.get_project, conn, project)
         counts = next((x for x in projects.list_projects(conn, include_archived=True) if x["id"] == p["id"]), p)
         out = _project({**counts, "sources": p["sources"]})
+        out["tags"] = [x["tag"] for x in tasks.tags_in_use(conn, p["id"])]
         out["tasks"] = [_task(t) for t in tasks.list_tasks(conn, project=p["id"], include_closed=include_done)
                         if include_done or t["status"] != "archived"]
         return out
@@ -181,10 +185,15 @@ def get_task(task: str) -> dict:
 
 
 @server.tool(annotations=READ)
-def search_tasks(query: str, project: str | None = None, include_done: bool = False) -> list[dict]:
-    """Find tasks whose title, notes or source details contain the text."""
+def search_tasks(query: str = "", project: str | None = None, include_done: bool = False,
+                 tag: str | None = None) -> list[dict]:
+    """Find tasks whose title, notes or source details contain the text, and/or
+    that carry a tag (e.g. tag="ios"; query may then be empty)."""
+    if not query.strip() and not tag:
+        raise ValueError("Give a query, a tag or both")
     with _conn() as conn:
-        rows = _call(tasks.list_tasks, conn, project=project, search=query, include_closed=include_done)
+        rows = _call(tasks.list_tasks, conn, project=project, search=query.strip() or None, tag=tag,
+                     include_closed=include_done)
         return [_task(t) for t in rows[:50]]
 
 
@@ -245,15 +254,17 @@ def plan_day(hours: float, constraints: str = "") -> dict:
 def add_task(title: str, project: str | None = None, priority: str | None = None,
              due: str | None = None, planned: str | None = None, status: str = "todo",
              notes: str | None = None, effort_hours: float | None = None,
-             blocked_reason: str | None = None, parent: str | None = None) -> dict:
+             blocked_reason: str | None = None, parent: str | None = None,
+             tags: list[str] | None = None) -> dict:
     """Add a task. parent: a task ID (e.g. PE-12) to add this as its subtask (same
     project; one level deep). project: name, slug or key (omit for Inbox). priority:
     urgent/high/medium/low. due/planned: YYYY-MM-DD. status: todo, in_progress,
-    blocked, deferred or done. Returns the new task with its ID."""
+    blocked, deferred or done. tags: labels like ["ios", "web"] (reuse the project's
+    existing tags). Returns the new task with its ID."""
     with _conn() as conn:
         t = _call(tasks.add_task, conn, ME, title, project=project, parent=parent, priority=priority, due_date=due,
                   planned_date=planned, status=status, notes=notes, effort_hours=effort_hours,
-                  blocked_reason=blocked_reason)
+                  blocked_reason=blocked_reason, tags=tags or None)
         return _task(t, detail=True)
 
 
@@ -262,9 +273,11 @@ def update_task(task: str, status: str | None = None, priority: str | None = Non
                 due: str | None = None, planned: str | None = None, notes: str | None = None,
                 append_note: str | None = None, blocked_reason: str | None = None,
                 effort_hours: float | None = None, project: str | None = None,
-                title: str | None = None) -> dict:
+                title: str | None = None, tags: list[str] | None = None,
+                add_tags: list[str] | None = None, remove_tags: list[str] | None = None) -> dict:
     """Change a task by ID (e.g. PE-12). Only pass fields to change; pass "" to
-    clear due/planned/priority/blocked_reason. status: todo, in_progress, blocked,
+    clear due/planned/priority/blocked_reason. tags replaces the task's tags ([]
+    clears them); add_tags / remove_tags change just those. status: todo, in_progress, blocked,
     deferred, done or archived. append_note adds a dated line to the notes;
     notes replaces them. Moving to another project gives the task a new ID (the
     old one keeps working). Fields you set become yours: syncs won't override them."""
@@ -274,6 +287,10 @@ def update_task(task: str, status: str | None = None, priority: str | None = Non
                    "notes": notes, "blocked_reason": blocked_reason, "effort_hours": effort_hours,
                    "title": title}
         changes = {k: v for k, v in changes.items() if v is not None}
+        if tags is not None or add_tags or remove_tags:
+            new = tasks.normalize_tags(tags) if tags is not None else list(current["tags"])
+            drop = set(tasks.normalize_tags(remove_tags))
+            changes["tags"] = [t for t in new + tasks.normalize_tags(add_tags) if t not in drop]
         if project is not None:
             changes["project_id"] = _call(projects.get_project, conn, project)["id"]
         if append_note:

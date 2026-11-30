@@ -117,10 +117,12 @@ def _item_fields(item: SourceItem, primary: bool) -> dict:
     """Fields an item proposes for its task. Only the primary source may clear values."""
     fields = {"status": item.status, "priority": item.priority, "due_date": item.due_date,
               "blocked_reason": item.blocked_reason, "effort_hours": item.effort_hours}
+    if item.tags is not None:  # only sources that state tags (TASKS.md) set or clear them
+        fields["tags"] = item.tags
     if primary:
         fields.update(title=item.title, details=item.details, source_url=item.url)
         return fields
-    return {k: v for k, v in fields.items() if v is not None}
+    return {k: v for k, v in fields.items() if v not in (None, [])}
 
 
 def _apply_match(conn, actor, source, item, task_id, link, run_id) -> bool:
@@ -140,7 +142,7 @@ def _create(conn, actor, source, item, run_id) -> dict:
         conn, actor, title=item.title, project_id=item.project_id or source["project_id"],
         source_id=source["id"], source_url=item.url, run_id=run_id, status=item.status,
         priority=item.priority, due_date=item.due_date, blocked_reason=item.blocked_reason,
-        effort_hours=item.effort_hours, details=item.details,
+        effort_hours=item.effort_hours, details=item.details, tags=item.tags,
         completed_at=f"{item.done_date}T12:00:00Z" if item.status == "done" and item.done_date else None)
     _save_link(conn, task["id"], source, item, None)
     return task

@@ -2,7 +2,7 @@
 
 Watson creates tasks and keeps title / details / source / source link / last
 seen in sync with the source. Status, priority, due, planned, blocked reason,
-effort and notes become mine as soon as I set them (tracked in
+effort, notes and tags become mine as soon as I set them (tracked in
 tasks.user_fields). Watson never overrides a field I own, with one exception:
 it may move a status I set *forward* (see model.STATUS_RANK) on source
 evidence, e.g. the repo marks the task done. Watson never archives.
@@ -61,7 +61,29 @@ def _normalize(conn: sqlite3.Connection, changes: dict) -> dict:
             value = value or ""
         elif field == "blocked_reason":
             value = value or None
+        elif field == "tags":
+            value = normalize_tags(value)
         out[field] = value
+    return out
+
+
+TAG_MAX = 12
+
+
+def normalize_tags(value) -> list[str]:
+    """'iOS, #Android, web', 'ios web' or ['iOS', 'web'] -> ['ios', 'android', 'web']
+    (lower case, order kept, no repeats; spaces inside a comma-separated tag become '-')."""
+    if value in (None, ""):
+        return []
+    if isinstance(value, str):
+        value = re.split(r"[,\n]+", value) if "," in value or "\n" in value else value.split()
+    out = []
+    for v in value:
+        tag = re.sub(r"[^a-z0-9+._-]+", "-", str(v).strip().lstrip("#").lower()).strip("-")[:30]
+        if tag and tag not in out:
+            out.append(tag)
+    if len(out) > TAG_MAX:
+        raise WatsonError(f"At most {TAG_MAX} tags per task")
     return out
 
 
@@ -100,6 +122,7 @@ def _task_dict(row: sqlite3.Row) -> dict:
     d["ref"] = f"{d['project_key']}-{d['number']}"
     d["parent_ref"] = f"{d['project_key']}-{d['parent_number']}" if d.get("parent_number") else None
     d["user_fields"] = json.loads(d["user_fields"])
+    d["tags"] = json.loads(d.get("tags") or "[]")
     d["auto_detected"] = bool(d["auto_detected"])
     d["removed_from_source"] = bool(d["removed_from_source"])
     d["status_label"] = STATUSES[d["status"]]
@@ -157,7 +180,7 @@ def list_tasks(conn: sqlite3.Connection, project: str | int | None = None,
                due_by: str | None = None, planned_by: str | None = None,
                removed_only: bool = False, search: str | None = None,
                source_id: int | None = None, top_level: bool = False,
-               parent: str | int | None = None) -> list[dict]:
+               parent: str | int | None = None, tag: str | None = None) -> list[dict]:
     """Filtered task list, sorted by project priority, task priority, due date.
     Other people's private projects (their Inbox) are left out."""
     from watson.core import users
@@ -183,12 +206,25 @@ def list_tasks(conn: sqlite3.Connection, project: str | int | None = None,
         sql += " AND t.parent_id IS NULL"
     if parent is not None:
         sql, args = sql + " AND t.parent_id = ?", [*args, resolve_ref(conn, parent)]
+    for t in normalize_tags(tag)[:1]:
+        sql, args = sql + " AND EXISTS (SELECT 1 FROM json_each(t.tags) WHERE value = ?)", [*args, t]
     if search:
         sql += " AND (t.title LIKE ? OR t.notes LIKE ? OR t.details LIKE ?)"
         args += [f"%{search}%"] * 3
     tasks = [_task_dict(r) for r in conn.execute(sql, args)]
     tasks.sort(key=sort_key)
     return tasks
+
+
+def tags_in_use(conn: sqlite3.Connection, project: str | int | None = None) -> list[dict]:
+    """[{tag, n}] over tasks I can see (not archived), most used first: for suggestions and filters."""
+    from watson.core import users
+    cond, args = users.project_visible("p")
+    sql = ("SELECT j.value AS tag, COUNT(*) AS n FROM tasks t JOIN projects p ON p.id = t.project_id,"
+           f" json_each(t.tags) j WHERE t.status != 'archived' AND {cond}")
+    if project is not None:
+        sql, args = sql + " AND t.project_id = ?", [*args, get_project(conn, project)["id"]]
+    return [dict(r) for r in conn.execute(sql + " GROUP BY j.value ORDER BY n DESC, tag", args)]
 
 
 def sort_key(t: dict):
@@ -240,6 +276,8 @@ def _insert(conn, actor, fields, owned, auto_detected, run_id=None) -> dict:
         fields["completed_at"] = fields.get("completed_at") or ts  # a source may know the real date
     else:
         fields.pop("completed_at", None)
+    if "tags" in fields:
+        fields["tags"] = json.dumps(fields["tags"])
     fields.update(user_fields=json.dumps(owned), auto_detected=int(auto_detected),
                   first_seen_at=ts, last_seen_at=ts, created_at=ts, updated_at=ts)
     with transaction(conn):
@@ -249,7 +287,7 @@ def _insert(conn, actor, fields, owned, auto_detected, run_id=None) -> dict:
         cols = ", ".join(fields)
         cur = conn.execute(f"INSERT INTO tasks ({cols}) VALUES ({','.join('?' * len(fields))})",
                            list(fields.values()))
-        logged = {k: [None, v] for k, v in fields.items()
+        logged = {k: [None, json.loads(v) if k == "tags" else v] for k, v in fields.items()
                   if k not in ("user_fields", "first_seen_at", "last_seen_at", "created_at", "updated_at")}
         activity.log(conn, actor, "task", cur.lastrowid, "create", logged, run_id=run_id)
     return get_task(conn, cur.lastrowid)
@@ -285,6 +323,8 @@ def update_task(conn: sqlite3.Connection, actor: Actor, ref: str | int, run_id: 
     if "status" in sets:
         sets["completed_at"] = now() if sets["status"] == "done" else (
             task["completed_at"] if sets["status"] == "archived" else None)
+    if "tags" in sets:
+        sets["tags"] = json.dumps(sets["tags"])
     sets["user_fields"] = json.dumps(sorted(owned))
     sets["updated_at"] = now()
     with transaction(conn):

@@ -5,7 +5,7 @@
       - tasks/apple.md: iOS and Mac app
     ---
     ## In progress | To do | Blocked | Deferred | Done
-    - [ ] Title · priority: high · due: 2026-12-01 · blocked-by: x · effort: 2h
+    - [ ] Title · priority: high · due: 2026-12-01 · tags: ios, web · blocked-by: x · effort: 2h
       - detail lines (indented)
 """
 import re
@@ -97,7 +97,7 @@ def _item(path: str, text: str, section: str, checked: bool, line: int) -> Sourc
             k, v = p.split(":", 1)
             meta[k.strip().lower().replace("_", "-")] = v.strip()
         else:
-            meta.setdefault("tags", []).append(p)
+            meta.setdefault("flags", []).append(p)
     status = "done" if checked else section
     item = SourceItem(ref=path, title=title, status=status,
                       raw={"file": path, "line": line, "section": section, "meta": meta})
@@ -114,6 +114,7 @@ def _item(path: str, text: str, section: str, checked: bool, line: int) -> Sourc
         except ValueError:
             pass
     item.blocked_reason = meta.get("blocked-by") or meta.get("reason") or meta.get("waiting-on")
+    item.tags = [t.strip() for t in re.split(r"[,;]", meta.get("tags") or meta.get("tag") or "") if t.strip()]
     effort = meta.get("effort") or meta.get("estimate")
     if effort:
         item.effort_hours = parse_effort(effort)

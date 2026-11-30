@@ -13,7 +13,14 @@
   <span class="hidden md:inline-flex">{{ pri_legend() }}</span>
   {{ new_task_btn(project.slug if project) }}
 </div>
-<div class="kanban -mt-2">
+{% if tags %}
+<div class="-mt-2 mb-3 flex flex-wrap items-center gap-1.5 text-xs">
+  <span class="muted mr-0.5">Tags</span>
+  <a class="chip chip-tag {{ 'chip-tag-on' if not tag }}" href="/board">All</a>
+  {% for g in tags %}<a class="chip chip-tag {{ 'chip-tag-on' if g.tag == tag }}" href="/board?tag={{ g.tag|urlencode }}">#{{ g.tag }} <span class="opacity-60">{{ g.n }}</span></a>{% endfor %}
+</div>
+{% endif %}
+<div class="kanban {{ '' if tags else '-mt-2' }}">
   {% for status, cards in columns.items() %}
   <section class="col" data-status="{{ status }}" data-label="{{ STATUSES[status] }}">
     <div class="flex items-center gap-2 px-1.5 pt-0.5 pb-1.5 text-[13px] font-semibold">
@@ -29,7 +36,7 @@
         </div>
         {% endif %}
         <a class="block text-[13px] leading-[1.35] font-medium text-zinc-900 hover:text-indigo-600 dark:text-zinc-100 dark:hover:text-indigo-400" href="/tasks/{{ t.ref }}">{{ t.title }}</a>
-        <div class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">{{ chips(t, show_project=false) }}{% if not t.n_subtasks %}{{ subs_toggle(t, add=true) }}{% endif %}</div>
+        <div class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">{{ chips(t, show_project=false, tag_href="/board") }}{% if not t.n_subtasks %}{{ subs_toggle(t, add=true) }}{% endif %}</div>
         {% if t.blocked_reason and t.status in ('blocked', 'deferred') %}<p class="mt-1 line-clamp-2 text-[11px] leading-snug muted">↳ {{ t.blocked_reason }}</p>{% endif %}
         {{ subs_panel(t, subs.get(t.id, [])) }}
         <select class="input" aria-label="Status">{% for s in ['todo','in_progress','blocked','deferred','done'] %}<option value="{{ s }}" {{ 'selected' if s == t.status }}>{{ STATUSES[s] }}</option>{% endfor %}</select>
