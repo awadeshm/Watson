@@ -83,6 +83,13 @@ def sync_all(conn, trigger: str = "schedule", force: bool = False) -> list[dict]
             for s in list_sources(conn, enabled_only=True) if s["kind"] in registry.ADAPTERS]
 
 
+def sync_project(conn, project_id: int, trigger: str = "on_demand", force: bool = False) -> list[dict]:
+    """Sync one project's own sources (its repos); cross-project sources like
+    Google accounts aren't included."""
+    return [sync_source(conn, s["id"], trigger, force)
+            for s in list_sources(conn, project_id=project_id, enabled_only=True) if s["kind"] in registry.ADAPTERS]
+
+
 def sync_locator(conn, locator: str, trigger: str = "webhook") -> list[dict]:
     """Entry point for push webhooks: sync every source watching this locator."""
     return [sync_source(conn, s["id"], trigger)

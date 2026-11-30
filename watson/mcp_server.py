@@ -385,9 +385,7 @@ def sync_now(project: str | None = None) -> list[dict]:
     needs AI to read new tasks."""
     with _conn() as conn:
         if project:
-            pid = _call(projects.get_project, conn, project)["id"]
-            ids = [s["id"] for s in projects.list_sources(conn, enabled_only=True) if s["project_id"] == pid]
-            results = [sync.sync_source(conn, i, trigger="on_demand", force=False) for i in ids]
+            results = sync.sync_project(conn, _call(projects.get_project, conn, project)["id"])
         else:
             results = sync.sync_all(conn, trigger="on_demand")
         return [{k: r.get(k) for k in ("source", "status", "summary", "error") if r.get(k)} for r in results]

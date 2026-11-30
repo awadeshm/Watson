@@ -503,9 +503,26 @@ def api_retry_note(note_id: int, conn=Depends(get_conn)):
 
 
 @api.post("/sync")
-def api_sync():
-    _sync_soon()
-    return {"ok": True, "message": "Sync started"}
+async def api_sync(request: Request, conn=Depends(get_conn)):
+    """Sync everything, or only the project picked in the header."""
+    ref = (await request.json()).get("project") if await request.body() else None
+    if not ref:
+        _sync_soon()
+        return {"ok": True, "message": "Sync started"}
+    p = _call(projects.get_project, conn, ref)
+    if not projects.list_sources(conn, project_id=p["id"], enabled_only=True):
+        return {"ok": True, "message": f"{p['name']} has no linked repos to sync"}
+    threading.Thread(target=_sync_project, args=(p["id"],), daemon=True).start()
+    return {"ok": True, "message": f"Syncing {p['name']}"}
+
+
+def _sync_project(project_id: int) -> None:
+    from watson.sources import sync
+    conn = db.connect()
+    try:
+        sync.sync_project(conn, project_id)
+    finally:
+        conn.close()
 
 
 def _sync_soon():

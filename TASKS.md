@@ -17,6 +17,7 @@ task_files:
 ## Deferred
 
 ## Done
+- [x] Header Sync syncs only the picked project · done: 2026-11-30
 - [x] Task tags (ios / android / web...): board, list, task page, MCP and TASKS.md `tags:` · done: 2026-11-30
 - [x] Calendar events link to meetings per instance, not per recurring series · done: 2026-11-30
 - [x] Inline subtasks on Board cards and List rows · done: 2026-11-29

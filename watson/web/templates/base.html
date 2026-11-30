@@ -40,7 +40,7 @@
     </select>
     {% if is_owner %}<a href="/settings" class="btn btn-ghost size-9 px-0 {{ 'bg-zinc-100 dark:bg-white/10' if active == 'settings' }}" title="Settings & connectors">{{ icon('gear', 'size-5') }}</a>{% endif %}
     {% if viewer_name and user_names|length > 1 %}<span class="hidden rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium sm:inline dark:bg-white/10" title="Signed in as {{ viewer }}">{{ viewer_name }}</span>{% endif %}
-    <button class="btn" data-post="/api/sync" title="Check all sources now">{{ icon('refresh', 'size-4') }}<span>Sync</span></button>
+    <button class="btn" data-post="/api/sync"{% if scope %} data-body='{{ {"project": scope.slug} | tojson }}' title="Check {{ scope.name }}'s repos now"{% else %} title="Check all sources now"{% endif %}>{{ icon('refresh', 'size-4') }}<span>Sync</span></button>
   </div>
 </header>
 

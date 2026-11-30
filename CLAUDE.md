@@ -408,6 +408,8 @@ the Board uses the full window (`{% block width %}`).
 Header project picker (all pages): scopes Today, Board and List to one project;
 `?project=<slug>` sets it and a cookie (`watson_project`) remembers it; on other
 pages picking a project opens the Board. `routes._scope()`.
+With a project picked, the header Sync button syncs only that project's repos
+(`sync.sync_project`, also MCP `sync_now(project)`); with none, everything.
 
 Edit forms send only the fields that changed, so only those become mine.
 History shows who made each change (`who` macro: "You" or the person's first name).

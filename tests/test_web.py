@@ -177,3 +177,19 @@ def test_tags_on_pages_and_filters(client):
     assert f'data-ref="{t["ref"]}"' in board and f'data-ref="{other}"' not in board and "#android" in board
     lst = c.get("/list?tag=android").text
     assert other in lst and f'>{t["ref"]}<' not in lst
+
+
+def test_sync_button_follows_the_picked_project(client, monkeypatch):
+    c, conn, t = client
+    synced, everything = [], []
+    monkeypatch.setattr(routes, "_sync_project", synced.append)
+    monkeypatch.setattr(routes, "_sync_soon", lambda: everything.append(1))
+    assert 'data-post="/api/sync" title="Check all' in c.get("/projects").text
+    assert c.post("/api/sync", headers=H).json()["message"] == "Sync started" and everything == [1]
+    html = c.get("/board?project=pdfeddie").text
+    assert """data-body='{"project": "pdfeddie"}'""" in html
+    r = c.post("/api/sync", json={"project": "pdfeddie"}, headers=H).json()
+    import time; time.sleep(0.1)
+    assert r["message"] == "Syncing pdfEddie" and synced == [t["project_id"]] and everything == [1]
+    projects.create_project(conn, me("t"), "Curate", "client")
+    assert "no linked repos" in c.post("/api/sync", json={"project": "curate"}, headers=H).json()["message"]
