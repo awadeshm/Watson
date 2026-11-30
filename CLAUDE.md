@@ -210,9 +210,10 @@ drive.readonly, calendar.readonly; refresh tokens in Keychain
 /usr/bin/security). Each account is a `google` source whose check() ingests new
 Gemini notes docs and meeting-notes emails into the meeting pipeline (returns no
 snapshot) and refreshes the last 14 days of calendar events into
-`calendar_events`. `calendar.link` (each scheduler pass) ties events to meetings
-(attached Gemini doc, else same day + start within 1 h + similar title or shared
-attendees); `calendar.missing_notes` = past meetings with no notes (Today card,
+`calendar_events`. `calendar.link` (each scheduler pass) ties event instances (iCalUID + start;
+recurring instances share the iCalUID) to meetings, one instance per meeting
+(attached Gemini doc within a day, else same day + start within 1 h + similar
+title or shared attendees); `calendar.missing_notes` = past meetings with no notes (Today card,
 MCP get_open_work), dismissable as "no notes needed".
 
 Settings (owner only) has one page per tab (`/settings/<tab>`, side list on

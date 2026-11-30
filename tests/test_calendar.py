@@ -86,3 +86,27 @@ def test_gemini_title_cleanup():
     t = re.sub(r"\s*[-–—]\s*\d{4}/\d{2}/\d{2}\s+\d{1,2}:\d{2}.*$", "", t).strip()
     assert t == "kreg.ai - Founder Catchup Timeblock"
     assert "–" in open(google.__file__).read()
+
+
+def test_recurring_instances_link_one_by_one(conn):
+    """Instances of a series share the iCalUID: notes for one day link only that
+    day's instance, a meeting takes one event, and future instances stay unlinked."""
+    from watson import config
+    day1 = datetime.now(UTC).replace(microsecond=0) - timedelta(days=3)
+    day2 = day1 + timedelta(days=1)
+    series = [{**ev(i, d, "Founder Catchup", docs=[doc, "SERIES-DOC"]), "id": f"fc_{i}", "iCalUID": "fc"}
+              for i, d, doc in ((1, day1, "D1"), (2, day2, "D2"), (3, day2 + timedelta(days=2), "D3"))]
+    daily = {**ev(9, day1 + timedelta(minutes=40), "Daily Catchup"), "id": "dc_1", "iCalUID": "dc"}
+    calendar.upsert(conn, 1, ME, series + [daily])
+    local = day1.astimezone(config.TZ)
+    m = meetings._create_meeting(conn, {"title": "Founder Catchup", "date": local.date().isoformat(),
+                                        "start_time": (day1 + timedelta(minutes=45)).astimezone(config.TZ).strftime("%H:%M"),
+                                        "attendees": ["Vishal"]})
+    n = meetings.ingest(conn, "gemini", "notes for founder catchup " * 5, external_id="gdoc:D1")
+    conn.execute("UPDATE meeting_notes SET meeting_id = ? WHERE id = ?", (m["id"], n["id"]))
+    assert calendar.link(conn) == 1
+    linked = [r["event_id"] for r in conn.execute("SELECT event_id FROM calendar_events WHERE meeting_id IS NOT NULL")]
+    assert linked == ["fc_1"]
+    assert {x["event_id"] for x in calendar.missing_notes(conn)} == {"fc_2", "dc_1"}
+    calendar.dismiss(conn, next(x["id"] for x in calendar.missing_notes(conn) if x["event_id"] == "fc_2"))
+    assert {x["event_id"] for x in calendar.missing_notes(conn)} == {"dc_1"}  # one instance, not the series

@@ -3,11 +3,11 @@ meetings happened, so Watson can show the ones whose notes never arrived.
 
 - upsert(): store an account's meeting-like events (timed, with a conference
   link or other attendees; not declined / cancelled / focus time / OOO).
-- link(): attach events to Watson meetings: exactly via an attached Gemini notes
-  doc that Watson received, else same IST day, start within an hour, and a
-  similar title or shared attendees.
+- link(): attach event instances (iCalUID + start) to Watson meetings, one
+  instance per meeting: via an attached Gemini notes doc that Watson received,
+  else same IST day, start within an hour, and a similar title or shared attendees.
 - missing_notes(): past events (ended > 1 h ago, last N days) with no meeting
-  linked and not dismissed, one row per real event (iCalUID) across accounts.
+  linked and not dismissed, one row per real event instance (iCalUID + start) across accounts.
 """
 import json
 import re
@@ -82,41 +82,61 @@ def _minutes(t: str | None) -> int | None:
     return int(h) * 60 + int(m)
 
 
+def _close(d1: str, d2: str | None, days: int = 1) -> bool:
+    return bool(d2) and abs((datetime.fromisoformat(d1) - datetime.fromisoformat(d2)).days) <= days
+
+
 def link(conn) -> int:
-    """Attach unlinked events to meetings. Returns how many were linked."""
-    events = [dict(r) for r in conn.execute("SELECT * FROM calendar_events WHERE meeting_id IS NULL")]
+    """Attach events that have started to meetings. Returns how many were linked.
+
+    An event is one instance (iCalUID + start): instances of a recurring series
+    share the iCalUID, and the same instance can sit in several accounts. Each
+    meeting gets at most one instance: an attached Gemini doc Watson received
+    (meeting within a day of the event) wins, then the best time/title/attendee
+    match on the same day."""
+    started = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    events: dict[tuple, dict] = {}
+    for r in conn.execute("SELECT * FROM calendar_events WHERE meeting_id IS NULL AND start_at <= ?"
+                          " ORDER BY id", (started,)):
+        events.setdefault((r["ical_uid"], r["start_at"]), dict(r))
     if not events:
         return 0
+    taken = {r[0] for r in conn.execute("SELECT DISTINCT meeting_id FROM calendar_events WHERE meeting_id IS NOT NULL")}
+    meetings = {r["id"]: dict(r) for r in conn.execute(
+        "SELECT id, title, date, start_time, attendees FROM meetings WHERE date IS NOT NULL")}
     by_doc = {r["external_id"][5:]: r["meeting_id"] for r in conn.execute(
         "SELECT external_id, meeting_id FROM meeting_notes WHERE external_id LIKE 'gdoc:%' AND meeting_id IS NOT NULL")}
-    meetings_by_date: dict[str, list[dict]] = {}
-    for r in conn.execute("SELECT id, title, date, start_time, attendees FROM meetings WHERE date IS NOT NULL"):
-        meetings_by_date.setdefault(r["date"], []).append(dict(r))
-    linked = 0
+    pairs = []  # (score, instance, meeting id)
+    for key, ev in events.items():
+        for d in json.loads(ev["doc_ids"]):
+            mid = by_doc.get(d)
+            if mid in meetings and _close(ev["date"], meetings[mid]["date"]):
+                pairs.append((10.0, key, mid))
+        ev_min, ev_words = _minutes(ev["start_time"]), _words(ev["title"])
+        ev_people = set(json.loads(ev["attendees"]))
+        for m in meetings.values():
+            if m["date"] != ev["date"]:
+                continue
+            m_min = _minutes(m["start_time"])
+            if m_min is not None and ev_min is not None and abs(m_min - ev_min) > 60:
+                continue
+            words = _words(m["title"])
+            title = len(ev_words & words) / max(1, min(len(ev_words), len(words))) if ev_words and words else 0
+            people = {a.lower() for a in json.loads(m["attendees"])}
+            shared = len(ev_people & people) > 0 or any(
+                p.split("@")[0] in a.lower() for p in ev_people for a in people if "@" not in a)
+            timed = m_min is not None and ev_min is not None
+            if title >= 0.34 or (shared and timed):
+                pairs.append((title + (0.5 if shared else 0) + (0.3 if timed else 0), key, m["id"]))
+    linked, done = 0, set()
     with transaction(conn):
-        for ev in events:
-            mid = next((by_doc[d] for d in json.loads(ev["doc_ids"]) if d in by_doc), None)
-            if not mid:
-                best, best_score = None, 0.0
-                ev_min, ev_words = _minutes(ev["start_time"]), _words(ev["title"])
-                ev_people = set(json.loads(ev["attendees"]))
-                for m in meetings_by_date.get(ev["date"], []):
-                    m_min = _minutes(m["start_time"])
-                    if m_min is not None and ev_min is not None and abs(m_min - ev_min) > 60:
-                        continue
-                    words = _words(m["title"])
-                    title = len(ev_words & words) / max(1, min(len(ev_words), len(words))) if ev_words and words else 0
-                    people = {a.lower() for a in json.loads(m["attendees"])}
-                    shared = len(ev_people & people) > 0 or any(
-                        p.split("@")[0] in a.lower() for p in ev_people for a in people if "@" not in a)
-                    timed = m_min is not None and ev_min is not None
-                    score = title + (0.5 if shared else 0) + (0.3 if timed else 0)
-                    if score > best_score and (title >= 0.34 or (shared and timed)):
-                        best, best_score = m["id"], score
-                mid = best
-            if mid:
-                conn.execute("UPDATE calendar_events SET meeting_id = ? WHERE ical_uid = ?", (mid, ev["ical_uid"]))
-                linked += 1
+        for _, key, mid in sorted(pairs, key=lambda p: -p[0]):
+            if key in done or mid in taken:
+                continue
+            conn.execute("UPDATE calendar_events SET meeting_id = ? WHERE ical_uid = ? AND start_at = ?", (mid, *key))
+            done.add(key)
+            taken.add(mid)
+            linked += 1
     return linked
 
 
@@ -129,14 +149,15 @@ def missing_notes(conn, days: int = 7) -> list[dict]:
     hi = (now_utc - GRACE).strftime("%Y-%m-%dT%H:%M:%SZ")
     rows = conn.execute(
         "SELECT e.*, s.locator AS account FROM calendar_events e JOIN sources s ON s.id = e.source_id"
-        f" WHERE e.end_at BETWEEN ? AND ? AND s.enabled = 1 AND {cond} AND e.ical_uid NOT IN ("
-        "   SELECT ical_uid FROM calendar_events WHERE meeting_id IS NOT NULL OR dismissed_at IS NOT NULL)"
+        f" WHERE e.end_at BETWEEN ? AND ? AND s.enabled = 1 AND {cond} AND NOT EXISTS ("
+        "   SELECT 1 FROM calendar_events x WHERE x.ical_uid = e.ical_uid AND x.start_at = e.start_at"
+        "   AND (x.meeting_id IS NOT NULL OR x.dismissed_at IS NOT NULL))"
         " ORDER BY e.start_at DESC", (lo, hi, *args)).fetchall()
     seen, out = set(), []
     for r in rows:
-        if r["ical_uid"] in seen:
+        if (r["ical_uid"], r["start_at"]) in seen:
             continue
-        seen.add(r["ical_uid"])
+        seen.add((r["ical_uid"], r["start_at"]))
         out.append({**dict(r), "attendees": json.loads(r["attendees"]), "recurring": bool(series_key(r["event_id"]))})
     return out
 
@@ -153,7 +174,8 @@ def dismiss(conn, event_id: int, series: bool = False) -> None:
     if not row:
         return
     with transaction(conn):
-        conn.execute("UPDATE calendar_events SET dismissed_at = ? WHERE ical_uid = ?", (now(), row["ical_uid"]))
+        conn.execute("UPDATE calendar_events SET dismissed_at = ? WHERE ical_uid = ? AND start_at = ?",
+                     (now(), row["ical_uid"], row["start_at"]))
         key = series_key(row["event_id"]) if series else None
         if key:
             conn.execute("UPDATE calendar_events SET dismissed_at = ? WHERE dismissed_at IS NULL"
