@@ -5,8 +5,6 @@
   - Without it, meeting notes, repos without TASKS.md and task matching stop working
 - [ ] Replace the Task management section in every repo's CLAUDE.md with the pointer to the watson-tasks skill · priority: medium
   - Text in skills/README.md; the old full copies don't follow edits to the skill
-- [ ] Add and remove people in the Cloudflare Access policy from Watson's Settings · priority: low
-  - Today a new person goes in both Settings → People and the Access policy by hand
 - [ ] Hide the Cloudflare login option on the board login page · priority: low
 - [ ] Add a GitHub push webhook so repo changes sync within seconds · priority: low
   - Set WATSON_GITHUB_WEBHOOK_SECRET; URL https://watson-mcp.awade.sh/hooks/github
@@ -14,6 +12,8 @@
 ## Blocked
 
 ## Deferred
+- [ ] Add and remove people in the Cloudflare Access policy from Watson's Settings · priority: low · reason: Sanchit added by hand; revisit when more people join
+  - Today a new person goes in both Settings → People and the Access policy by hand
 
 ## Done
 - [x] watson-tasks skill installed on the Mac Mini and the laptop; install and refresh notes in skills/README.md · done: 2026-12-01
