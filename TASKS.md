@@ -1,7 +1,7 @@
 ---
 project: Watson
 repo: Watson
-updated: 2026-11-30
+updated: 2026-12-01
 task_files:
   - tasks/mcp.md: MCP server, claude.ai connector and morning overview
   - tasks/sources.md: New source adapters (Gmail, Drive, WhatsApp)
@@ -17,6 +17,7 @@ task_files:
 ## Deferred
 
 ## Done
+- [x] watson-tasks skill: one central TASKS.md format for every repo · done: 2026-12-01
 - [x] Header Sync syncs only the picked project · done: 2026-11-30
 - [x] Task tags (ios / android / web...): board, list, task page, MCP and TASKS.md `tags:` · done: 2026-11-30
 - [x] Calendar events link to meetings per instance, not per recurring series · done: 2026-11-30
