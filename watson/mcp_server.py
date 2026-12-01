@@ -435,6 +435,16 @@ def add_meeting_notes(notes: str, title: str = "", meeting_time: str | None = No
 
 
 @server.tool(annotations=READ)
+def new_meeting_ids(external_ids: list[str], channel: str = "claude") -> list[str]:
+    """Which of these meeting ids Watson hasn't received yet (from this channel,
+    for this person). Use before add_meeting_notes in a routine that forwards
+    meetings (e.g. Claude Meetings ids), so only new meetings are fetched and sent."""
+    with _conn() as conn:
+        seen = meetings.received(conn, channel, external_ids)
+        return [i for i in external_ids if i and i not in seen]
+
+
+@server.tool(annotations=READ)
 def list_meetings(limit: int = 20) -> list[dict]:
     """Recent meetings Watson has notes for, newest first, with how many tasks each produced."""
     with _conn() as conn:

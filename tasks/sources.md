@@ -1,7 +1,8 @@
 ## In progress
+- [ ] claude.ai routine that sends new Claude Meetings to Watson · priority: high
+  - Prompt ready in docs/claude-ai.md (section 3), using the new MCP tool new_meeting_ids; Awadesh creates the scheduled task in claude.ai
 
 ## To do
-- [ ] claude.ai routine that sends new Claude Meetings to Watson · priority: high
 
 ## Blocked
 

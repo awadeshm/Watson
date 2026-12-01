@@ -58,6 +58,8 @@ def test_meeting_notes_end_to_end(conn, monkeypatch):
     n2 = meetings.ingest(conn, "claude", "Claude summary: Awadesh will share build 1.2.1 with QA.",
                          external_id="claude-77")
     r2 = meetings.process_note(conn, n2["id"])
+    assert meetings.received(conn, "claude", ["claude-77", "claude-78"]) == {"claude-77"}
+    assert meetings.received(conn, "gemini", ["claude-77"]) == set()
     assert r2["meeting_id"] == r["meeting_id"] and r2["created"] == 0 and r2["same_meeting"]
     assert len(tasks.list_tasks(conn, project="PE")) == 1
     m = meetings.get_meeting(conn, r["meeting_id"])

@@ -74,6 +74,17 @@ def content_hash(text: str) -> str:
 
 # -- intake --------------------------------------------------------------------
 
+def received(conn, channel: str, external_ids: list[str], user: str | None = None) -> set[str]:
+    """Which of these external ids (e.g. Claude Meetings ids) the person already sent."""
+    user = (user or users.acting_user() or "").lower() or None
+    ids = [str(i) for i in external_ids if i]
+    if not ids:
+        return set()
+    rows = conn.execute(f"SELECT external_id FROM meeting_notes WHERE channel = ? AND user IS ?"
+                        f" AND external_id IN ({','.join('?' * len(ids))})", (channel, user, *ids))
+    return {r[0] for r in rows}
+
+
 def ingest(conn, channel: str, content: str, *, title: str = "", started_at: str | None = None,
            sender: str | None = None, account: str | None = None, external_id: str | None = None,
            user: str | None = None) -> dict:

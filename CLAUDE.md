@@ -314,7 +314,9 @@ started, finished, blocked or dropped.
 served by the Watson service. Tools: get_open_work, list_projects,
 get_project, get_task, search_tasks, review_queue, plan_day, add_task,
 update_task, onboard_project, set_project_priority, approve_archive,
-resolve_review, sync_now. All act as me('mcp') through watson.core.
+resolve_review, sync_now, add_meeting_notes, new_meeting_ids, list_meetings,
+get_meeting. The claude.ai side (Project instructions, 8:00 overview, Claude
+Meetings routine) is in `docs/claude-ai.md`: edit there, paste into claude.ai. All act as me('mcp') through watson.core.
 
 Auth (OAuth 2.1, `watson/core/oauth.py`):
 - Discovery: `/.well-known/oauth-protected-resource` and
