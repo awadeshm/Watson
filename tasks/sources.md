@@ -6,11 +6,12 @@
 ## Blocked
 
 ## Deferred
-- [ ] Gmail source adapter for several Workspace accounts · reason: after v1
-  - Meeting emails already come in through the Google accounts source; this is for tasks in ordinary mail
+- [ ] Tasks from ordinary emails (requests and to-dos in Gmail, not only meeting notes) · reason: after v1
 - [ ] WhatsApp source adapter reading the local Desktop database read-only · reason: after v1
 
 ## Done
+- [x] Gmail source adapter for several Workspace accounts · done: 2026-11-29
+  - Covered by the Google accounts source: several accounts connected in Settings, meeting-notes emails read
 - [x] Google accounts source: connect in Settings (read-only Gmail, Drive, Calendar via the email-eddie Cloud project); Gemini docs and meeting emails -> meeting pipeline; calendar flags meetings with missing notes · priority: high · done: 2026-11-29
 - [x] Meeting notes as a task source: core pipeline, Meetings page, intake via Claude (MCP) · priority: high · done: 2026-11-29
   - AI extracts action items, owner (me / other / unclear -> Review), project (else Inbox); same meeting from several sources is grouped and deduped
