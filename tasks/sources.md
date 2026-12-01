@@ -1,6 +1,4 @@
 ## In progress
-- [ ] claude.ai routine that sends new Claude Meetings to Watson · priority: high
-  - Prompt ready in docs/claude-ai.md (section 3), using the new MCP tool new_meeting_ids; Awadesh creates the scheduled task in claude.ai
 
 ## To do
 
@@ -11,6 +9,8 @@
 - [ ] WhatsApp source adapter reading the local Desktop database read-only · reason: after v1
 
 ## Done
+- [x] claude.ai routine that sends new Claude Meetings to Watson · priority: high · done: 2026-12-01
+  - Scheduled task in the claude.ai Watson project; prompt in docs/claude-ai.md
 - [x] Gmail source adapter for several Workspace accounts · done: 2026-11-29
   - Covered by the Google accounts source: several accounts connected in Settings, meeting-notes emails read
 - [x] Google accounts source: connect in Settings (read-only Gmail, Drive, Calendar via the email-eddie Cloud project); Gemini docs and meeting emails -> meeting pipeline; calendar flags meetings with missing notes · priority: high · done: 2026-11-29

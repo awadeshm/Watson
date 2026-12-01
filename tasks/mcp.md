@@ -1,6 +1,4 @@
 ## In progress
-- [ ] Schedule the 8:00 IST morning overview from get_open_work and review_queue, including source errors · priority: high
-  - Prompt ready in docs/claude-ai.md (section 2); Awadesh creates the scheduled task in claude.ai
 
 ## To do
 
@@ -9,6 +7,8 @@
 ## Deferred
 
 ## Done
+- [x] Schedule the 8:00 IST morning overview from get_open_work and review_queue, including source errors · priority: high · done: 2026-12-01
+  - Scheduled task in the claude.ai Watson project; prompt in docs/claude-ai.md
 - [x] Write the instructions for the claude.ai Project "Watson" · priority: high · done: 2026-12-01
   - docs/claude-ai.md (section 1), to paste into the Project
 - [x] Build the MCP server at watson-mcp.awade.sh/mcp with OAuth for the claude.ai connector · priority: high · done: 2026-11-29
