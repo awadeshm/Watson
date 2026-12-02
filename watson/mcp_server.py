@@ -143,6 +143,11 @@ def get_open_work(project: str | None = None) -> dict:
         out["projects"] = [_project(p) for p in projects.list_projects(conn) if not pid or p["id"] == pid]
         out["review_queue"] = len(reviews.list_reviews(conn))
         out["source_errors"] = agenda.health(conn)
+        tok = agenda.claude_token()
+        if tok["warn"] and users.is_owner(me_email):
+            out["source_errors"].append({"source": "Watson's Claude token", "error": (
+                f"expires {tok['expires']}, renew it (steps in Watson Settings → General)" if tok["set"]
+                else "not set, so Watson's AI may stop working (steps in Watson Settings → General)")})
         from watson.sources import calendar
         missing = calendar.missing_notes(conn)
         if missing and not pid:

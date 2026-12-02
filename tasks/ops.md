@@ -5,11 +5,12 @@
 ## Blocked
 
 ## Deferred
-- [ ] Renew Watson's Claude token (claude setup-token -> CLAUDE_CODE_OAUTH_TOKEN in .env) · priority: high · due: 2027-11-20 · reason: token from 2026-12-02 lasts about a year
 - [ ] Add and remove people in the Cloudflare Access policy from Watson's Settings · priority: low · reason: Sanchit added by hand; revisit when more people join
   - Today a new person goes in both Settings → People and the Access policy by hand
 
 ## Done
+- [x] Renew Watson's Claude token (claude setup-token -> CLAUDE_CODE_OAUTH_TOKEN in .env) · reason: cancelled · done: 2026-12-02
+  - Replaced by a reminder in Watson Settings → General (steps there, banner 30 days before expiry)
 - [x] Add a GitHub push webhook so repo changes sync within seconds · priority: low · done: 2026-12-02
   - Org webhooks on 8apps-co, simplifys-com, SaaSInsights, neo42-co + repo webhook on awadeshm/Watson, added by Watson; covered repos polled hourly
 - [x] Give Watson's AI a long-lived Claude token (claude setup-token -> CLAUDE_CODE_OAUTH_TOKEN in .env) before the Mac Mini sign-in ends · priority: urgent · done: 2026-12-02

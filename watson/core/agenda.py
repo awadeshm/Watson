@@ -1,4 +1,5 @@
 """Time-based views shared by the board (Today / This week) and MCP tools."""
+import os
 import sqlite3
 from datetime import date, timedelta
 
@@ -28,6 +29,24 @@ def agenda(conn: sqlite3.Connection, days: int = 7, project_id: int | None = Non
                                        *tasks.sort_key(x)))
     return {"today": t, "week_end": week_end, **buckets,
             "blocked": [x for x in open_tasks if x["status"] == "blocked"]}
+
+
+TOKEN_DAYS, TOKEN_WARN_DAYS = 365, 30
+
+
+def claude_token() -> dict:
+    """Watson's AI runs on CLAUDE_CODE_OAUTH_TOKEN (claude setup-token, about a year).
+    WATSON_CLAUDE_TOKEN_DATE (YYYY-MM-DD, in .env) is when it was made. `warn` from
+    30 days before it expires: Settings → General and a banner remind me to renew."""
+    since = os.environ.get("WATSON_CLAUDE_TOKEN_DATE") or None
+    out = {"set": bool(os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")), "since": since, "expires": None, "days_left": None}
+    try:
+        expires = date.fromisoformat(since) + timedelta(days=TOKEN_DAYS)
+        out.update(expires=expires.isoformat(), days_left=(expires - date.fromisoformat(today())).days)
+    except (TypeError, ValueError):
+        pass
+    out["warn"] = not out["set"] or (out["days_left"] is not None and out["days_left"] <= TOKEN_WARN_DAYS)
+    return out
 
 
 def health(conn: sqlite3.Connection) -> list[dict]:

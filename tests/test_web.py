@@ -91,8 +91,9 @@ def test_board_requires_owner_access_jwt(client, monkeypatch):
     assert get(token(email="someone@else.com")) == 403
 
 
-def test_mcp_host_only_serves_mcp_paths(client):
+def test_mcp_host_only_serves_mcp_paths(client, monkeypatch):
     c, _, _ = client
+    monkeypatch.delenv("WATSON_GITHUB_WEBHOOK_SECRET", raising=False)
     h = {"Host": "watson-mcp.awade.sh", "Cf-Ray": "x"}
     assert c.get("/today", headers=h).status_code == 404
     assert c.post("/api/sync", headers={**h, **H}).status_code == 404
@@ -211,3 +212,16 @@ def test_github_push_syncs_only_that_repo(client, monkeypatch):
     assert pushed == ["github.com/8apps-co/pdfEddie"]
     assert c.post("/hooks/github", content=body, headers={**h, "X-GitHub-Event": "push",
                   "X-Hub-Signature-256": "sha256=bad"}).status_code == 401
+
+
+def test_claude_token_reminder(client, monkeypatch):
+    from watson import mcp_server
+    c, _, _ = client
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "x")
+    monkeypatch.setenv("WATSON_CLAUDE_TOKEN_DATE", db.today())
+    page = c.get("/settings/general").text
+    assert "Active" in page and "claude setup-token" in page
+    assert "How to renew" not in c.get("/today").text
+    from datetime import date, timedelta
+    monkeypatch.setenv("WATSON_CLAUDE_TOKEN_DATE", (date.fromisoformat(db.today()) - timedelta(days=350)).isoformat())
+    assert "How to renew" in c.get("/today").text and "Renew soon" in c.get("/settings/general").text

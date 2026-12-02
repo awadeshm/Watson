@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Watson">
 <title>{% block title %}Watson{% endblock %} · Watson</title>
-<link rel="stylesheet" href="/static/app.css?v=27">
+<link rel="stylesheet" href="/static/app.css?v=28">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2318181b'/><text x='16' y='22.5' font-size='17' font-family='-apple-system,Helvetica,sans-serif' font-weight='700' text-anchor='middle' fill='white'>W</text></svg>">
 <script src="/static/app.js?v=9" defer></script>
 </head>
@@ -52,6 +52,13 @@
       Showing data from the last good sync ({{ h.last_success_at | ago or 'never' }}). {% if is_owner %}<a class="font-medium underline" href="/settings/activity">Details</a>{% endif %}</div>
   </div>
   {% endfor %}
+  {% if claude_token and claude_token.warn and active != 'settings' %}
+  <div class="mb-5 flex items-start gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/20">
+    {{ icon('alert', 'mt-0.5 size-4 shrink-0') }}
+    <div>{% if claude_token.set %}Watson's Claude token expires {{ claude_token.expires }} ({{ claude_token.days_left }} days).{% else %}Watson has no Claude token set, so its AI may stop working.{% endif %}
+      <a class="font-medium underline" href="/settings/general">How to renew</a></div>
+  </div>
+  {% endif %}
   {% block content %}{% endblock %}
 </main>
 

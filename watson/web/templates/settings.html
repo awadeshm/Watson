@@ -121,5 +121,27 @@
         <div><dt class="text-xs muted">Auto-archive</dt><dd>{{ 'Done tasks after ' ~ automation.archive_days ~ ' days' if automation.archive_days else 'Off' }}</dd></div>
               </dl>
     </section>
+
+    {% set tok = claude_token %}
+    <section class="mt-6">
+      {% call section_head("Watson's Claude token", "Watson's AI (meeting notes, repos without TASKS.md, matching tasks) runs on a long-lived token from your Claude subscription, not an API key. It lasts about a year.") %}{% endcall %}
+      <div class="surface p-3.5 text-sm">
+        <p class="flex flex-wrap items-center gap-2">
+          {% if not tok.set %}<span class="chip bg-red-50! text-red-700! dark:bg-red-500/10! dark:text-red-300!">Not set</span>
+          {% elif tok.warn %}<span class="chip bg-amber-50! text-amber-800! dark:bg-amber-500/10! dark:text-amber-200!">Renew soon</span>
+          {% else %}<span class="chip bg-emerald-50! text-emerald-700! dark:bg-emerald-500/10! dark:text-emerald-300!">Active</span>{% endif %}
+          {% if tok.since %}<span>Created {{ tok.since }} · expires about {{ tok.expires }} ({{ tok.days_left }} days left)</span>
+          {% elif tok.set %}<span class="muted">Creation date unknown: set WATSON_CLAUDE_TOKEN_DATE in .env</span>{% endif %}
+        </p>
+        <p class="mt-1 text-xs muted">A reminder appears on every page 30 days before it expires.</p>
+        <p class="mt-4 font-medium">To renew, on the Mac Mini:</p>
+        <ol class="mt-1.5 list-decimal space-y-2 pl-5">
+          <li>In your own Terminal (not in a Claude chat, so the token isn't shared), run <code class="rounded bg-zinc-100 px-1 dark:bg-white/10">claude setup-token</code> and sign in with the Claude account that has the subscription. It prints a token starting <code class="rounded bg-zinc-100 px-1 dark:bg-white/10">sk-ant-oat</code>.</li>
+          <li>Open <code class="rounded bg-zinc-100 px-1 dark:bg-white/10">nano ~/krankykoder/watson/.env</code> and replace the value in the <code class="rounded bg-zinc-100 px-1 dark:bg-white/10">CLAUDE_CODE_OAUTH_TOKEN=</code> line with the new token. Set <code class="rounded bg-zinc-100 px-1 dark:bg-white/10">WATSON_CLAUDE_TOKEN_DATE=</code> to today's date (YYYY-MM-DD). Save with Ctrl+O, Enter, Ctrl+X.</li>
+          <li>Restart Watson: <code class="rounded bg-zinc-100 px-1 dark:bg-white/10">launchctl kickstart -k gui/$(id -u)/com.watson.service</code></li>
+          <li>Check: this section shows Active with the new date. Never use an <code class="rounded bg-zinc-100 px-1 dark:bg-white/10">ANTHROPIC_API_KEY</code> instead; that bills the API.</li>
+        </ol>
+      </div>
+    </section>
   {% endif %}
 {% endblock %}

@@ -91,6 +91,7 @@ def page(request: Request, conn: sqlite3.Connection, name: str, **ctx) -> HTMLRe
     ctx.update(inbox_count=inbox.count(conn))
     scope = _scope(request, conn)
     ctx.update(scope=scope, scope_projects=projects.list_projects(conn), scoped=name in ("today", "board", "list"))
+    ctx.update(claude_token=agenda.claude_token() if ctx["is_owner"] else None)
     ctx.update(request=request, health=agenda.health(conn),
                review_count=len(reviews.list_reviews(conn)), active=ctx.get("active", name))
     response = templates.TemplateResponse(request, f"{name}.html", ctx)
