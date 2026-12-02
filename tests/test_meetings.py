@@ -100,3 +100,38 @@ def test_meeting_sources_are_not_polled(conn):
     from watson.sources import sync
     meetings._create_meeting(conn, {"title": "x", "date": "2026-11-28", "start_time": None, "attendees": []})
     assert sync.sync_all(conn) == []  # pdfEddie has no repos; the meeting source isn't synced
+
+
+def test_minutes_written_from_all_notes_and_my_edits_kept(conn, monkeypatch):
+    prompts = []
+    responses = [extraction(items=[item("Send the build to QA")]), extraction(same=1)]
+
+    def ask(prompt, schema, **kw):
+        if schema is meetings.MINUTES_SCHEMA:
+            prompts.append(prompt)
+            return {"minutes": f"Minutes of meeting: pdfEddie weekly\nversion {len(prompts)}"}
+        return responses.pop(0) if schema is meetings.EXTRACT_SCHEMA else {"matches": []}
+    monkeypatch.setattr(ai, "ask_json", ask)
+
+    n1 = meetings.ingest(conn, "gemini", "Gemini notes: Awadesh sends the build to QA", external_id="d1")
+    mid = meetings.process_note(conn, n1["id"])["meeting_id"]
+    assert meetings.write_pending_minutes(conn) == [{"meeting": "pdfEddie weekly", "status": "done"}]
+    assert meetings.get_meeting(conn, mid)["minutes"].endswith("version 1")
+    assert "Gemini notes" in prompts[0] and "Date:" in prompts[0]
+
+    # a second copy of the notes: rewritten with both copies
+    n2 = meetings.ingest(conn, "claude", "Claude summary: the build goes to QA Monday", external_id="c1")
+    meetings.process_note(conn, n2["id"])
+    meetings.write_pending_minutes(conn)
+    assert "Gemini notes" in prompts[1] and "Claude summary" in prompts[1]
+
+    # my edit stays when more notes arrive; Rewrite replaces it
+    meetings.save_minutes(conn, me("t"), mid, "My minutes")
+    with conn:
+        conn.execute("UPDATE meetings SET minutes_status = 'pending' WHERE id = ? AND minutes_edited = 0", (mid,))
+    assert meetings.write_pending_minutes(conn) == []
+    assert meetings.get_meeting(conn, mid)["minutes"] == "My minutes"
+    meetings.rewrite_minutes(conn, mid)
+    meetings.write_pending_minutes(conn)
+    m = meetings.get_meeting(conn, mid)
+    assert m["minutes"].endswith("version 3") and not m["minutes_edited"]

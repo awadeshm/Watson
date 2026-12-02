@@ -217,6 +217,13 @@ and project key (else Inbox). Each meeting has its own `sources` row (kind
 `meeting`, not polled) and items go through `matching.reconcile(removals=False)`,
 so repeats and tasks already tracked in that project are matched, not duplicated.
 Failed notes retry up to 3 times. Board: Meetings (read-only list + detail).
+Minutes (MoM, migration 015): after notes are processed the meeting gets `minutes_status
+= pending`; the scheduler (`meetings.write_pending_minutes`, 3 per pass) writes shareable
+plain-text minutes from ALL its notes in one AI call (title, date, attendees, summary,
+discussion, decisions, action items with owners, next steps; no task IDs). The meeting
+page shows them editable (Save edits -> `minutes_edited`, never overwritten by new notes;
+Rewrite re-queues), with Copy and Email… (mailto: I pick the recipients). MCP get_meeting
+returns `minutes`; Claude drafts the email, never sends it.
 
 ### Google accounts (`sources/google.py`, `sources/calendar.py`)
 

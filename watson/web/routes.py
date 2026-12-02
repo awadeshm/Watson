@@ -508,6 +508,24 @@ async def api_dismiss_event(event_id: int, request: Request, conn=Depends(get_co
     return {"message": "Skipped this series" if series else "Marked as no notes needed"}
 
 
+@api.post("/meetings/{meeting_id}/minutes")
+async def api_save_minutes(meeting_id: int, request: Request, conn=Depends(get_conn)):
+    from watson.sources import meetings
+    text = (await request.json()).get("minutes", "")
+    if not text.strip():
+        raise HTTPException(400, "Minutes can't be empty")
+    _call(meetings.save_minutes, conn, ME, meeting_id, text)
+    return {"message": "Minutes saved"}
+
+
+@api.post("/meetings/{meeting_id}/minutes/rewrite")
+def api_rewrite_minutes(meeting_id: int, conn=Depends(get_conn)):
+    from watson.sources import meetings
+    _call(meetings.rewrite_minutes, conn, meeting_id)
+    _sync_soon()
+    return {"message": "Rewriting the minutes (a minute or two)"}
+
+
 @api.post("/meetings/notes/{note_id}/retry")
 def api_retry_note(note_id: int, conn=Depends(get_conn)):
     from watson.sources import meetings

@@ -11,6 +11,26 @@
   <div class="min-w-0 space-y-4">
     {% if m.summary %}<p class="surface p-3.5 text-sm leading-relaxed">{{ m.summary }}</p>{% endif %}
     <div>
+      <div class="mb-2 flex flex-wrap items-center gap-2">
+        <h2 class="section-title my-0!">Minutes</h2>
+        {% if m.minutes_edited %}<span class="chip">edited by you</span>{% endif %}
+        <span class="flex-1"></span>
+        {% if m.minutes %}
+        <button class="btn h-8 text-xs" type="button" data-copy="#minutes-text">Copy</button>
+        <a class="btn h-8 text-xs" href="mailto:?subject={{ ('Minutes: ' ~ m.title ~ (' (' ~ m.date ~ ')' if m.date else ''))|urlencode }}&body={{ m.minutes|urlencode }}">Email…</a>
+        {% endif %}
+        {% if m.notes %}<button class="btn btn-ghost h-8 text-xs" data-post="/api/meetings/{{ m.id }}/minutes/rewrite"{% if m.minutes_edited %} data-confirm="Tap again: replaces your edits"{% endif %}>{{ 'Rewrite' if m.minutes else 'Write minutes' }}</button>{% endif %}
+      </div>
+      {% if m.minutes %}
+      <form data-edit data-endpoint="/api/meetings/{{ m.id }}/minutes" class="space-y-2">
+        <textarea id="minutes-text" name="minutes" class="input min-h-80 font-mono text-[13px] leading-relaxed" rows="18">{{ m.minutes }}</textarea>
+        <div class="flex items-center gap-2 text-xs muted"><button class="btn h-8 text-xs" type="submit">Save edits</button>
+          <span>Edit freely; new notes won't overwrite your edits. Email… opens your mail app with these minutes; you choose who gets them.</span></div>
+      </form>
+      {% elif m.minutes_status in ('pending', '') and m.notes %}<p class="surface p-3.5 text-sm muted">Writing the minutes… (a minute or two after the notes arrive)</p>
+      {% elif m.minutes_status == 'error' %}<p class="surface p-3.5 text-sm text-red-600 dark:text-red-400">Couldn't write the minutes: {{ m.minutes_error|truncate(160) }}</p>{% endif %}
+    </div>
+    <div>
       <h2 class="section-title mt-0!">Your tasks <span class="tabular-nums">{{ m.tasks|length }}</span></h2>
       {{ task_rows(m.tasks) }}
     </div>

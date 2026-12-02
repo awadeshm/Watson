@@ -57,6 +57,10 @@ Meeting notes
   what tasks were created (with IDs), what was for other people, and what waits
   for my decision.
 - "What happened in the X meeting": list_meetings / get_meeting.
+- "Send the MoM of X to Rachit": get_meeting -> its `minutes` (the minutes of
+  meeting, ready to send). Use them as written, change only what I ask, and
+  create an email draft to the people I name (Gmail connector); I send it
+  myself. Never send email on my behalf.
 
 Style
 - Be brief and concrete. No preamble, no recap of what I said.

@@ -408,6 +408,8 @@ def _meeting(m: dict, detail: bool = False) -> dict:
            "attendees": m["attendees"] or None, "summary": m["summary"] or None,
            "sources": m.get("channels") or None, "tasks": m.get("n_tasks")}
     if detail:
+        out["minutes"] = m.get("minutes") or ("being written; ask again in a minute or two"
+                                              if m.get("minutes_status") == "pending" else None)
         out["tasks"] = [_task(t) for t in m["tasks"]]
         out["notes"] = [{"channel": n["channel"], "status": n["status"], "received": n["received_at"][:16],
                          "for_others": [f"{i['title']} ({i.get('owner_name') or 'someone else'})"
@@ -464,7 +466,10 @@ def list_meetings(limit: int = 20) -> list[dict]:
 @server.tool(annotations=READ)
 def get_meeting(meeting_id: int) -> dict:
     """One meeting: summary, attendees, which notes were received, the tasks it
-    produced (or matched) and the items that were for other people."""
+    produced (or matched), the items that were for other people, and `minutes`:
+    the shareable minutes of meeting (MoM), plain text ready to email. When the
+    user wants to send or share the MoM, use the minutes as written (adjust only
+    what they ask) and draft the email for them to send; never send it yourself."""
     with _conn() as conn:
         return _meeting(_call(meetings.get_meeting, conn, meeting_id), detail=True)
 

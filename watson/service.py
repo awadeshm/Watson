@@ -57,6 +57,8 @@ def _scheduler() -> None:
             for r in meetings.process_pending(conn):
                 log.info("meeting notes %s: %s", r["note"], r.get("summary") or r["status"])
             calendar.link(conn)
+            for r in meetings.write_pending_minutes(conn):
+                log.info("minutes %s: %s", r["meeting"][:60], r.get("error") or r["status"])
         except Exception:
             log.exception("meeting notes pass failed")
         try:

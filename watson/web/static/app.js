@@ -202,6 +202,21 @@ document.addEventListener("input", e => {
   });
 });
 
+// -- Copy buttons: data-copy="#textarea" -------------------------------------
+
+document.addEventListener("click", async e => {
+  const btn = e.target.closest("[data-copy]");
+  if (!btn) return;
+  const el = document.querySelector(btn.dataset.copy);
+  try {
+    await navigator.clipboard.writeText(el.value ?? el.textContent);
+    toast("Copied");
+  } catch {
+    el.select?.();
+    toast("Press ⌘C to copy", true);
+  }
+});
+
 // -- Buttons: data-post="/api/..." data-body='{"decision":"keep"}' ------------
 
 document.addEventListener("click", async e => {
