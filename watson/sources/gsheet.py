@@ -99,6 +99,7 @@ def link(conn, actor: Actor, project_ref: str | int, url: str) -> dict:
     existing = conn.execute("SELECT id FROM sources WHERE kind = 'gsheet' AND locator = ? AND project_id = ?",
                             (locator, project["id"])).fetchone()
     if existing:
+        projects.update_source(conn, existing["id"], enabled=1)  # in case it was unlinked
         return projects.get_source(conn, existing["id"])
     accounts = [s["locator"] for s in projects.list_sources(conn, kind="google") if s["enabled"]]
     meta, account, errors = None, None, []

@@ -275,6 +275,9 @@ prefixed with the row ID); finished rows come in Done with the row's end date
 history. End dates are never due dates. reconcile: done items are matched exactly
 only (no AI); open ones go to the AI in batches of 60 against the project's other
 open tasks (cross-source dedup). Rows gone from the sheet -> removed_from_source review.
+Unlink (project page → Repos & sheets → Unlink, `projects.unlink_source`): the source
+is disabled (hidden, no syncs); its tasks that another enabled source also lists move
+to that source, the rest are deleted (tombstoned). Linking it again re-enables it.
 
 ### Assignee and Mine / All (migration 016)
 

@@ -118,7 +118,7 @@ def get_project(conn: sqlite3.Connection, ref: str | int) -> dict:
     if not row:
         raise WatsonError(f"No project {ref!r}")
     project = dict(row)
-    project["sources"] = list_sources(conn, project_id=project["id"])
+    project["sources"] = list_sources(conn, project_id=project["id"], enabled_only=True)
     return project
 
 
@@ -140,7 +140,7 @@ def list_projects(conn: sqlite3.Connection, include_archived: bool = False) -> l
     ).fetchall()
     projects = [{k: (v or 0) if k.startswith("n_") else v for k, v in dict(r).items()} for r in rows]
     for p in projects:
-        p["sources"] = list_sources(conn, project_id=p["id"])
+        p["sources"] = list_sources(conn, project_id=p["id"], enabled_only=True)
     projects.sort(key=lambda p: (p["status"] != "active", PRIORITY_RANK[p["priority"]], p["name"].lower()))
     return projects
 
@@ -262,7 +262,9 @@ def link_repo(conn: sqlite3.Connection, actor: Actor, project_ref: str | int, re
         (locator, project_id),
     ).fetchone()
     if existing:
-        return _source_dict(existing)
+        if not existing["enabled"]:  # linked again after an unlink
+            update_source(conn, existing["id"], enabled=1)
+        return get_source(conn, existing["id"])
     with transaction(conn):
         cur = conn.execute(
             "INSERT INTO sources (kind, locator, name, project_id, config, created_at)"
@@ -272,6 +274,37 @@ def link_repo(conn: sqlite3.Connection, actor: Actor, project_ref: str | int, re
         activity.log(conn, actor, "source", cur.lastrowid, "link",
                      {"project_id": [None, project_id], "locator": [None, locator]})
     return get_source(conn, cur.lastrowid)
+
+
+def unlink_source(conn: sqlite3.Connection, actor: Actor, source_id: int) -> dict:
+    """Take a repo / sheet off its project (my decision). The source stops syncing.
+    Its tasks that another linked source also lists move to that source; tasks only
+    it listed are deleted (tasks.delete_task: hidden, restorable). Returns counts."""
+    from watson.core import tasks
+    src = get_source(conn, source_id)
+    if not src["project_id"] or not src["enabled"]:
+        raise WatsonError("That source isn't linked to a project")
+    moved = deleted = 0
+    for r in conn.execute("SELECT t.id, t.source_id, (SELECT l2.source_id FROM task_links l2 JOIN sources s2"
+                          " ON s2.id = l2.source_id WHERE l2.task_id = t.id AND l2.source_id != ? AND s2.enabled = 1"
+                          " LIMIT 1) AS other FROM task_links l JOIN tasks t ON t.id = l.task_id"
+                          " WHERE l.source_id = ? AND t.deleted_at IS NULL", (source_id, source_id)).fetchall():
+        if r["other"]:
+            if r["source_id"] == source_id:
+                with transaction(conn):
+                    conn.execute("UPDATE tasks SET source_id = ? WHERE id = ?", (r["other"], r["id"]))
+            moved += 1
+        else:
+            tasks.delete_task(conn, actor, r["id"])
+            deleted += 1
+    with transaction(conn):
+        conn.execute("UPDATE sources SET enabled = 0 WHERE id = ?", (source_id,))
+        conn.execute("UPDATE reviews SET status = 'resolved', resolution = 'unlinked', resolved_at = ?"
+                     " WHERE source_id = ? AND status = 'open'", (now(), source_id))
+        activity.log(conn, actor, "source", source_id, "unlink",
+                     {"project_id": [src["project_id"], None], "locator": [src["locator"], None]},
+                     note=f"{moved} tasks kept via other sources, {deleted} deleted")
+    return {"source": src["name"], "kept": moved, "deleted": deleted}
 
 
 def get_source(conn: sqlite3.Connection, source_id: int) -> dict:

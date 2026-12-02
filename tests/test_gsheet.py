@@ -157,3 +157,22 @@ def test_deleted_task_stays_deleted_through_syncs(env):
     assert next(p for p in projects.list_projects(conn) if p["key"] == "RATS")["n_todo"] == 1
     with pytest.raises(WatsonError, match="Only a person"):
         tasks.delete_task(conn, watson("gsheet"), "RATS-2")
+
+
+def test_unlink_keeps_tasks_other_sources_list_and_deletes_the_rest(env):
+    conn, drive, calls = env
+    src = gsheet.link(conn, me("t"), "RATS", URL)
+    drive.set("R1,a,Only in the sheet,,,ToDo\nR2,a,Also elsewhere,,,ToDo\n")
+    sync.sync_source(conn, src["id"])
+    other = projects.link_repo(conn, me("t"), "RATS", "acme/ratsense")
+    t2 = next(t for t in tasks.list_tasks(conn, project="RATS") if t["title"] == "R2: Also elsewhere")
+    with conn:
+        conn.execute("INSERT INTO task_links (ref, source_title, source_status, fingerprint, raw, url, last_seen_at,"
+                     " task_id, source_id, first_seen_at) VALUES ('TASKS.md','x','todo','f','{}',NULL,'t',?,?,'t')",
+                     (t2["id"], other["id"]))
+    r = projects.unlink_source(conn, me("t"), src["id"])
+    assert (r["kept"], r["deleted"]) == (1, 1)
+    left = tasks.list_tasks(conn, project="RATS")
+    assert [t["title"] for t in left] == ["R2: Also elsewhere"] and left[0]["source_id"] == other["id"]
+    assert src["id"] not in [s["id"] for s in projects.get_project(conn, "RATS")["sources"]]
+    assert gsheet.link(conn, me("t"), "RATS", URL)["enabled"]  # can be linked again

@@ -471,6 +471,12 @@ async def api_delete_task(ref: str, request: Request, conn=Depends(get_conn)):
             **({"redirect": f"/projects/{t['project_slug']}"} if on_task_page else {})}
 
 
+@api.post("/sources/{source_id}/unlink")
+def api_unlink_source(source_id: int, conn=Depends(get_conn)):
+    r = _call(projects.unlink_source, conn, ME, source_id)
+    return {"message": f"Unlinked {r['source']}: {r['kept']} tasks kept (also in other sources), {r['deleted']} deleted"}
+
+
 @api.post("/inbox/suggest")
 def api_inbox_suggest(conn=Depends(get_conn)):
     from watson import ai

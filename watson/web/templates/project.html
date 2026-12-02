@@ -43,6 +43,7 @@
             <a class="font-medium hover:text-indigo-600" href="{{ s.config.url if s.kind == 'gsheet' else 'https://' ~ s.locator }}" target="_blank" rel="noopener">{{ s.name }}</a>{% if s.kind == 'gsheet' %}<span class="chip">Sheet</span>{% endif %}
             {% if s.last_error %}<span class="chip chip-overdue" title="{{ s.last_error }}">Error</span>{% endif %}
             <span class="ml-auto text-xs muted">checked {{ s.last_run_at | ago or 'never' }}</span>
+            <button class="btn btn-ghost h-7 text-xs" data-post="/api/sources/{{ s.id }}/unlink" data-confirm="Tap again: unlink, delete tasks only it has" title="Stop reading this source; its tasks that no other source lists are deleted">Unlink</button>
           </div>
           {% set st = s.config.task_files_status %}
           {% if st == 'none_found' %}<div class="mt-1 text-xs muted">No task files found (Watson looks again when files change, or add a TASKS.md)</div>
