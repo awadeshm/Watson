@@ -5,10 +5,10 @@
 ## Blocked
 
 ## Deferred
-- [ ] Add and remove people in the Cloudflare Access policy from Watson's Settings · priority: low · reason: Sanchit added by hand; revisit when more people join
-  - Today a new person goes in both Settings → People and the Access policy by hand
 
 ## Done
+- [x] Add and remove people in the Cloudflare Access policy from Watson's Settings · priority: low · done: 2026-12-02 · reason: cancelled
+  - Not adding more people; a new person still goes in Settings → People and the Access policy by hand
 - [x] Renew Watson's Claude token (claude setup-token -> CLAUDE_CODE_OAUTH_TOKEN in .env) · reason: cancelled · done: 2026-12-02
   - Replaced by a reminder in Watson Settings → General (steps there, banner 30 days before expiry)
 - [x] Add a GitHub push webhook so repo changes sync within seconds · priority: low · done: 2026-12-02
