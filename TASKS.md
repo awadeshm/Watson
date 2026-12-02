@@ -1,7 +1,7 @@
 ---
 project: Watson
 repo: Watson
-updated: 2026-12-01
+updated: 2026-12-02
 task_files:
   - tasks/mcp.md: MCP server, claude.ai connector and morning overview
   - tasks/sources.md: New source adapters (Gmail, Drive, WhatsApp)

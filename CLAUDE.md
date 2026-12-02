@@ -298,7 +298,8 @@ started, finished, blocked or dropped.
   (awadesh@simplifys.com, sanchit@neo42.co). A new person goes in both the
   policy and Settings → People; they get the board and can connect their own
   Claude (MCP consent page). Removing someone in Settings also revokes their
-  Claude connections. Session 1 week. Login: one-time PIN (Google IdP can be added later
+  Claude connections. Session 1 week. Login: one-time PIN only (app Login methods: One-time PIN, instant
+  authentication, so no provider chooser) (Google IdP can be added later
   without app changes). The app re-verifies the `Cf-Access-Jwt-Assertion` JWT
   (signature via team JWKS, `aud`, `iss`, owner or board-user email); config in `.env`:
   `WATSON_ACCESS_TEAM_DOMAIN`, `WATSON_ACCESS_AUD`, `WATSON_OWNER_EMAIL` (+ optional `WATSON_OWNER_NAME`, `WATSON_BOARD_USERS` seed).
