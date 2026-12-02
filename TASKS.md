@@ -17,6 +17,8 @@ task_files:
 ## Deferred
 
 ## Done
+- [x] Board and List merged into one Tasks view with a Board | List switch and shared filters · done: 2026-12-02
+- [x] Delete button on Board cards · done: 2026-12-02
 - [x] watson-tasks skill: one central TASKS.md format for every repo · done: 2026-12-01
 - [x] Header Sync syncs only the picked project · done: 2026-11-30
 - [x] Task tags (ios / android / web...): board, list, task page, MCP and TASKS.md `tags:` · done: 2026-11-30

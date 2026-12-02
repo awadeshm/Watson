@@ -225,9 +225,9 @@ document.addEventListener("click", async e => {
   e.preventDefault();
   if (btn.dataset.confirm && btn.dataset.armed !== "1") {
     btn.dataset.armed = "1";
-    btn.dataset.label = btn.textContent;
+    btn.dataset.label = btn.innerHTML;
     btn.textContent = btn.dataset.confirm;
-    setTimeout(() => { btn.dataset.armed = ""; btn.textContent = btn.dataset.label; }, 3000);
+    setTimeout(() => { btn.dataset.armed = ""; btn.innerHTML = btn.dataset.label; }, 3000);
     return;
   }
   btn.disabled = true;
@@ -235,7 +235,12 @@ document.addEventListener("click", async e => {
     const r = await api(btn.dataset.post, JSON.parse(btn.dataset.body || "{}"));
     toast(r.message || "Done");
     if (r.redirect) { setTimeout(() => (location.href = r.redirect), 400); return; }
-    if (r.remove) { btn.closest(r.remove)?.remove(); return; }
+    if (r.remove) {
+      const col = btn.closest(".col");
+      btn.closest(r.remove)?.remove();
+      if (col) col.querySelector(".count").textContent = col.querySelectorAll(".kcard").length;
+      return;
+    }
     const row = btn.closest("[data-remove-on-done]");
     if (row) row.remove(); else setTimeout(() => location.reload(), 500);
   } catch (err) {

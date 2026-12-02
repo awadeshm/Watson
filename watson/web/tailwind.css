@@ -105,8 +105,12 @@
           touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; }
   .kcard a, .kcard img { -webkit-user-drag: none; }
   .kcard.dragging { @apply opacity-30; }
+  .kcard { @apply relative; }
+  .kcard .kdel { @apply absolute top-1 right-1 hidden size-6 items-center justify-center rounded-md text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10; }
+  .kcard:hover .kdel, .kcard .kdel[data-armed="1"] { @apply flex; }
+  .kcard .kdel[data-armed="1"] { @apply w-auto px-1.5 text-[11px] font-medium text-red-600; }
   .kcard select { @apply mt-2 hidden h-8 text-xs; }
-  @media (hover: none) { .kcard select { @apply block; } .kcard { @apply cursor-default; } }
+  @media (hover: none) { .kcard select { @apply block; } .kcard { @apply cursor-default; } .kcard .kdel { @apply flex; } }
   /* tags */
   .chip.chip-tag { @apply bg-sky-50 text-sky-700 hover:bg-sky-100 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20; }
   .chip.chip-tag-on { @apply bg-sky-600 text-white hover:bg-sky-700 dark:bg-sky-500 dark:text-white; }

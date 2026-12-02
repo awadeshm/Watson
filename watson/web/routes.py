@@ -61,6 +61,14 @@ def _ist_date(ts: str | None) -> str:
 
 templates.env.filters["relday"] = _relative_day
 templates.env.filters["ist_date"] = _ist_date
+def _qs(filters: dict, **over) -> str:
+    """Query string for the tasks view: the current filters with some changed ('' drops one)."""
+    from urllib.parse import urlencode
+    q = {k: v for k, v in {**filters, **over}.items() if v}
+    return "?" + urlencode(q) if q else ""
+
+
+templates.env.globals["qs"] = _qs
 templates.env.filters["ago"] = lambda ts: (ts or "")[:16].replace("T", " ") + (" UTC" if ts else "")
 
 
@@ -99,9 +107,9 @@ def page(request: Request, conn: sqlite3.Connection, name: str, **ctx) -> HTMLRe
     from watson.core import inbox
     ctx.update(inbox_count=inbox.count(conn))
     scope = _scope(request, conn)
-    ctx.update(scope=scope, scope_projects=projects.list_projects(conn), scoped=name in ("today", "board", "list"))
+    ctx.update(scope=scope, scope_projects=projects.list_projects(conn), scoped=name in ("today", "tasks"))
     ctx.update(claude_token=agenda.claude_token() if ctx["is_owner"] else None,
-               who=_who(request), who_switch=name in ("today", "board", "list", "project"))
+               who=_who(request), who_switch=name in ("today", "tasks", "project"))
     ctx.update(request=request, health=agenda.health(conn),
                review_count=len(reviews.list_reviews(conn)), active=ctx.get("active", name))
     response = templates.TemplateResponse(request, f"{name}.html", ctx)
@@ -172,22 +180,8 @@ def _subtasks(conn, scope) -> dict[int, list[dict]]:
     return out
 
 
-@router.get("/board", response_class=HTMLResponse)
-def board_page(request: Request, tag: str = "", conn=Depends(get_conn)):
-    proj = _scope(request, conn)
-    pid = proj["id"] if proj else None
-    rows = tasks.list_tasks(conn, project=pid, include_closed=True, top_level=True, tag=tag or None,
-                            who=_who(request))
-    recent = (date.fromisoformat(db.today()) - timedelta(days=14)).isoformat()
-    columns = {s: [] for s in ("todo", "in_progress", "blocked", "deferred", "done")}
-    for t in rows:
-        if t["status"] == "done" and (t["completed_at"] or "") < recent:
-            continue  # Done column shows the last 14 days
-        if t["status"] in columns:
-            columns[t["status"]].append(t)
-    return page(request, conn, "board", columns=columns, project=proj, subs=_subtasks(conn, proj),
-                tags=tasks.tags_in_use(conn, pid), tag=next(iter(tasks.normalize_tags(tag)), ""))
-
+VIEW_COOKIE = "watson_view"
+BOARD_COLUMNS = ("todo", "in_progress", "blocked", "deferred", "done")
 
 SORTS = {
     "id": lambda t: (t["project_key"], t["number"]),
@@ -201,35 +195,85 @@ SORTS = {
 }
 
 
+@router.get("/board", response_class=HTMLResponse)
+def board_page(request: Request, conn=Depends(get_conn)):
+    return _tasks_view(request, conn, "board")
+
+
 @router.get("/list", response_class=HTMLResponse)
-def list_page(request: Request, status: str = "open", priority: str = "",
-              q: str = "", origin: str = "", sort: str = "", dir: str = "asc",
-              tag: str = "", conn=Depends(get_conn)):
-    statuses = {"open": None, "all": list(STATUSES), "closed": ["done", "archived"],
-                "review": None}.get(status, [status] if status in STATUSES else None)
+def list_page(request: Request, conn=Depends(get_conn)):
+    return _tasks_view(request, conn, "list")
+
+
+def _tasks_view(request: Request, conn, view: str) -> HTMLResponse:
+    """Tasks, as a Kanban board or a sortable list: one page, one set of filters (search,
+    status, priority, tag, origin, plus the header's project and Mine / All); the
+    Board | List switch keeps them. Board: open statuses + Done from the last 14 days."""
+    p = request.query_params
+    f = {k: (p.get(k) or "").strip() for k in ("status", "priority", "q", "origin", "sort", "tag")}
+    f["status"] = f["status"] or "open"
+    f["dir"] = "desc" if p.get("dir") == "desc" else "asc"
+    f["tag"] = f["tag"].lstrip("#").lower()
+    status = f["status"]
     scope = _scope(request, conn)
-    project = scope["slug"] if scope else ""
-    rows = tasks.list_tasks(conn, project=scope["id"] if scope else None, status=statuses,
-                            removed_only=status == "review", search=q or None,
-                            include_closed=status in ("all", "closed"), tag=tag or None, who=_who(request))
-    if priority:
-        rows = [t for t in rows if (t["priority"] or "none") == priority]
-    if origin:
-        rows = [t for t in rows if t["auto_detected"] == (origin == "auto")]
-    if sort in SORTS:
-        rows.sort(key=SORTS[sort], reverse=dir == "desc")
+    pid = scope["id"] if scope else None
+    board = view == "board"
+    if board:  # the board's columns are the statuses: Open shows them all
+        statuses = {"open": None, "all": None, "review": None, "closed": ["done"]}.get(
+            status, [status] if status in BOARD_COLUMNS else None)
+        include_closed = True
+    else:
+        statuses = {"open": None, "all": list(STATUSES), "closed": ["done", "archived"],
+                    "review": None}.get(status, [status] if status in STATUSES else None)
+        include_closed = status in ("all", "closed")
+    rows = tasks.list_tasks(conn, project=pid, status=statuses, removed_only=status == "review",
+                            search=f["q"] or None, include_closed=include_closed, tag=f["tag"] or None,
+                            who=_who(request))
+    if f["priority"]:
+        rows = [t for t in rows if (t["priority"] or "none") == f["priority"]]
+    if f["origin"]:
+        rows = [t for t in rows if t["auto_detected"] == (f["origin"] == "auto")]
+    if f["sort"] in SORTS:
+        rows.sort(key=SORTS[f["sort"]], reverse=f["dir"] == "desc")
     # Subtasks sit in their parent's panel; listed on their own only when the parent isn't.
     shown = {t["id"] for t in rows}
     rows = [t for t in rows if t["parent_id"] not in shown]
-    return page(request, conn, "list", rows=rows, subs=_subtasks(conn, scope),
-                tags=tasks.tags_in_use(conn, scope["id"] if scope else None), projects=projects.list_projects(conn),
-                f={"project": project, "status": status, "priority": priority, "q": q,
-                   "origin": origin, "sort": sort, "dir": dir, "tag": tag.strip().lstrip("#").lower()})
+    ctx = {}
+    if board:
+        recent = (date.fromisoformat(db.today()) - timedelta(days=14)).isoformat()
+        cols = [s for s in BOARD_COLUMNS if statuses is None or s in statuses]
+        columns = {s: [] for s in cols}
+        for t in rows:
+            if t["parent_id"]:
+                continue  # cards are top-level tasks
+            if t["status"] == "done" and status != "closed" and (t["completed_at"] or "") < recent:
+                continue  # Done column shows the last 14 days
+            if t["status"] in columns:
+                columns[t["status"]].append(t)
+        ctx["columns"] = columns
+        count = sum(len(c) for c in columns.values())
+    else:
+        count = len(rows)
+    filters = {k: v for k, v in f.items() if v and not (k == "status" and v == "open")
+               and not (k == "dir" and v == "asc")}
+    response = page(request, conn, "tasks", active="tasks", view=view, rows=rows, count=count, project=scope,
+                    subs=_subtasks(conn, scope), tags=tasks.tags_in_use(conn, pid), f=f, filters=filters, **ctx)
+    response.set_cookie(VIEW_COOKIE, view, max_age=365 * 86400, httponly=True, samesite="lax",
+                        secure="cf-ray" in request.headers)
+    return response
+
+
+@router.get("/tasks", include_in_schema=False)
+def tasks_page(request: Request):
+    """The nav's Tasks link: the view I used last."""
+    view = "list" if request.cookies.get(VIEW_COOKIE) == "list" else "board"
+    qs = request.url.query
+    return RedirectResponse(f"/{view}" + (f"?{qs}" if qs else ""), status_code=302)
 
 
 @router.get("/tasks/new", response_class=HTMLResponse)
 def new_task_page(request: Request, project: str = "", conn=Depends(get_conn)):
-    return page(request, conn, "task_new", active="list", projects=projects.list_projects(conn),
+    return page(request, conn, "task_new", active="tasks", projects=projects.list_projects(conn),
                 tag_suggestions=tasks.tags_in_use(conn),
                 project=project)
 
@@ -244,7 +288,7 @@ def task_page(ref: str, request: Request, conn=Depends(get_conn)):
         " WHERE l.task_id = ?", (task["id"],))]
     subtasks = [] if task["parent_id"] else tasks.list_tasks(conn, parent=task["id"], include_closed=True)
     subtasks = sorted((s for s in subtasks if s["status"] != "archived"), key=lambda s: s["number"])
-    return page(request, conn, "task", active="list", task=task, links=links, subtasks=subtasks,
+    return page(request, conn, "task", active="tasks", task=task, links=links, subtasks=subtasks,
                 tag_suggestions=tasks.tags_in_use(conn, task["project_id"]) or tasks.tags_in_use(conn),
                 projects=projects.list_projects(conn),
                 log=activity.recent(conn, "task", task["id"], limit=30))

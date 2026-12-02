@@ -9,13 +9,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Watson">
 <title>{% block title %}Watson{% endblock %} · Watson</title>
-<link rel="stylesheet" href="/static/app.css?v=31">
+<link rel="stylesheet" href="/static/app.css?v=33">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2318181b'/><text x='16' y='22.5' font-size='17' font-family='-apple-system,Helvetica,sans-serif' font-weight='700' text-anchor='middle' fill='white'>W</text></svg>">
-<script src="/static/app.js?v=12" defer></script>
+<script src="/static/app.js?v=13" defer></script>
 </head>
 <body class="min-h-dvh">
-{% set nav = [('today', '/today', 'Today', 'sun'), ('inbox', '/inbox', 'Inbox', 'inbox'), ('board', '/board', 'Board', 'columns'),
-              ('list', '/list', 'List', 'list'), ('projects', '/projects', 'Projects', 'folder'),
+{% set nav = [('today', '/today', 'Today', 'sun'), ('inbox', '/inbox', 'Inbox', 'inbox'), ('tasks', '/tasks', 'Tasks', 'columns'),
+              ('projects', '/projects', 'Projects', 'folder'),
               ('meetings', '/meetings', 'Meetings', 'chat'), ('review', '/review', 'Review', 'checkcircle')] %}
 <header class="sticky top-0 z-30 border-b border-zinc-200/70 bg-zinc-50/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl dark:border-white/5 dark:bg-zinc-950/80">
   <div class="mx-auto flex h-14 {% block width %}max-w-[1600px]{% endblock %} items-center gap-4 px-4 sm:px-6 lg:px-8">
@@ -33,8 +33,8 @@
     <span class="flex-1 md:hidden"></span>
     {# Project scope for Today / Board / List; remembered across pages (cookie, set by the server) #}
     <select class="input h-8! w-auto! max-w-44 min-w-0 shrink text-sm {{ 'ring-indigo-300! bg-indigo-50/60! dark:bg-indigo-500/10!' if scope }}"
-            aria-label="Project" title="Show one project on Today, Board and List"
-            onchange="location.href = ({{ 'location.pathname' if scoped else "'/board'" }}) + '?project=' + encodeURIComponent(this.value)">
+            aria-label="Project" title="Show one project on Today and Tasks"
+            onchange="location.href = ({{ 'location.pathname' if scoped else "'/tasks'" }}) + '?project=' + encodeURIComponent(this.value)">
       <option value="">All projects</option>
       {% for p in scope_projects %}<option value="{{ p.slug }}" {{ 'selected' if scope and scope.id == p.id }}>{{ p.name }}</option>{% endfor %}
     </select>

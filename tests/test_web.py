@@ -225,3 +225,20 @@ def test_claude_token_reminder(client, monkeypatch):
     from datetime import date, timedelta
     monkeypatch.setenv("WATSON_CLAUDE_TOKEN_DATE", (date.fromisoformat(db.today()) - timedelta(days=350)).isoformat())
     assert "How to renew" in c.get("/today").text and "Renew soon" in c.get("/settings/general").text
+
+
+def test_board_and_list_are_one_view_with_shared_filters(client):
+    c, conn, t = client
+    tasks.add_task(conn, me("t"), "Write docs", project="pe", priority="low")
+    for view in ("board", "list"):
+        html = c.get(f"/{view}?q=ship&priority=high").text
+        assert "Ship it" in html and "Write docs" not in html, view
+        # the switch keeps the filters
+        other = "list" if view == "board" else "board"
+        assert f'href="/{other}?priority=high&amp;q=ship"' in html
+    assert "Write docs" in c.get("/board?priority=low").text
+    # Tasks in the nav opens the view used last
+    c.get("/list")
+    assert c.get("/tasks?q=x", follow_redirects=False).headers["location"] == "/list?q=x"
+    c.get("/board")
+    assert c.get("/tasks", follow_redirects=False).headers["location"] == "/board"

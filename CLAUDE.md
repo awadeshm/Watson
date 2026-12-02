@@ -427,8 +427,11 @@ Auth (OAuth 2.1, `watson/core/oauth.py`):
 Views: Today (overdue / due or planned today / in progress / this week /
 blocked), Inbox (my private Inbox: per-row "Move to…" moves at once, tick +
 "Move selected to…", "Suggest projects" = one AI call via `core/inbox.py`,
-suggestions only move on click), Board (Kanban, drag; long-press on touch; status menu on touch
-cards), List (filters + sortable columns), Projects (cards) and project page
+suggestions only move on click), Tasks (one page, `tasks.html` / `routes._tasks_view`, with a
+Board | List switch: `/board` Kanban (drag; long-press on touch; status menu and delete on touch
+cards, delete on hover elsewhere) and `/list` (sortable columns); both share the filters (search,
+status, priority, origin, tag pills, header project, Mine / All), the switch keeps them (`qs`
+helper), and the nav's `/tasks` opens the view used last (cookie `watson_view`)), Projects (cards) and project page
 (edit, link repos), Task detail (edit; fields I own are labelled "yours";
 source links; history), Needs review (Archive / Keep, Confirm task files,
 Merge duplicates), Activity (Settings → Activity & logs: changes + sync runs).
