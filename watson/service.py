@@ -204,4 +204,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    # Run the importable module, not this __main__ copy: the board's Sync button
+    # (routes -> `from watson import service`) must wake the scheduler that's running.
+    from watson import service as _service
+    _service.main()
