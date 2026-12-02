@@ -315,7 +315,7 @@ class WhatsAppAdapter(SourceAdapter):
 def _open_tasks(conn, source_id: int, jid: str) -> list[dict]:
     return [dict(r) for r in conn.execute(
         "SELECT DISTINCT t.id FROM task_links l JOIN tasks t ON t.id = l.task_id WHERE l.source_id = ? AND l.ref = ?"
-        " AND t.status NOT IN ('done', 'archived')", (source_id, f"whatsapp {jid}"))]
+        " AND t.status NOT IN ('done', 'archived') AND t.deleted_at IS NULL", (source_id, f"whatsapp {jid}"))]
 
 
 def _prompt(chat: dict, me_name: str, project: dict | None, earlier: str, new: str, open_tasks: list[dict],

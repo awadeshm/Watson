@@ -136,8 +136,10 @@ _SELECT = (
     " p.key AS project_key, p.icon AS project_icon, p.url AS project_url,"
     " p.type AS project_type, s.kind AS source_kind, s.name AS source_name,"
     " pt.number AS parent_number, pt.title AS parent_title,"
-    " (SELECT COUNT(*) FROM tasks c WHERE c.parent_id = t.id AND c.status != 'archived') AS n_subtasks,"
-    " (SELECT COUNT(*) FROM tasks c WHERE c.parent_id = t.id AND c.status = 'done') AS n_subtasks_done"
+    " (SELECT COUNT(*) FROM tasks c WHERE c.parent_id = t.id AND c.status != 'archived'"
+    "  AND c.deleted_at IS NULL) AS n_subtasks,"
+    " (SELECT COUNT(*) FROM tasks c WHERE c.parent_id = t.id AND c.status = 'done'"
+    "  AND c.deleted_at IS NULL) AS n_subtasks_done"
     " FROM tasks t LEFT JOIN projects p ON p.id = t.project_id"
     " LEFT JOIN tasks pt ON pt.id = t.parent_id"
     " LEFT JOIN sources s ON s.id = t.source_id"
@@ -153,17 +155,20 @@ def resolve_ref(conn: sqlite3.Connection, ref: str | int) -> int:
     if not m:
         raise WatsonError(f"{ref!r} isn't a task ID like PE-12")
     row = conn.execute("SELECT t.id FROM tasks t JOIN projects p ON p.id = t.project_id"
-                       " WHERE p.key = ? AND t.number = ?", (m[1], int(m[2]))).fetchone()
+                       " WHERE p.key = ? AND t.number = ? AND t.deleted_at IS NULL", (m[1], int(m[2]))).fetchone()
     row = row or conn.execute("SELECT task_id AS id FROM task_aliases WHERE ref = ?", (s,)).fetchone()
     if not row:
         raise WatsonError(f"No task {s}")
     return row["id"]
 
 
-def get_task(conn: sqlite3.Connection, ref: str | int) -> dict:
+def get_task(conn: sqlite3.Connection, ref: str | int, include_deleted: bool = False) -> dict:
+    """A task I may see. Deleted tasks behave as if absent (include_deleted: for sources' tombstones)."""
     from watson.core import users
     task_id = resolve_ref(conn, ref)
     cond, args = users.project_visible("p")
+    if not include_deleted:
+        cond += " AND t.deleted_at IS NULL"
     row = conn.execute(_SELECT + f" WHERE t.id = ? AND {cond}", (task_id, *args)).fetchone()
     if not row:
         raise WatsonError(f"No task {ref}")
@@ -187,7 +192,7 @@ def list_tasks(conn: sqlite3.Connection, project: str | int | None = None,
     who="mine": only tasks not assigned to anyone else (unassigned, or assigned to me)."""
     from watson.core import users
     cond, args = users.project_visible("p")
-    sql = _SELECT + f" WHERE {cond}"
+    sql = _SELECT + f" WHERE {cond} AND t.deleted_at IS NULL"
     if project is not None:
         sql, args = sql + " AND t.project_id = ?", [*args, get_project(conn, project)["id"]]
     if status:
@@ -239,7 +244,7 @@ def tags_in_use(conn: sqlite3.Connection, project: str | int | None = None) -> l
     from watson.core import users
     cond, args = users.project_visible("p")
     sql = ("SELECT j.value AS tag, COUNT(*) AS n FROM tasks t JOIN projects p ON p.id = t.project_id,"
-           f" json_each(t.tags) j WHERE t.status != 'archived' AND {cond}")
+           f" json_each(t.tags) j WHERE t.status != 'archived' AND t.deleted_at IS NULL AND {cond}")
     if project is not None:
         sql, args = sql + " AND t.project_id = ?", [*args, get_project(conn, project)["id"]]
     return [dict(r) for r in conn.execute(sql + " GROUP BY j.value ORDER BY n DESC, tag", args)]
@@ -369,6 +374,25 @@ def update_task(conn: sqlite3.Connection, actor: Actor, ref: str | int, run_id: 
     return applied
 
 
+def delete_task(conn: sqlite3.Connection, actor: Actor, ref: str | int) -> dict:
+    """I delete a task (and its subtasks): gone from every list and from Claude. The row
+    stays hidden, linked to its source, so the next sync doesn't recreate it."""
+    if not actor.is_me:
+        raise WatsonError("Only a person can delete tasks")
+    task = get_task(conn, ref)
+    ids = [task["id"], *(r["id"] for r in conn.execute(
+        "SELECT id FROM tasks WHERE parent_id = ? AND deleted_at IS NULL", (task["id"],)))]
+    ts = now()
+    with transaction(conn):
+        for tid in ids:
+            conn.execute("UPDATE tasks SET deleted_at = ?, updated_at = ? WHERE id = ?", (ts, ts, tid))
+            conn.execute("UPDATE reviews SET status = 'resolved', resolution = 'deleted', resolved_at = ?"
+                         " WHERE task_id = ? AND status = 'open'", (ts, tid))
+            activity.log(conn, actor, "task", tid, "delete", {"deleted": [None, True]},
+                         note=task["title"][:120] if tid == task["id"] else f"subtask of {task['ref']}")
+    return task
+
+
 def _same_text(a, b) -> bool:
     """Ignore case/whitespace-only differences from AI re-reads of the same source."""
     return (isinstance(a, str) and isinstance(b, str)
@@ -381,7 +405,7 @@ def auto_archive(conn: sqlite3.Connection, days: int) -> list[str]:
     if days <= 0:
         return []
     actor = Actor("watson", "auto-archive")
-    rows = conn.execute("SELECT id FROM tasks WHERE status = 'done' AND completed_at IS NOT NULL"
+    rows = conn.execute("SELECT id FROM tasks WHERE status = 'done' AND deleted_at IS NULL AND completed_at IS NOT NULL"
                         " AND completed_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)",
                         (f"-{int(days)} days",)).fetchall()
     archived = []

@@ -54,7 +54,8 @@ def reconcile(conn, actor: Actor, source: dict, items: list[SourceItem], run_id:
     """removals=False for append-only sources (meeting notes): an item missing from
     a later batch doesn't mean it left the source."""
     links = [dict(r) for r in conn.execute(
-        "SELECT l.*, t.status AS task_status FROM task_links l JOIN tasks t ON t.id = l.task_id"
+        "SELECT l.*, t.status AS task_status, t.deleted_at AS task_deleted FROM task_links l"
+        " JOIN tasks t ON t.id = l.task_id"
         " WHERE l.source_id = ? ORDER BY l.id", (source["id"],))]
     by_fp = defaultdict(list)
     for link in links:
@@ -93,6 +94,9 @@ def reconcile(conn, actor: Actor, source: dict, items: list[SourceItem], run_id:
                "ai_matched": ai_count}
     with transaction(conn):
         for item, task_id, link in matched:
+            if link and link["task_deleted"]:  # I deleted it: the source item stays ignored
+                _save_link(conn, task_id, source, item, link)
+                continue
             if _apply_match(conn, actor, source, item, task_id, link, run_id):
                 summary["updated"] += 1
             if tasks.get_task(conn, task_id)["removed_from_source"]:
@@ -113,7 +117,7 @@ def reconcile(conn, actor: Actor, source: dict, items: list[SourceItem], run_id:
             still_elsewhere = conn.execute(
                 "SELECT 1 FROM task_links WHERE task_id = ? AND present = 1 AND id != ?",
                 (link["task_id"], link["id"])).fetchone()
-            if not still_elsewhere and link["task_status"] != "archived":
+            if not still_elsewhere and link["task_status"] != "archived" and not link["task_deleted"]:
                 tasks.mark_removed_from_source(conn, actor, link["task_id"], run_id,
                                                detail={"ref": link["ref"],
                                                        "title": link["source_title"]})

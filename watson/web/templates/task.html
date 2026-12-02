@@ -75,6 +75,10 @@
         {% else %}<div class="px-4 py-3 muted">Added by hand {{ task.created_at | ago }}</div>{% endfor %}
       </div>
     {% endcall %}
+    <div class="flex items-center gap-3 pt-1">
+      <button class="btn btn-ghost h-8 text-xs text-red-600 dark:text-red-400" data-post="/api/tasks/{{ task.ref }}/delete" data-confirm="Tap again to delete{{ ' with its subtasks' if task.n_subtasks }}">{{ icon('trash', 'size-4') }}Delete task</button>
+      <span class="text-xs muted">Not needed or wrongly read? Delete removes it everywhere{% if task.auto_detected %}; {{ task.source_name or 'its source' }} won't bring it back{% endif %}.</span>
+    </div>
     {% call fold('History', log|length ~ ' changes') %}
       <ol class="surface">
         {% for a in log %}

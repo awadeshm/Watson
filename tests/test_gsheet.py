@@ -2,7 +2,7 @@ import pytest
 
 from watson import ai, db
 from watson.core import WatsonError, projects, reviews, tasks
-from watson.model import me
+from watson.model import me, watson
 from watson.sources import gsheet, sync
 
 FID = "1ApmuZhaqBS_zO4AAN-LU_anZFrMKB22kx7Jyx_FGOG0"
@@ -136,3 +136,24 @@ def test_mine_means_unassigned_or_assigned_to_me(env, monkeypatch):
     mine = {t["title"] for t in tasks.list_tasks(conn, project="RATS", who="mine")}
     assert mine == {"R1: Mine alone", "R2: Shared", "R4: Nobody"}
     assert len(tasks.list_tasks(conn, project="RATS")) == 4
+
+
+def test_deleted_task_stays_deleted_through_syncs(env):
+    conn, drive, calls = env
+    src = gsheet.link(conn, me("t"), "RATS", URL)
+    drive.set("R1,a,Wrongly read row,,,ToDo\nR2,a,Real task,,,ToDo\n")
+    sync.sync_source(conn, src["id"])
+    t = next(t for t in tasks.list_tasks(conn, project="RATS") if t["title"] == "R1: Wrongly read row")
+    tasks.delete_task(conn, me("t"), t["ref"])
+    with pytest.raises(WatsonError):
+        tasks.get_task(conn, t["ref"])
+    # the row changes and later disappears: no new task, no review
+    drive.set("R1,a,Wrongly read row,,,In-progress\nR2,a,Real task,,,ToDo\n")
+    sync.sync_source(conn, src["id"])
+    drive.set("R2,a,Real task,,,ToDo\n")
+    sync.sync_source(conn, src["id"])
+    assert [x["title"] for x in tasks.list_tasks(conn, project="RATS")] == ["R2: Real task"]
+    assert not [r for r in reviews.list_reviews(conn) if r["kind"] == "removed_from_source"]
+    assert next(p for p in projects.list_projects(conn) if p["key"] == "RATS")["n_todo"] == 1
+    with pytest.raises(WatsonError, match="Only a person"):
+        tasks.delete_task(conn, watson("gsheet"), "RATS-2")

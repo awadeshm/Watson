@@ -134,7 +134,13 @@ data/              gitignored: watson.db, repos/ (mirrors), logs/
   - Watson's rejected changes are dropped silently (they recur on every scan).
 - **Watson is the source of truth.** Repo task files (and later mail, notes,
   chats) are inputs; my decisions in Watson outrank anything a source says later.
-- **Never delete tasks.** A task missing from its source gets
+- **Watson never deletes tasks; only I do** (migration 017). Delete on the task
+  page, the List's trash button or MCP `delete_task` (`tasks.delete_task`, a person
+  only, subtasks too) sets `tasks.deleted_at`: hidden from every read (`get_task`,
+  `list_tasks`, refs, counts), open reviews resolved. The row and its `task_links`
+  stay as a tombstone: reconcile keeps matching the source item to it and does
+  nothing (no update, no "removed" review), so a sheet / repo / chat can't bring it
+  back. Restore = clear `deleted_at` (CLI/SQL). A task missing from its source gets
   `removed_from_source = 1` and a `removed_from_source` review: I choose Mark
   done, Keep open or Archive. Closing the task myself anywhere (done/archived)
   clears the review. A task already Done is only flagged. If it reappears in

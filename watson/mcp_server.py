@@ -46,6 +46,7 @@ server = MCPServer("Watson", instructions=INSTRUCTIONS, version="1.0")
 
 READ = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
+DELETE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False)
 
 
 @contextmanager
@@ -210,6 +211,18 @@ def search_tasks(query: str = "", project: str | None = None, include_done: bool
         rows = _call(tasks.list_tasks, conn, project=project, search=query.strip() or None, tag=tag,
                      include_closed=include_done, who="mine" if who == "mine" else None)
         return [_task(t) for t in rows[:50]]
+
+
+@server.tool(annotations=DELETE)
+def delete_task(task: str) -> dict:
+    """Delete a task the user says isn't needed or was read wrongly from a source
+    (with its subtasks). It disappears everywhere and its source won't recreate it.
+    Only when the user explicitly asks to delete that task; for "done" or "drop it for
+    now" use update_task (status done / deferred) instead. Confirm before deleting
+    more than one task."""
+    with _conn() as conn:
+        t = _call(tasks.delete_task, conn, ME, task)
+        return {"deleted": t["ref"], "title": t["title"]}
 
 
 @server.tool(annotations=READ)

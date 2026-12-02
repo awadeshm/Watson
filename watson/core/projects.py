@@ -133,7 +133,7 @@ def list_projects(conn: sqlite3.Connection, include_archived: bool = False) -> l
         " SUM(t.status IN ('todo','in_progress','blocked') AND t.due_date < ?)"
         "   AS n_overdue,"
         " SUM(t.removed_from_source = 1 AND t.status != 'archived') AS n_removed"
-        f" FROM projects p LEFT JOIN tasks t ON t.project_id = p.id WHERE {cond}"
+        f" FROM projects p LEFT JOIN tasks t ON t.project_id = p.id AND t.deleted_at IS NULL WHERE {cond}"
         + ("" if include_archived else " AND p.status != 'archived'")
         + " GROUP BY p.id",
         (today(), *args),

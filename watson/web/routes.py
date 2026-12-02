@@ -463,6 +463,14 @@ async def api_link_repo(ref: str, request: Request, conn=Depends(get_conn)):
     return {"locator": src["locator"]}
 
 
+@api.post("/tasks/{ref}/delete")
+async def api_delete_task(ref: str, request: Request, conn=Depends(get_conn)):
+    t = _call(tasks.delete_task, conn, ME, ref)
+    on_task_page = f"/tasks/{t['ref']}" in (request.headers.get("referer") or "")
+    return {"message": f"Deleted {t['ref']}", "remove": "[data-ref]",
+            **({"redirect": f"/projects/{t['project_slug']}"} if on_task_page else {})}
+
+
 @api.post("/inbox/suggest")
 def api_inbox_suggest(conn=Depends(get_conn)):
     from watson import ai

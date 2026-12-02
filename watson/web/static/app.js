@@ -234,6 +234,8 @@ document.addEventListener("click", async e => {
   try {
     const r = await api(btn.dataset.post, JSON.parse(btn.dataset.body || "{}"));
     toast(r.message || "Done");
+    if (r.redirect) { setTimeout(() => (location.href = r.redirect), 400); return; }
+    if (r.remove) { btn.closest(r.remove)?.remove(); return; }
     const row = btn.closest("[data-remove-on-done]");
     if (row) row.remove(); else setTimeout(() => location.reload(), 500);
   } catch (err) {

@@ -41,7 +41,7 @@
 </div>
 <div class="surface hidden overflow-x-auto md:block">
 <table class="tbl">
-  <thead><tr>{{ sorth('id', 'ID') }}{{ sorth('title', 'Task', 'w-full') }}{{ sorth('project', 'Project') }}{{ sorth('status', 'Status') }}{{ sorth('priority', 'Priority') }}{{ sorth('due', 'Due') }}{{ sorth('planned', 'Planned') }}{{ sorth('updated', 'Updated') }}</tr></thead>
+  <thead><tr>{{ sorth('id', 'ID') }}{{ sorth('title', 'Task', 'w-full') }}{{ sorth('project', 'Project') }}{{ sorth('status', 'Status') }}{{ sorth('priority', 'Priority') }}{{ sorth('due', 'Due') }}{{ sorth('planned', 'Planned') }}{{ sorth('updated', 'Updated') }}<th class="w-8"></th></tr></thead>
   <tbody>
   {% for t in rows %}
   <tr data-subs-host data-ref="{{ t.ref }}" {{ pri_attr(t) }}>
@@ -59,8 +59,9 @@
     <td class="whitespace-nowrap">{% if t.due_date %}<span class="chip {{ 'chip-overdue' if t.overdue else 'chip-due' }}">{{ t.due_date | relday }}</span>{% endif %}</td>
     <td class="whitespace-nowrap text-xs muted">{{ t.planned_date | relday }}</td>
     <td class="whitespace-nowrap text-xs muted">{{ t.updated_at[:10] }}</td>
+    <td><button class="btn btn-ghost size-7 px-0 text-zinc-400 hover:text-red-600" data-post="/api/tasks/{{ t.ref }}/delete" data-confirm="Delete?" title="Delete {{ t.ref }}" aria-label="Delete {{ t.ref }}">{{ icon('trash', 'size-4') }}</button></td>
   </tr>
-  {% else %}<tr><td colspan="8" class="py-10 text-center muted">No tasks match</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="9" class="py-10 text-center muted">No tasks match</td></tr>{% endfor %}
   </tbody>
 </table>
 </div>
