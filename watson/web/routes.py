@@ -270,7 +270,7 @@ def _code_hosts(conn) -> list[dict]:
     return out
 
 
-SETTINGS_TABS = {"people": "People & access", "google": "Google accounts", "code": "Code hosts",
+SETTINGS_TABS = {"people": "People & access", "google": "Google accounts", "whatsapp": "WhatsApp", "code": "Code hosts",
                  "claude": "Claude connectors", "activity": "Activity & logs", "general": "General"}
 
 
@@ -310,6 +310,17 @@ def settings_page(tab: str, request: Request, connected: str = "", error: str = 
         from watson.sources import emailtasks
         ctx.update(google_accounts=google_accounts, sync_minutes=service.SYNC_INTERVAL // 60,
                    email_stats={a["id"]: emailtasks.stats(conn, a["id"]) for a in google_accounts}, today=db.today())
+    elif tab == "whatsapp":
+        from watson.sources import whatsapp
+        st = whatsapp.status(conn)
+        watched = whatsapp.chats(conn)
+        ids = {c["jid"] for c in watched}
+        try:
+            available = [c for c in whatsapp.list_chats() if c["jid"] not in ids]
+        except WatsonError:
+            available = []
+        ctx.update(wa=st, watched=watched, available=available, sync_minutes=service.SYNC_INTERVAL // 60,
+                   all_projects=[p for p in projects.list_projects(conn) if not p["is_inbox"]])
     elif tab == "code":
         ctx.update(code_hosts=_code_hosts(conn))
     elif tab == "claude":
@@ -517,6 +528,36 @@ async def api_email_tasks(source_id: int, request: Request, conn=Depends(get_con
     if start:
         _sync_soon()
     return {"message": f"Email tasks on from {start}" if start else "Email tasks off"}
+
+
+def _owner_only():
+    from watson.core import users
+    if users.current() and not users.is_owner(users.current()):
+        raise HTTPException(403)
+
+
+@api.post("/whatsapp/watch")
+async def api_whatsapp_watch(request: Request, conn=Depends(get_conn)):
+    """Owner only: start reading a WhatsApp chat (from its start date)."""
+    from watson.sources import whatsapp
+    _owner_only()
+    b = await request.json()
+    c = _call(whatsapp.watch, conn, ME, b.get("jid", ""), b.get("since") or None, b.get("project") or None)
+    _sync_soon()
+    return {"message": f"Reading {c['name']} from {c['since']}"}
+
+
+@api.post("/whatsapp/chats/{chat_id}")
+async def api_whatsapp_chat(chat_id: int, request: Request, conn=Depends(get_conn)):
+    """Owner only: turn a chat off / on, change its start date or default project."""
+    from watson.sources import whatsapp
+    _owner_only()
+    b = await request.json()
+    c = _call(whatsapp.update_chat, conn, ME, chat_id, enabled=b.get("enabled"), since=b.get("since") or None,
+              project=b.get("project"))
+    if c["enabled"] and c["status"] == "pending":
+        _sync_soon()
+    return {"message": f"{c['name']}: {'reading' if c['enabled'] else 'stopped'}"}
 
 
 @api.post("/sync")

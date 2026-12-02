@@ -191,6 +191,17 @@ function setupCreateForm(form) {
   });
 }
 
+// -- Search boxes: <input data-filter="#list"> hides rows whose data-text doesn't match --
+
+document.addEventListener("input", e => {
+  const box = e.target.closest("[data-filter]");
+  if (!box) return;
+  const q = box.value.trim().toLowerCase();
+  document.querySelectorAll(`${box.dataset.filter} > [data-text]`).forEach(el => {
+    el.hidden = Boolean(q) && !el.dataset.text.includes(q);
+  });
+});
+
 // -- Buttons: data-post="/api/..." data-body='{"decision":"keep"}' ------------
 
 document.addEventListener("click", async e => {

@@ -1,11 +1,12 @@
 ## In progress
+- [ ] WhatsApp source: chats I pick in Settings → WhatsApp become tasks (WhatsApp Business on the Mac Mini, read-only via the copier) · priority: high
+  - Built and live; waiting for chats to be picked and the first runs checked
 
 ## To do
 
 ## Blocked
 
 ## Deferred
-- [ ] WhatsApp source adapter reading the local Desktop database read-only · reason: after v1
 
 ## Done
 - [x] Tasks from ordinary emails (requests and to-dos in Gmail, not only meeting notes) · priority: high · done: 2026-12-02

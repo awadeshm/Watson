@@ -21,6 +21,10 @@
         <span class="chip mb-1.5">From a meeting · owner unclear</span>
         <div class="text-[15px] font-medium">{{ r.payload.title }}</div>
         <div class="mt-1 text-xs muted"><a class="underline" href="/meetings/{{ r.payload.meeting_id }}">{{ r.payload.meeting_title }}</a>{% if r.payload.owner_name %} · mentioned: {{ r.payload.owner_name }}{% endif %}{% if r.payload.details %} · {{ r.payload.details|truncate(140) }}{% endif %}</div>
+      {% elif r.kind == 'whatsapp_item' %}
+        <span class="chip mb-1.5">From WhatsApp · owner unclear</span>
+        <div class="text-[15px] font-medium">{{ r.payload.title }}</div>
+        <div class="mt-1 text-xs muted">{{ r.payload.chat }}{% if r.payload.owner_name %} · mentioned: {{ r.payload.owner_name }}{% endif %}{% if r.payload.details %} · {{ r.payload.details|truncate(160) }}{% endif %}</div>
       {% elif r.kind == 'possible_duplicate' %}
         <span class="chip mb-1.5">Possible duplicate</span>
         <a href="/tasks/{{ r.task_ref }}" class="block text-[15px] font-medium hover:text-indigo-600">{{ r.task_title }}</a>
@@ -35,7 +39,7 @@
       {% elif r.kind == 'confirm_task_files' %}
         <button class="btn" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"reject"}'>Reject</button>
         <button class="btn btn-primary" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"confirm"}'>Confirm</button>
-      {% elif r.kind == 'meeting_item' %}
+      {% elif r.kind in ('meeting_item', 'whatsapp_item') %}
         <button class="btn" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"skip"}'>Skip</button>
         <button class="btn btn-primary" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"add"}'>Add as mine</button>
       {% elif r.kind == 'possible_duplicate' %}

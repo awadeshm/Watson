@@ -1,11 +1,12 @@
-"""Source adapter registry. Register new adapters (gmail, gdrive, whatsapp) here."""
+"""Source adapter registry. Register new adapters  here."""
 from watson.core import WatsonError
 from watson.core.projects import get_source
 from watson.sources.base import SourceAdapter
 from watson.sources.git import GitAdapter
 from watson.sources.google import GoogleAdapter
+from watson.sources.whatsapp import WhatsAppAdapter
 
-ADAPTERS: dict[str, SourceAdapter] = {a.kind: a for a in (GitAdapter(), GoogleAdapter())}
+ADAPTERS: dict[str, SourceAdapter] = {a.kind: a for a in (GitAdapter(), GoogleAdapter(), WhatsAppAdapter())}
 
 
 def adapter(kind: str) -> SourceAdapter:

@@ -87,6 +87,7 @@ def resolve(conn: sqlite3.Connection, actor: Actor, review_id: int, decision: st
     confirm_task_files:  'confirm' (store the file list) or 'reject'
     possible_duplicate:  'merge' or 'keep'
     meeting_item:        'add' (create the task, deduped) or 'skip' (owner was unclear)
+    whatsapp_item:       the same, for an item from a WhatsApp chat
     """
     from watson.core import tasks  # circular: tasks opens reviews
 
@@ -96,7 +97,7 @@ def resolve(conn: sqlite3.Connection, actor: Actor, review_id: int, decision: st
     valid = {"removed_from_source": {"done", "archive", "keep"},
              "confirm_task_files": {"confirm", "reject"},
              "possible_duplicate": {"merge", "keep"},
-             "meeting_item": {"add", "skip"}}.get(review["kind"], {"dismiss"})
+             "meeting_item": {"add", "skip"}, "whatsapp_item": {"add", "skip"}}.get(review["kind"], {"dismiss"})
     if decision not in valid:
         raise WatsonError(f"For {review['kind']} choose one of: {', '.join(sorted(valid))}")
     with transaction(conn):
@@ -112,6 +113,9 @@ def resolve(conn: sqlite3.Connection, actor: Actor, review_id: int, decision: st
         elif review["kind"] == "meeting_item":
             from watson.sources import meetings
             meetings.resolve_item(conn, actor, review, decision)
+        elif review["kind"] == "whatsapp_item":
+            from watson.sources import whatsapp
+            whatsapp.resolve_item(conn, actor, review, decision)
         conn.execute("UPDATE reviews SET status = 'resolved', resolution = ?, resolved_at = ?"
                      " WHERE id = ?", (decision, now(), review_id))
         activity.log(conn, actor, "review", review_id, "resolve",

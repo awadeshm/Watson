@@ -95,6 +95,61 @@
       </div>
     </section>
 
+  {% elif tab == 'whatsapp' %}
+    <section>
+      {% call section_head('WhatsApp', 'Read-only from WhatsApp on this Mac (linked to your phone). Only the chats you turn on are read, from their start date; nothing is ever sent. Read hourly: your action items become tasks, unclear ones wait in Needs review, items for others are skipped.') %}{% endcall %}
+      {% if not wa.readable %}<div class="rounded-xl bg-red-50 px-3.5 py-2 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-200 dark:ring-red-500/20">{{ wa.problem }}</div>
+      {% elif wa.source and wa.source.last_error %}<div class="rounded-xl bg-red-50 px-3.5 py-2 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-200 dark:ring-red-500/20">{{ wa.source.last_error }}</div>
+      {% else %}<p class="text-xs muted">{{ status(true) }} Latest snapshot from WhatsApp {{ wa.copied_at | ago if wa.copied_at else 'not yet' }} (copied hourly when something changed).</p>{% endif %}
+    </section>
+
+    <section>
+      {% call section_head('Chats Watson reads', 'Default project: tasks from the chat go there unless the message is clearly about another project.') %}{% endcall %}
+      <div class="surface divide-y divide-zinc-100 text-sm dark:divide-white/5">
+        {% for c in watched %}
+        <div class="flex flex-wrap items-center gap-2 px-3.5 py-2.5 {{ '' if c.enabled else 'opacity-60' }}">
+          {{ status(c.enabled and c.status != 'error') }}<span class="font-medium">{{ c.name }}</span>
+          <span class="chip">{{ 'Group' if c.is_group else 'Person' }}</span>
+          <span class="text-xs muted">{{ c.messages }} message{{ 's' if c.messages != 1 }} read · {{ c.tasks }} task{{ 's' if c.tasks != 1 }}{% if c.enabled and c.status == 'pending' %} · reading…{% endif %}</span>
+          <span class="flex-1"></span>
+          {% if c.enabled %}<button class="btn btn-ghost h-7 text-xs" data-post="/api/whatsapp/chats/{{ c.id }}" data-body='{"enabled": false}' data-confirm="Tap again to stop">Stop reading</button>
+          {% else %}<button class="btn h-7 text-xs" data-post="/api/whatsapp/chats/{{ c.id }}" data-body='{"enabled": true}'>Read again</button>{% endif %}
+          <form class="flex w-full flex-wrap items-center gap-2 text-xs" data-edit data-endpoint="/api/whatsapp/chats/{{ c.id }}">
+            <label class="muted">From</label><input class="input h-7! w-auto! text-xs" type="date" name="since" value="{{ c.since }}">
+            <label class="muted">Project</label>
+            <select class="input h-7! w-auto! text-xs" name="project">
+              <option value="">AI picks per message</option>
+              {% for p in all_projects %}<option value="{{ p.key }}" {{ 'selected' if p.key == c.project_key }}>{{ p.name }} ({{ p.key }})</option>{% endfor %}
+            </select>
+            <button class="btn btn-ghost h-7 text-xs" type="submit">Save</button>
+            {% if c.error %}<span class="text-red-600 dark:text-red-400">{{ c.error|truncate(120) }}</span>{% elif c.last_summary %}<span class="muted">Last: {{ c.last_summary }}</span>{% endif %}
+          </form>
+        </div>
+        {% else %}<div class="px-3.5 py-3 text-sm muted">No chats yet. Pick some below.</div>{% endfor %}
+      </div>
+    </section>
+
+    {% if wa.readable %}
+    <section>
+      {% call section_head('Add chats', 'Every chat in WhatsApp, most recent first. New chats and groups show up here by themselves. A chat is read from ' ~ wa.default_since ~ ' (change it after adding).') %}{% endcall %}
+      <div class="surface text-sm">
+        <div class="border-b border-zinc-100 p-2.5 dark:border-white/5"><input class="input h-8! text-sm" type="search" placeholder="Search chats" data-filter="#wa-available"></div>
+        <div id="wa-available" class="max-h-[28rem] divide-y divide-zinc-100 overflow-y-auto dark:divide-white/5">
+          {% for c in available %}
+          <div class="flex flex-wrap items-center gap-2 px-3.5 py-2" data-text="{{ c.name|lower }}" data-remove-on-done>
+            <span class="min-w-0 truncate">{{ c.name }}</span>
+            <span class="chip">{{ 'Group' if c.is_group else 'Person' }}</span>
+            {% if c.archived %}<span class="chip">Archived</span>{% endif %}
+            <span class="text-xs muted">{{ c.last | ago if c.last else '' }}</span>
+            <span class="flex-1"></span>
+            <button class="btn h-7 text-xs" data-post="/api/whatsapp/watch" data-body='{{ {"jid": c.jid} | tojson }}'>{{ icon('plus', 'size-3.5') }}Read</button>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+    {% endif %}
+
   {% elif tab == 'code' %}
     <section>
       {% call section_head('Code hosts', 'Watson reads repo mirrors only and never writes to repos. Repos are linked per project (Projects → Repos).') %}{% endcall %}

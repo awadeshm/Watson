@@ -101,6 +101,11 @@ def _review(r: dict) -> dict:
         out.update(title=p["title"], what=f"From meeting {p.get('meeting_title')!r}: owner unclear"
                    + (f" ({p['owner_name']})" if p.get("owner_name") else "") + "; add as your task?",
                    decisions=["add", "skip"])
+    elif r["kind"] == "whatsapp_item":
+        p = r["payload"]
+        out.update(title=p["title"], what=f"From WhatsApp {p.get('chat')!r}: owner unclear"
+                   + (f" ({p['owner_name']})" if p.get("owner_name") else "") + "; add as your task?",
+                   decisions=["add", "skip"])
     elif r["kind"] == "possible_duplicate":
         out["what"] = f"Possible duplicate: {r['payload'].get('reason', '')}"
         out["decisions"] = ["merge", "keep"]

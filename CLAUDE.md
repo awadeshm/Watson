@@ -246,9 +246,33 @@ project from the AI else the owner's Inbox, link to the Gmail thread). Later
 messages update the task's details and move it to Done when the thread shows it's
 handled. Tasks are the account owner's. Read-only: nothing is sent or changed in Gmail.
 
+### WhatsApp (`sources/whatsapp.py`, migration 014)
+
+WhatsApp Desktop (Mac App Store) on the Mac Mini, linked to my WhatsApp Business
+number. Its database (`~/Library/Group Containers/group.net.whatsapp.WhatsApp.shared/ChatStorage.sqlite`)
+is guarded by macOS, so a one-purpose helper, **Watson WhatsApp Copier**
+(`deploy/whatsapp-copier/main.swift`, `deploy/install-whatsapp-copier.sh`, launchd
+`com.watson.whatsapp-copier`, hourly), is the only thing with Full Disk Access: when
+WhatsApp's files changed it snapshots the DB (SQLite backup API) into
+`data/whatsapp/ChatStorage.sqlite` (+ `status.json`). Watson reads only that copy,
+read-only; nothing is written to WhatsApp or sent. The FDA grant is tied to the
+ad-hoc build: the installer builds once and never rebuilds unless `--rebuild`
+(then re-tick it in Full Disk Access). Don't change main.swift casually.
+Chats are opt-in (Settings → WhatsApp: every chat listed with search; Read adds a
+`whatsapp_chats` row from `config.default_since` 2026-11-01; per chat start date,
+default project, Stop reading). One `sources` row (kind `whatsapp`, the owner's);
+check() marks chats with newer messages pending when the snapshot changed;
+`process_pending` sends each chat's next batch (<= 16k chars, plus 15 earlier
+messages as context and the chat's open tasks) to one AI call: items with owner
+me -> task (`matching.reconcile`, ref `whatsapp <jid>`), other -> skipped, unclear
+-> `whatsapp_item` review (Add / Skip); `done` closes the chat's open tasks
+(status forward only). Cursor `through` = WhatsApp message date (secs since 2001).
+Text only; media shows as "[image: caption]" etc. The DB layout is WhatsApp's own:
+if it changes, the source shows an error and nothing is guessed.
+
 Settings (owner only) has one page per tab (`/settings/<tab>`, side list on
 desktop, pill bar on phones): `people` (add/remove people + a project × member
-access grid), `google` (connect / reconnect / disconnect), `code` (gh login,
+access grid), `google` (connect / reconnect / disconnect), `whatsapp` (chats to read), `code` (gh login,
 GitLab Keychain token), `claude` (MCP clients per person, revoke), `activity`
 (changes + sync runs; `/activity` redirects here; badge = failing sources), `general`
 (access and automation). `/settings` redirects to People (or to Google with a

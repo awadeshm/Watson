@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from watson import db, logs
 from watson.core import WatsonError
 from watson.core import tasks
-from watson.sources import calendar, emailtasks, meetings, projectmeta, sync
+from watson.sources import calendar, emailtasks, meetings, projectmeta, sync, whatsapp
 from starlette.routing import Route
 
 from watson import mcp_server
@@ -64,6 +64,11 @@ def _scheduler() -> None:
                 log.info("email %s: %s", r["thread"][:60], r.get("summary") or r.get("error"))
         except Exception:
             log.exception("email tasks pass failed")
+        try:
+            for r in whatsapp.process_pending(conn):
+                log.info("whatsapp %s: %s", r["chat"][:60], r.get("summary") or r.get("error"))
+        except Exception:
+            log.exception("whatsapp pass failed")
         try:
             archived = tasks.auto_archive(conn, AUTO_ARCHIVE_DAYS)
             if archived:
