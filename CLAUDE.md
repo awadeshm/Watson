@@ -27,6 +27,8 @@ The name "watson" is used everywhere: folder, `data/watson.db`, launchd labels
 2. **Watson service**: one always-on process under launchd. It runs the source
    scheduler, the AI processing, the board and the MCP server.
 3. **AI layer**: Claude Code headless (`claude -p ... --output-format json`).
+   Auth: `CLAUDE_CODE_OAUTH_TOKEN` in `.env` (from `claude setup-token`, about a
+   year, on the Claude subscription; never `ANTHROPIC_API_KEY`). Renew before it expires.
    Used to interpret sources that don't follow the TASKS.md standard and to
    match tasks across scans/sources when wording changes. Never used when a
    cheap check says nothing changed.
