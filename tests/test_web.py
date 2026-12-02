@@ -193,3 +193,21 @@ def test_sync_button_follows_the_picked_project(client, monkeypatch):
     assert r["message"] == "Syncing pdfEddie" and synced == [t["project_id"]] and everything == [1]
     projects.create_project(conn, me("t"), "Curate", "client")
     assert "no linked repos" in c.post("/api/sync", json={"project": "curate"}, headers=H).json()["message"]
+
+
+def test_github_push_syncs_only_that_repo(client, monkeypatch):
+    import hashlib, hmac, json
+    from watson import service
+    c, _, _ = client
+    monkeypatch.setenv("WATSON_GITHUB_WEBHOOK_SECRET", "s3cret")
+    pushed = []
+    monkeypatch.setattr(service, "_sync_pushed", pushed.append)
+    body = json.dumps({"ref": "refs/heads/main", "repository": {"full_name": "8apps-co/pdfEddie"}}).encode()
+    sig = "sha256=" + hmac.new(b"s3cret", body, hashlib.sha256).hexdigest()
+    h = {"Host": "watson-mcp.awade.sh", "Cf-Ray": "x", "X-Hub-Signature-256": sig, "Content-Type": "application/json"}
+    assert c.post("/hooks/github", content=body, headers={**h, "X-GitHub-Event": "ping"}).status_code == 200
+    assert c.post("/hooks/github", content=body, headers={**h, "X-GitHub-Event": "push"}).status_code == 200
+    import time; time.sleep(0.1)
+    assert pushed == ["github.com/8apps-co/pdfEddie"]
+    assert c.post("/hooks/github", content=body, headers={**h, "X-GitHub-Event": "push",
+                  "X-Hub-Signature-256": "sha256=bad"}).status_code == 401

@@ -209,3 +209,55 @@ def test_rejected_task_files_pause_quietly(repo, monkeypatch):
     push({"TODO.md": "- [ ] Fix login\n- [ ] More\n"})
     r = sync.sync_source(conn, sid)
     assert r["status"] == "skipped" and projects.get_source(conn, sid)["last_error"] is None
+
+
+def test_github_webhooks_are_added_once_per_org_or_repo(monkeypatch):
+    from watson.sources import ghhooks
+    monkeypatch.setenv("WATSON_GITHUB_WEBHOOK_SECRET", "s3cret")
+    hooks, calls = {"orgs/8apps-co": [], "repos/awadeshm/Watson": []}, []
+
+    def fake_gh(*args, body=None):
+        calls.append((args[0], body))
+        if args[0].startswith("users/"):
+            return {"type": "User" if args[0] == "users/awadeshm" else "Organization"}
+        path = args[0].split("/hooks")[0]
+        if body:
+            hooks[path].append({"config": {"url": body["config"]["url"]}})
+            assert body["events"] == ["push"] and body["config"]["secret"] == "s3cret"
+            return {}
+        return hooks[path]
+    monkeypatch.setattr(ghhooks, "_gh", fake_gh)
+
+    src = lambda loc, **cfg: {"locator": loc, "kind": "git", "config": cfg}
+    assert ghhooks.config_for(src("github.com/8apps-co/pdfEddie"))["webhook"] == "org"
+    assert ghhooks.config_for(src("github.com/8apps-co/emailEddie"))["webhook"] == "org"
+    assert len(hooks["orgs/8apps-co"]) == 1  # one org hook covers both
+    assert ghhooks.config_for(src("github.com/awadeshm/Watson"))["webhook"] == "repo"
+    assert ghhooks.config_for(src("gitlab.com/x/y")) is None
+    assert ghhooks.config_for(src("github.com/8apps-co/pdfEddie", webhook="org")) is None
+    assert ghhooks.covered(src("github.com/8apps-co/pdfEddie", webhook="org"))
+
+    def failing(*args, body=None):
+        raise RuntimeError("needs admin:org_hook")
+    monkeypatch.setattr(ghhooks, "_gh", failing)
+    cfg = ghhooks.config_for(src("github.com/neo42-co/baby"))
+    assert "webhook" not in cfg and "admin:org_hook" in cfg["webhook_error"]
+    assert ghhooks.config_for(src("github.com/neo42-co/baby", **cfg)) is None  # retried tomorrow
+
+
+def test_covered_repos_are_polled_less_often(tmp_path, monkeypatch):
+    conn = db.connect(tmp_path / "watson.db")
+    monkeypatch.setenv("WATSON_GITHUB_WEBHOOK_SECRET", "s3cret")
+    p = projects.create_project(conn, me("t"), "pdfEddie", "own_product", key="PE")
+    a = projects.link_repo(conn, me("t"), p["slug"], "8apps-co/pdfEddie")
+    b = projects.link_repo(conn, me("t"), p["slug"], "8apps-co/emailEddie")
+    projects.update_source(conn, a["id"], config={**a["config"], "webhook": "org"}, last_run_at=db.now())
+    projects.update_source(conn, b["id"], last_run_at=db.now())
+    synced = []
+    monkeypatch.setattr(sync, "sync_source", lambda conn, sid, *a, **k: synced.append(sid) or {})
+    sync.sync_all(conn, covered_every=3600)
+    assert synced == [b["id"]]
+    synced.clear()
+    sync.sync_all(conn)  # on demand: everything
+    assert synced == [a["id"], b["id"]]
+    assert sync.sync_locator(conn, "github.com/8APPS-co/pdfeddie") and synced[-1] == a["id"]

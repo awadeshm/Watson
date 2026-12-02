@@ -6,6 +6,7 @@ only; Cloudflare Tunnel publishes it.
 """
 import hashlib
 import hmac
+import json
 import logging
 import os
 import threading
@@ -32,6 +33,7 @@ SYNC_INTERVAL = int(os.environ.get("WATSON_SYNC_INTERVAL", "600"))
 RUN_SCHEDULER = os.environ.get("WATSON_SCHEDULER", "1") != "0"
 AUTO_ARCHIVE_DAYS = int(os.environ.get("WATSON_AUTO_ARCHIVE_DAYS", "7"))  # 0 = off
 FIRST_SYNC_DELAY = 20
+GITHUB_POLL = int(os.environ.get("WATSON_GITHUB_POLL_INTERVAL", "3600"))  # repos with a webhook
 
 _stop = threading.Event()
 _wake = threading.Event()
@@ -45,7 +47,8 @@ def _scheduler() -> None:
         trigger = "on_demand" if _wake.is_set() else "schedule"
         _wake.clear()
         try:
-            for r in sync.sync_all(conn, trigger):
+            # GitHub repos with a push webhook: re-checked hourly on schedule, at once on push
+            for r in sync.sync_all(conn, trigger, covered_every=GITHUB_POLL if trigger == "schedule" else 0):
                 if r["status"] != "skipped":
                     log.info("%s sync %s: %s %s", trigger, r["source"], r["status"], r["summary"])
         except Exception:
@@ -155,7 +158,7 @@ async def meetings_webhook(request: Request):
 @app.post("/hooks/github")
 async def github_webhook(request: Request):
     """GitHub push webhook (optional). Set WATSON_GITHUB_WEBHOOK_SECRET to enable.
-    Pushes only wake the scheduler; it does the usual cheap check."""
+    A push syncs only the pushed repo (the usual cheap check), in the background."""
     secret = os.environ.get("WATSON_GITHUB_WEBHOOK_SECRET")
     if not secret:
         raise HTTPException(404)
@@ -163,9 +166,25 @@ async def github_webhook(request: Request):
     expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected, request.headers.get("X-Hub-Signature-256", "")):
         raise HTTPException(401, "bad signature")
-    if request.headers.get("X-GitHub-Event") == "push":
-        request_sync()
+    if request.headers.get("X-GitHub-Event") != "push":
+        return {"ok": True}  # e.g. the "ping" GitHub sends when a hook is added
+    repo = ((json.loads(body or b"{}").get("repository") or {}).get("full_name") or "")
+    if repo:
+        threading.Thread(target=_sync_pushed, args=(f"github.com/{repo}",), daemon=True).start()
     return {"ok": True}
+
+
+def _sync_pushed(locator: str) -> None:
+    """A push: sync just that repo (its sources), not everything."""
+    conn = db.connect()
+    try:
+        for r in sync.sync_locator(conn, locator, trigger="webhook"):
+            if r["status"] != "skipped":
+                log.info("push sync %s: %s %s", r["source"], r["status"], r["summary"])
+    except Exception:
+        log.exception("push sync %s failed", locator)
+    finally:
+        conn.close()
 
 
 def main() -> None:

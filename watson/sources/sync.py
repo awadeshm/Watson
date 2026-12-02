@@ -8,13 +8,14 @@ import fcntl
 import json
 import logging
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 
 from watson import config
 from watson.core import runs
 from watson.core.projects import get_source, list_sources, update_source
 from watson.db import now, transaction
 from watson.model import watson
-from watson.sources import matching, registry
+from watson.sources import ghhooks, matching, registry
 
 log = logging.getLogger(__name__)
 
@@ -78,9 +79,13 @@ def sync_source(conn, source_id: int, trigger: str = "manual", force: bool = Fal
             return {"source": source["name"], "status": "error", "summary": err}
 
 
-def sync_all(conn, trigger: str = "schedule", force: bool = False) -> list[dict]:
+def sync_all(conn, trigger: str = "schedule", force: bool = False, covered_every: int = 0) -> list[dict]:
+    """Sync every enabled source. covered_every (seconds): GitHub repos whose pushes
+    reach Watson by webhook are only re-checked this often (a safety net)."""
+    cutoff = (datetime.now(UTC) - timedelta(seconds=covered_every)).strftime("%Y-%m-%dT%H:%M:%SZ")
     return [sync_source(conn, s["id"], trigger, force)
-            for s in list_sources(conn, enabled_only=True) if s["kind"] in registry.ADAPTERS]
+            for s in list_sources(conn, enabled_only=True) if s["kind"] in registry.ADAPTERS
+            and not (covered_every and ghhooks.covered(s) and (s["last_run_at"] or "") > cutoff)]
 
 
 def sync_project(conn, project_id: int, trigger: str = "on_demand", force: bool = False) -> list[dict]:
@@ -93,4 +98,4 @@ def sync_project(conn, project_id: int, trigger: str = "on_demand", force: bool 
 def sync_locator(conn, locator: str, trigger: str = "webhook") -> list[dict]:
     """Entry point for push webhooks: sync every source watching this locator."""
     return [sync_source(conn, s["id"], trigger)
-            for s in list_sources(conn, enabled_only=True) if s["locator"] == locator]
+            for s in list_sources(conn, enabled_only=True) if s["locator"].lower() == locator.lower()]

@@ -31,7 +31,7 @@ import subprocess
 from watson import ai, config
 from watson.core import WatsonError, activity
 from watson.core.projects import GITLAB_HOSTS, get_source, update_source
-from watson.sources import tasksmd
+from watson.sources import ghhooks, tasksmd
 from watson.sources.base import Snapshot, SourceAdapter, SourceItem
 
 log = logging.getLogger(__name__)
@@ -116,6 +116,10 @@ class GitAdapter(SourceAdapter):
     # -- check -----------------------------------------------------------------
 
     def check(self, conn, source: dict, force: bool = False) -> Snapshot | None:
+        cfg = ghhooks.config_for(source)  # first sync of a GitHub repo: make sure pushes reach Watson
+        if cfg is not None:
+            update_source(conn, source["id"], config=cfg)
+            source = {**source, "config": cfg}
         repo = self.ensure_mirror(source)
         _git("fetch", "--prune", "--quiet", "origin", cwd=repo)
         branch = source["config"].get("branch") or _git(

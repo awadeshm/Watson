@@ -16,7 +16,7 @@ def conn(tmp_path):
 
 def extraction(same=None, items=(), notes=True, title="pdfEddie weekly"):
     return {"is_meeting_notes": notes, "same_meeting_id": same,
-            "meeting": {"title": title, "date": "2026-11-28", "start_time": "10:00",
+            "meeting": {"title": title, "date": db.today(), "start_time": "10:00",
                         "attendees": ["Awadesh", "Vishal"]},
             "summary": "Release planning.", "items": list(items)}
 

@@ -58,6 +58,7 @@ watson/
     tasksmd.py     TASKS.md parser
     matching.py    reconcile items <-> tasks: fingerprint, then AI; removed -> review
     sync.py        sync_source / sync_all / sync_locator (webhook); run log, locks
+    ghhooks.py     GitHub push webhooks: added via gh per org (or repo), hourly safety-net polling
     projectmeta.py project website (mine > TASKS.md `url:` > AI picks from URLs in the repos,
                    weekly) and logo (apple-touch-icon / favicon -> data/icons/, /icons/<file>)
   core/agenda.py   Today / This week buckets, source health (board + MCP)
@@ -239,7 +240,13 @@ connect result).
 
 Triggers: scheduler every 10 min (`WATSON_SYNC_INTERVAL`), on demand
 (`watson sync`, MCP `sync_now`), GitHub push webhook at `/hooks/github`
-(enabled by `WATSON_GITHUB_WEBHOOK_SECRET`; it wakes the scheduler).
+(enabled by `WATSON_GITHUB_WEBHOOK_SECRET` in `.env`; a push syncs only that repo).
+`sources/ghhooks.py` adds the webhooks itself on a GitHub repo's first sync, with
+my gh login (needs the `admin:org_hook` scope): one org webhook per org (covers
+new repos too), a repo webhook for repos under a personal account; recorded in
+`sources.config.webhook`, failures in `webhook_error` (retried daily). Covered
+repos are polled only hourly (`WATSON_GITHUB_POLL_INTERVAL`) as a safety net;
+GitLab repos and Google accounts keep the 10-minute check. Watson never deletes hooks.
 
 Git specifics: GitHub (`owner/repo` or URL) and GitLab (full URL, nested groups
 OK; self-hosted hosts via `WATSON_GITLAB_HOSTS`). Mirrors are `git clone --mirror`
