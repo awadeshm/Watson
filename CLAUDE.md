@@ -233,6 +233,19 @@ recurring instances share the iCalUID) to meetings, one instance per meeting
 title or shared attendees); `calendar.missing_notes` = past meetings with no notes (Today card,
 MCP get_open_work), dismissable as "no notes needed".
 
+### Tasks from emails (`sources/emailtasks.py`, migration 013)
+
+Per Google account, off by default; Settings → Google turns it on from a date
+(`sources.config.email_tasks_since`; mail before it is never read). Each Google
+check lists inbox mail since then (no promotions/social) and marks threads with a
+new message `pending` in `email_threads`; the scheduler sends each whole thread
+(quoted history stripped) to one AI call: actionable (bug, feature request,
+account/billing/refund, question awaiting our reply, partner request) or not.
+Actionable -> a task via `matching.reconcile` with the account's source (dedup,
+project from the AI else the owner's Inbox, link to the Gmail thread). Later
+messages update the task's details and move it to Done when the thread shows it's
+handled. Tasks are the account owner's. Read-only: nothing is sent or changed in Gmail.
+
 Settings (owner only) has one page per tab (`/settings/<tab>`, side list on
 desktop, pill bar on phones): `people` (add/remove people + a project × member
 access grid), `google` (connect / reconnect / disconnect), `code` (gh login,

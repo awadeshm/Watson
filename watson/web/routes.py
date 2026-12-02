@@ -307,7 +307,9 @@ def settings_page(tab: str, request: Request, connected: str = "", error: str = 
         ctx.update(people=people, members=[u for u in people if u["role"] == "member"],
                    shared_projects=[p for p in projects.list_projects(conn) if not p["owner"]])
     elif tab == "google":
-        ctx.update(google_accounts=google_accounts, sync_minutes=service.SYNC_INTERVAL // 60)
+        from watson.sources import emailtasks
+        ctx.update(google_accounts=google_accounts, sync_minutes=service.SYNC_INTERVAL // 60,
+                   email_stats={a["id"]: emailtasks.stats(conn, a["id"]) for a in google_accounts}, today=db.today())
     elif tab == "code":
         ctx.update(code_hosts=_code_hosts(conn))
     elif tab == "claude":
@@ -501,6 +503,20 @@ def api_retry_note(note_id: int, conn=Depends(get_conn)):
     _call(meetings.retry, conn, note_id)
     _sync_soon()
     return {"message": "Queued again"}
+
+
+@api.post("/google/{source_id}/email-tasks")
+async def api_email_tasks(source_id: int, request: Request, conn=Depends(get_conn)):
+    """Owner only: turn tasks from ordinary emails on (from a date) or off for an account."""
+    from watson.core import users
+    from watson.sources import emailtasks
+    if not users.is_owner(users.current()) and users.current():
+        raise HTTPException(403)
+    start = (await request.json()).get("since") or None
+    _call(emailtasks.configure, conn, me("board"), source_id, start)
+    if start:
+        _sync_soon()
+    return {"message": f"Email tasks on from {start}" if start else "Email tasks off"}
 
 
 @api.post("/sync")

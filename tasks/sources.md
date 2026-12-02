@@ -1,11 +1,12 @@
 ## In progress
+- [ ] Tasks from ordinary emails (requests and to-dos in Gmail, not only meeting notes) · priority: high
+  - Built (Settings → Google, per account, from a start date); next: connect support@neo42.co, emails from 2026-12-01
 
 ## To do
 
 ## Blocked
 
 ## Deferred
-- [ ] Tasks from ordinary emails (requests and to-dos in Gmail, not only meeting notes) · reason: after v1
 - [ ] WhatsApp source adapter reading the local Desktop database read-only · reason: after v1
 
 ## Done

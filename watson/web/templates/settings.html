@@ -79,6 +79,17 @@
           <span class="flex-1"></span>
           <a class="btn h-7 text-xs {{ '' if a.last_error else 'btn-ghost' }}" href="/google/connect?login_hint={{ a.locator|urlencode }}">Reconnect</a>
           <button class="btn btn-ghost h-7 text-xs" data-post="/api/google/{{ a.id }}/disconnect" data-confirm="Tap again to disconnect">Disconnect</button>
+          {% set et = a.config.get('email_tasks_since') %}{% set st = email_stats[a.id] %}
+          <div class="flex w-full flex-wrap items-center gap-2 text-xs">
+            <span class="muted">Tasks from emails:</span>
+            {% if et %}<span class="chip">on since {{ et }}</span>
+              <span class="muted">{{ st.n }} thread{{ 's' if st.n != 1 }} read · {{ st.tasks }} task{{ 's' if st.tasks != 1 }} · {{ st.ignored }} not actionable{% if st.waiting %} · {{ st.waiting }} waiting{% endif %}</span>
+              <span class="flex-1"></span>
+              <button class="btn btn-ghost h-7 text-xs" data-post="/api/google/{{ a.id }}/email-tasks" data-body='{"since": null}' data-confirm="Tap again to turn off">Turn off</button>
+            {% else %}<span class="muted">off</span><span class="flex-1"></span>
+              <button class="btn h-7 text-xs" data-post="/api/google/{{ a.id }}/email-tasks" data-body='{{ {"since": today} | tojson }}' title="Read inbox mail from today on and turn actionable emails into tasks">Turn on from today</button>
+            {% endif %}
+          </div>
         </div>
         {% else %}<div class="px-3.5 py-3 text-sm muted">No Google accounts connected yet.</div>{% endfor %}
       </div>

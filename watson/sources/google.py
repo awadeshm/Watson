@@ -307,6 +307,10 @@ class GoogleAdapter(SourceAdapter):
                 new += 0 if note["duplicate"] else 1
             except WatsonError as e:
                 log.warning("google %s: skipped %s: %s", source["locator"], n["external_id"], e)
+        from watson.sources import emailtasks
+        n_threads = emailtasks.collect(conn, g, source)  # if email tasks are on for this account
+        source = projects.get_source(conn, source["id"])
+        state = source["state"]
         n_events = None
         if CALENDAR in source["config"].get("scopes", []):
             from watson.sources import calendar
@@ -315,7 +319,7 @@ class GoogleAdapter(SourceAdapter):
                                        _calendar_events(g, datetime.now(UTC) - LOOKBACK))
         projects.update_source(conn, source["id"], state={**state, "checked_through": _rfc3339(started),
                                                            "last_found": len(found), "last_new": new,
-                                                           "calendar_events": n_events})
+                                                           "calendar_events": n_events, "email_threads_new": n_threads})
         if new:
             log.info("google %s: %d new meeting notes (of %d found)", source["locator"], new, len(found))
         return None  # notes go to the meeting pipeline; nothing to reconcile here
