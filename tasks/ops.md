@@ -1,8 +1,6 @@
 ## In progress
 
 ## To do
-- [ ] Add a GitHub push webhook so repo changes sync within seconds · priority: low
-  - Set WATSON_GITHUB_WEBHOOK_SECRET; URL https://watson-mcp.awade.sh/hooks/github
 
 ## Blocked
 
@@ -12,6 +10,8 @@
   - Today a new person goes in both Settings → People and the Access policy by hand
 
 ## Done
+- [x] Add a GitHub push webhook so repo changes sync within seconds · priority: low · done: 2026-12-02
+  - Org webhooks on 8apps-co, simplifys-com, SaaSInsights, neo42-co + repo webhook on awadeshm/Watson, added by Watson; covered repos polled hourly
 - [x] Give Watson's AI a long-lived Claude token (claude setup-token -> CLAUDE_CODE_OAUTH_TOKEN in .env) before the Mac Mini sign-in ends · priority: urgent · done: 2026-12-02
   - Subscription OAuth token, not an API key; verified with a real AI call
 - [x] Hide the Cloudflare login option on the board login page · priority: low · done: 2026-12-02
