@@ -253,6 +253,31 @@ project from the AI else the owner's Inbox, link to the Gmail thread). Later
 messages update the task's details and move it to Done when the thread shows it's
 handled. Tasks are the account owner's. Read-only: nothing is sent or changed in Gmail.
 
+### Google Sheets (`sources/gsheet.py`)
+
+A project's task sheet (e.g. a client tracker) is linked like a repo: project page →
+Repos & sheets, paste the sheet URL (`api_link_repo` sends sheet URLs to
+`gsheet.link`). Source kind `gsheet`, locator `docs.google.com/spreadsheets/d/<id>`,
+read with the first connected Google account that can open it (`config.account`),
+via Drive (file `version` as the cheap check, first tab exported as CSV; the Sheets
+API isn't enabled in the Cloud project and isn't needed). The AI maps columns once
+per header (`config.columns`: title, details, id, status, assignee, priority,
+end_date) and every status value (re-asked for new values); rows are then parsed
+without AI. Every row is a task (ref `row <id>` or `row <title fingerprint>`, title
+prefixed with the row ID); finished rows come in Done with the row's end date
+(`SourceItem.done_date` / `update_task(completed_on=)`), so auto-archive files the
+history. End dates are never due dates. reconcile: done items are matched exactly
+only (no AI); open ones go to the AI in batches of 60 against the project's other
+open tasks (cross-source dedup). Rows gone from the sheet -> removed_from_source review.
+
+### Assignee and Mine / All (migration 016)
+
+`tasks.assignee` (user-owned field; sources set it via `SourceItem.assignee`, None =
+source doesn't say). "Mine" = unassigned or the assignee names me by first name
+(`tasks.mine_condition`, "Awadesh/Sushma" counts). Board header switch Mine | All
+(`?who=`, cookie `watson_who`, default mine) on Today, Board, List and project pages;
+cards show `@assignee`. MCP get_open_work / plan_day are mine only; search_tasks(who=).
+
 ### WhatsApp (`sources/whatsapp.py`, migration 014)
 
 WhatsApp Desktop (Mac App Store) on the Mac Mini, linked to my WhatsApp Business

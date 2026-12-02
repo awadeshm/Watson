@@ -64,6 +64,7 @@ def _task(t: dict, detail: bool = False) -> dict:
            "overdue": t["overdue"] or None, "blocked_reason": t["blocked_reason"],
            "removed_from_source": t["removed_from_source"] or None,
            "source_url": t["source_url"], "parent": t.get("parent_ref"), "tags": t.get("tags"),
+           "assignee": t.get("assignee"),
            "subtasks_done": f"{t['n_subtasks_done']}/{t['n_subtasks']}" if t.get("n_subtasks") else None}
     if detail:
         out.update(notes=t["notes"] or None, details=t["details"] or None,
@@ -127,9 +128,11 @@ def get_open_work(project: str | None = None) -> dict:
     due this week, blocked, plus the next to-dos, per-project counts, how many
     items wait in the review queue, sources that failed to sync, and calendar
     meetings of the last 7 days whose notes Watson hasn't received.
+    Only the user's own work: tasks assigned to someone else (e.g. a team's rows in
+    a shared sheet) are left out; use search_tasks(who="all") for those.
     Optionally limit to one project (name, slug or key like PE)."""
     with _conn() as conn:
-        a = agenda.agenda(conn)
+        a = agenda.agenda(conn, who="mine")
         pid = _call(projects.get_project, conn, project)["id"] if project else None
         keep = (lambda t: t["project_id"] == pid) if pid else (lambda t: True)
         shown = set()
@@ -141,7 +144,7 @@ def get_open_work(project: str | None = None) -> dict:
             rows = [t for t in a[bucket] if keep(t) and t["id"] not in shown]
             shown.update(t["id"] for t in rows)
             out[bucket] = [_task(t) for t in rows]
-        rest = [t for t in tasks.list_tasks(conn, project=pid, status="todo") if t["id"] not in shown]
+        rest = [t for t in tasks.list_tasks(conn, project=pid, status="todo", who="mine") if t["id"] not in shown]
         out["next_todo"] = [_task(t) for t in rest[:15]]
         if len(rest) > 15:
             out["more_todo"] = len(rest) - 15
@@ -196,14 +199,16 @@ def get_task(task: str) -> dict:
 
 @server.tool(annotations=READ)
 def search_tasks(query: str = "", project: str | None = None, include_done: bool = False,
-                 tag: str | None = None) -> list[dict]:
+                 tag: str | None = None, who: str = "all") -> list[dict]:
     """Find tasks whose title, notes or source details contain the text, and/or
-    that carry a tag (e.g. tag="ios"; query may then be empty)."""
-    if not query.strip() and not tag:
-        raise ValueError("Give a query, a tag or both")
+    that carry a tag (e.g. tag="ios"; query may then be empty), and/or in a project.
+    who: "all" (default, anyone's) or "mine" (not assigned to someone else).
+    Each task shows `assignee` when it's assigned to someone."""
+    if not query.strip() and not tag and not project:
+        raise ValueError("Give a query, a tag, a project or a combination")
     with _conn() as conn:
         rows = _call(tasks.list_tasks, conn, project=project, search=query.strip() or None, tag=tag,
-                     include_closed=include_done)
+                     include_closed=include_done, who="mine" if who == "mine" else None)
         return [_task(t) for t in rows[:50]]
 
 
@@ -227,7 +232,7 @@ def plan_day(hours: float, constraints: str = "") -> dict:
     with _conn() as conn:
         t0 = db.today()
         week = (date.fromisoformat(t0) + timedelta(days=6)).isoformat()
-        candidates = [t for t in tasks.list_tasks(conn, status=["todo", "in_progress"])]
+        candidates = [t for t in tasks.list_tasks(conn, status=["todo", "in_progress"], who="mine")]
 
         def reason(t):
             if t["overdue"]:
@@ -255,7 +260,7 @@ def plan_day(hours: float, constraints: str = "") -> dict:
                 later.append(item)
         return {"today": t0, "hours_available": hours, "hours_planned": round(total, 2),
                 "constraints": constraints or None, "plan": plan, "next_if_time": later,
-                "blocked": [_task(t) for t in tasks.list_tasks(conn, status="blocked")][:10]}
+                "blocked": [_task(t) for t in tasks.list_tasks(conn, status="blocked", who="mine")][:10]}
 
 
 # -- write -------------------------------------------------------------------

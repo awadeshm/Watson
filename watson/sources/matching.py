@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 
 MATCH_CONFIDENT = 0.8
 MATCH_UNSURE = 0.5
+AI_BATCH = 60  # new items per AI matching call
 
 MATCH_SCHEMA = {
     "type": "object",
@@ -72,8 +73,15 @@ def reconcile(conn, actor: Actor, source: dict, items: list[SourceItem], run_id:
 
     duplicates: list[tuple[SourceItem, int, str]] = []
     ai_count = 0
-    if pending and use_ai:
-        ai_matched, duplicates = _ai_match(conn, source, pending, links, used_links)
+    # Finished items (e.g. a sheet's history) are only matched exactly, never by AI.
+    to_match = [i for i in pending if i.status != "done"]
+    if to_match and use_ai:
+        ai_matched, duplicates = [], []
+        for start in range(0, len(to_match), AI_BATCH):
+            m, d = _ai_match(conn, source, to_match[start:start + AI_BATCH], links, used_links)
+            ai_matched += m
+            duplicates += d
+            used_links.update(link["id"] for _, _, link in m if link)
         for item, task_id, link in ai_matched:
             if link:
                 used_links.add(link["id"])
@@ -119,6 +127,8 @@ def _item_fields(item: SourceItem, primary: bool) -> dict:
               "blocked_reason": item.blocked_reason, "effort_hours": item.effort_hours}
     if item.tags is not None:  # only sources that state tags (TASKS.md) set or clear them
         fields["tags"] = item.tags
+    if item.assignee is not None:  # likewise for who it's assigned to (sheets)
+        fields["assignee"] = item.assignee or None
     if primary:
         fields.update(title=item.title, details=item.details, source_url=item.url)
         return fields
@@ -131,7 +141,8 @@ def _apply_match(conn, actor, source, item, task_id, link, run_id) -> bool:
     fields = _item_fields(item, primary)
     if task["source_id"] is None:
         fields["source_id"] = source["id"]
-    applied = tasks.update_task(conn, actor, task_id, run_id=run_id, **fields)
+    applied = tasks.update_task(conn, actor, task_id, run_id=run_id,
+                                completed_on=item.done_date if item.status == "done" else None, **fields)
     tasks.touch_seen(conn, task_id)
     _save_link(conn, task_id, source, item, link)
     return bool(applied)
@@ -142,7 +153,7 @@ def _create(conn, actor, source, item, run_id) -> dict:
         conn, actor, title=item.title, project_id=item.project_id or source["project_id"],
         source_id=source["id"], source_url=item.url, run_id=run_id, status=item.status,
         priority=item.priority, due_date=item.due_date, blocked_reason=item.blocked_reason,
-        effort_hours=item.effort_hours, details=item.details, tags=item.tags,
+        effort_hours=item.effort_hours, details=item.details, tags=item.tags, assignee=item.assignee or None,
         completed_at=f"{item.done_date}T12:00:00Z" if item.status == "done" and item.done_date else None)
     _save_link(conn, task["id"], source, item, None)
     return task

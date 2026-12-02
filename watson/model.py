@@ -29,7 +29,7 @@ PRIORITY_RANK = {"urgent": 0, "high": 1, "medium": 2, "low": 3}
 # (except status moving forward, see STATUS_RANK).
 USER_OWNED_FIELDS = {
     "status", "priority", "due_date", "planned_date", "notes",
-    "blocked_reason", "effort_hours", "project_id", "tags",
+    "blocked_reason", "effort_hours", "project_id", "tags", "assignee",
 }
 # Fields Watson keeps in sync with the source.
 WATSON_FIELDS = {"title", "details", "source_id", "source_url", "last_seen_at"}

@@ -59,7 +59,7 @@ def _normalize(conn: sqlite3.Connection, changes: dict) -> dict:
                 raise WatsonError("Task title can't be empty")
         elif field in ("notes", "details"):
             value = value or ""
-        elif field == "blocked_reason":
+        elif field in ("blocked_reason", "assignee"):
             value = value or None
         elif field == "tags":
             value = normalize_tags(value)
@@ -180,9 +180,11 @@ def list_tasks(conn: sqlite3.Connection, project: str | int | None = None,
                due_by: str | None = None, planned_by: str | None = None,
                removed_only: bool = False, search: str | None = None,
                source_id: int | None = None, top_level: bool = False,
-               parent: str | int | None = None, tag: str | None = None) -> list[dict]:
+               parent: str | int | None = None, tag: str | None = None,
+               who: str | None = None) -> list[dict]:
     """Filtered task list, sorted by project priority, task priority, due date.
-    Other people's private projects (their Inbox) are left out."""
+    Other people's private projects (their Inbox) are left out.
+    who="mine": only tasks not assigned to anyone else (unassigned, or assigned to me)."""
     from watson.core import users
     cond, args = users.project_visible("p")
     sql = _SELECT + f" WHERE {cond}"
@@ -206,6 +208,9 @@ def list_tasks(conn: sqlite3.Connection, project: str | int | None = None,
         sql += " AND t.parent_id IS NULL"
     if parent is not None:
         sql, args = sql + " AND t.parent_id = ?", [*args, resolve_ref(conn, parent)]
+    if who == "mine":
+        cond_who, args_who = mine_condition(conn)
+        sql, args = sql + f" AND {cond_who}", [*args, *args_who]
     for t in normalize_tags(tag)[:1]:
         sql, args = sql + " AND EXISTS (SELECT 1 FROM json_each(t.tags) WHERE value = ?)", [*args, t]
     if search:
@@ -214,6 +219,19 @@ def list_tasks(conn: sqlite3.Connection, project: str | int | None = None,
     tasks = [_task_dict(r) for r in conn.execute(sql, args)]
     tasks.sort(key=sort_key)
     return tasks
+
+
+def my_first_name(conn: sqlite3.Connection) -> str:
+    from watson.core import users
+    email = users.acting_user()
+    u = users.get(conn, email)
+    return ((u["name"] if u and u["name"] else email.split("@")[0]).split() or [""])[0].lower()
+
+
+def mine_condition(conn: sqlite3.Connection) -> tuple[str, list]:
+    """SQL for "mine": not assigned, or the assignee names me ("Awadesh/Sushma" counts)."""
+    first = my_first_name(conn)
+    return ("(t.assignee IS NULL OR t.assignee = '' OR lower(t.assignee) LIKE ?)", [f"%{first}%"])
 
 
 def tags_in_use(conn: sqlite3.Connection, project: str | int | None = None) -> list[dict]:
@@ -294,11 +312,12 @@ def _insert(conn, actor, fields, owned, auto_detected, run_id=None) -> dict:
 
 
 def update_task(conn: sqlite3.Connection, actor: Actor, ref: str | int, run_id: int | None = None,
-                note: str | None = None, **changes) -> dict:
+                note: str | None = None, completed_on: str | None = None, **changes) -> dict:
     """Apply changes under the ownership rules. Returns {field: (old, new)} actually applied.
 
     Changes from me mark user-owned fields as mine. Changes from Watson that the
     ownership rules reject are silently dropped (they're expected on every scan).
+    completed_on: when a source says the task was finished (YYYY-MM-DD), if this moves it to Done.
     """
     task = get_task(conn, ref)
     allowed = EDITABLE_TASK_FIELDS if actor.is_me else WATSON_UPDATABLE
@@ -321,7 +340,7 @@ def update_task(conn: sqlite3.Connection, actor: Actor, ref: str | int, run_id: 
         return {}
     sets = {k: new for k, (_, new) in applied.items()}
     if "status" in sets:
-        sets["completed_at"] = now() if sets["status"] == "done" else (
+        sets["completed_at"] = (f"{completed_on}T12:00:00Z" if completed_on else now()) if sets["status"] == "done" else (
             task["completed_at"] if sets["status"] == "archived" else None)
     if "tags" in sets:
         sets["tags"] = json.dumps(sets["tags"])

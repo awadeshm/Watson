@@ -81,6 +81,15 @@ def _scope(request: Request, conn: sqlite3.Connection) -> dict | None:
         return None  # gone, or not visible to me
 
 
+WHO_COOKIE = "watson_who"
+
+
+def _who(request: Request) -> str:
+    """'mine' (default: tasks not assigned to someone else) or 'all'; ?who= sets it, a cookie remembers it."""
+    w = request.query_params.get("who") or request.cookies.get(WHO_COOKIE) or "mine"
+    return w if w in ("mine", "all") else "mine"
+
+
 def page(request: Request, conn: sqlite3.Connection, name: str, **ctx) -> HTMLResponse:
     from watson.core import users
     viewer = users.acting_user()
@@ -91,10 +100,14 @@ def page(request: Request, conn: sqlite3.Connection, name: str, **ctx) -> HTMLRe
     ctx.update(inbox_count=inbox.count(conn))
     scope = _scope(request, conn)
     ctx.update(scope=scope, scope_projects=projects.list_projects(conn), scoped=name in ("today", "board", "list"))
-    ctx.update(claude_token=agenda.claude_token() if ctx["is_owner"] else None)
+    ctx.update(claude_token=agenda.claude_token() if ctx["is_owner"] else None,
+               who=_who(request), who_switch=name in ("today", "board", "list", "project"))
     ctx.update(request=request, health=agenda.health(conn),
                review_count=len(reviews.list_reviews(conn)), active=ctx.get("active", name))
     response = templates.TemplateResponse(request, f"{name}.html", ctx)
+    if "who" in request.query_params:
+        response.set_cookie(WHO_COOKIE, _who(request), max_age=365 * 86400, httponly=True, samesite="lax",
+                            secure="cf-ray" in request.headers)
     if "project" in request.query_params:  # remember the pick across pages (a year; "" clears it)
         slug = scope["slug"] if scope else ""
         if slug:
@@ -116,7 +129,8 @@ def home():
 def today_page(request: Request, conn=Depends(get_conn)):
     from watson.sources import calendar
     scope = _scope(request, conn)
-    return page(request, conn, "today", agenda=agenda.agenda(conn, project_id=scope["id"] if scope else None),
+    return page(request, conn, "today", agenda=agenda.agenda(conn, project_id=scope["id"] if scope else None,
+                                                            who=_who(request)),
                 missing_notes=[] if scope else calendar.missing_notes(conn))
 
 
@@ -143,7 +157,7 @@ def project_page(ref: str, request: Request, conn=Depends(get_conn)):
     members = [{**u, "on": project["id"] in users.project_access(conn, u["email"])}
                for u in users.list_users(conn) if u["role"] == "member"] if not project["owner"] else []
     return page(request, conn, "project", active="projects", project=project, members=members,
-                tasks=tasks.list_tasks(conn, project=project["id"]),
+                tasks=tasks.list_tasks(conn, project=project["id"], who=_who(request)),
                 log=activity.recent(conn, "project", project["id"], limit=15))
 
 
@@ -162,7 +176,8 @@ def _subtasks(conn, scope) -> dict[int, list[dict]]:
 def board_page(request: Request, tag: str = "", conn=Depends(get_conn)):
     proj = _scope(request, conn)
     pid = proj["id"] if proj else None
-    rows = tasks.list_tasks(conn, project=pid, include_closed=True, top_level=True, tag=tag or None)
+    rows = tasks.list_tasks(conn, project=pid, include_closed=True, top_level=True, tag=tag or None,
+                            who=_who(request))
     recent = (date.fromisoformat(db.today()) - timedelta(days=14)).isoformat()
     columns = {s: [] for s in ("todo", "in_progress", "blocked", "deferred", "done")}
     for t in rows:
@@ -196,7 +211,7 @@ def list_page(request: Request, status: str = "open", priority: str = "",
     project = scope["slug"] if scope else ""
     rows = tasks.list_tasks(conn, project=scope["id"] if scope else None, status=statuses,
                             removed_only=status == "review", search=q or None,
-                            include_closed=status in ("all", "closed"), tag=tag or None)
+                            include_closed=status in ("all", "closed"), tag=tag or None, who=_who(request))
     if priority:
         rows = [t for t in rows if (t["priority"] or "none") == priority]
     if origin:
@@ -441,7 +456,9 @@ async def api_update_project(ref: str, request: Request, conn=Depends(get_conn))
 
 @api.post("/projects/{ref}/repos")
 async def api_link_repo(ref: str, request: Request, conn=Depends(get_conn)):
-    src = _call(projects.link_repo, conn, ME, ref, (await request.json()).get("repo", ""))
+    repo = (await request.json()).get("repo", "")
+    from watson.sources import gsheet
+    src = _call(gsheet.link if gsheet.is_sheet_url(repo) else projects.link_repo, conn, ME, ref, repo)
     _sync_soon()
     return {"locator": src["locator"]}
 

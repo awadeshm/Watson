@@ -35,12 +35,12 @@
     {% endcall %}
 
     {% set errors = project.sources | selectattr('last_error') | list %}
-    {% call fold('Repos', (project.sources|length ~ (' · ' ~ errors|length ~ ' failing' if errors else ''))) %}
+    {% call fold('Repos & sheets', (project.sources|length ~ (' · ' ~ errors|length ~ ' failing' if errors else ''))) %}
       <div class="surface divide-y divide-zinc-100 dark:divide-white/5">
         {% for s in project.sources %}
         <div class="px-4 py-3 text-sm">
           <div class="flex items-center gap-2">
-            <a class="font-medium hover:text-indigo-600" href="https://{{ s.locator }}" target="_blank" rel="noopener">{{ s.name }}</a>
+            <a class="font-medium hover:text-indigo-600" href="{{ s.config.url if s.kind == 'gsheet' else 'https://' ~ s.locator }}" target="_blank" rel="noopener">{{ s.name }}</a>{% if s.kind == 'gsheet' %}<span class="chip">Sheet</span>{% endif %}
             {% if s.last_error %}<span class="chip chip-overdue" title="{{ s.last_error }}">Error</span>{% endif %}
             <span class="ml-auto text-xs muted">checked {{ s.last_run_at | ago or 'never' }}</span>
           </div>
@@ -49,9 +49,10 @@
           {% elif st == 'rejected' %}<div class="mt-1 text-xs muted">Paused: you rejected the proposed files. Add a TASKS.md to resume.</div>
           {% elif s.config.task_files %}<div class="mt-1 text-xs muted">Files: {{ s.config.task_files | join(', ') }}{% if st == 'proposed' %} (waiting for your <a class="underline" href="/review">review</a>){% endif %}</div>{% endif %}
         </div>
-        {% else %}<p class="px-4 py-3 text-sm muted">No repos linked</p>{% endfor %}
+        {% if s.kind == 'gsheet' and s.config.columns %}<div class="mt-1 text-xs muted">Open rows become tasks; finished rows only close tasks Watson already has. Read with {{ s.config.account }}.</div>{% endif %}
+        {% else %}<p class="px-4 py-3 text-sm muted">No repos or sheets linked</p>{% endfor %}
         <form class="flex gap-2 p-3" data-create data-endpoint="/api/projects/{{ project.slug }}/repos" data-redirect="/projects/{{ project.slug }}">
-          <input class="input" name="repo" placeholder="owner/repo or GitLab URL"><button class="btn" type="submit">Link</button>
+          <input class="input" name="repo" placeholder="owner/repo, GitLab URL or Google Sheet link"><button class="btn" type="submit">Link</button>
         </form>
       </div>
     {% endcall %}

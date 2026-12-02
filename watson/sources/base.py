@@ -24,6 +24,7 @@ class SourceItem:
     effort_hours: float | None = None
     done_date: str | None = None   # when the source says it was finished (YYYY-MM-DD)
     tags: list[str] | None = None  # None = the source doesn't say; [] = no tags
+    assignee: str | None = None    # None = the source doesn't say; "" = not assigned
     details: str = ""
     url: str | None = None
     project_id: int | None = None  # for cross-project sources; git uses the source's project

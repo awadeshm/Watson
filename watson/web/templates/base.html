@@ -38,6 +38,10 @@
       <option value="">All projects</option>
       {% for p in scope_projects %}<option value="{{ p.slug }}" {{ 'selected' if scope and scope.id == p.id }}>{{ p.name }}</option>{% endfor %}
     </select>
+    {% if who_switch %}{# Mine = tasks not assigned to someone else; All = everyone's (e.g. a team sheet) #}
+    <div class="flex shrink-0 rounded-lg bg-zinc-100 p-0.5 text-xs font-medium dark:bg-white/10" role="group" aria-label="Whose tasks">
+      {% for k, label in (('mine', 'Mine'), ('all', 'All')) %}<a href="?who={{ k }}" class="rounded-md px-2.5 py-1.5 {{ 'bg-white shadow-sm dark:bg-zinc-800' if who == k else 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white' }}" title="{{ 'Tasks not assigned to someone else' if k == 'mine' else 'Everyone\'s tasks' }}">{{ label }}</a>{% endfor %}
+    </div>{% endif %}
     {% if is_owner %}<a href="/settings" class="btn btn-ghost size-9 px-0 {{ 'bg-zinc-100 dark:bg-white/10' if active == 'settings' }}" title="Settings & connectors">{{ icon('gear', 'size-5') }}</a>{% endif %}
     {% if viewer_name and user_names|length > 1 %}<span class="hidden rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium sm:inline dark:bg-white/10" title="Signed in as {{ viewer }}">{{ viewer_name }}</span>{% endif %}
     <button class="btn" data-post="/api/sync"{% if scope %} data-body='{{ {"project": scope.slug} | tojson }}' title="Check {{ scope.name }}'s repos now"{% else %} title="Check all sources now"{% endif %}>{{ icon('refresh', 'size-4') }}<span>Sync</span></button>

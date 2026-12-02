@@ -1,0 +1,138 @@
+import pytest
+
+from watson import ai, db
+from watson.core import WatsonError, projects, reviews, tasks
+from watson.model import me
+from watson.sources import gsheet, sync
+
+FID = "1ApmuZhaqBS_zO4AAN-LU_anZFrMKB22kx7Jyx_FGOG0"
+URL = f"https://docs.google.com/spreadsheets/d/{FID}/edit?gid=0#gid=0"
+HEADER = "Task No.,Panel,Task description,Assigned to,Priority,Status\n"
+
+
+class Resp:
+    def __init__(self, data=None, text=""):
+        self._d, self.text = data, text
+
+    def json(self):
+        return self._d
+
+
+class FakeDrive:
+    def __init__(self):
+        self.version, self.csv, self.exports = "1", HEADER, 0
+
+    def get(self, url, **params):
+        if url.endswith("/export"):
+            self.exports += 1
+            return Resp(text=self.csv)
+        return Resp({"name": "[Ratsense-V2] Task list", "version": self.version,
+                     "mimeType": "application/vnd.google-apps.spreadsheet"})
+
+    def set(self, rows):
+        self.csv, self.version = HEADER + rows, str(int(self.version) + 1)
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    conn = db.connect(tmp_path / "w.db")
+    projects.create_project(conn, me("t"), "Ratsense", "client", key="RATS")
+    with conn:
+        conn.execute("INSERT INTO sources (kind, locator, name, project_id, config, created_at)"
+                     " VALUES ('google', 'awadesh@simplifys.com', 'a', NULL, '{}', '2026-01-01T00:00:00Z')")
+    drive = FakeDrive()
+    monkeypatch.setattr(gsheet, "_session", lambda account: drive)
+    calls = {"map": 0, "match": []}
+
+    def ask(prompt, schema, **kw):
+        if schema is gsheet.MAP_SCHEMA:
+            calls["map"] += 1
+            return {"title": 2, "details": [1], "id": 0, "status": 5, "assignee": 3, "priority": 4, "end_date": None,
+                    "statuses": [{"value": v, "watson": w} for v, w in
+                                 [("done", "done"), ("todo", "todo"), ("hold", "deferred"), ("", "todo"),
+                                  ("in-progress", "in_progress"), ("cancelled", "cancelled"),
+                                  ("awaiting client response", "blocked")]]}
+        if schema is gsheet.STATUS_SCHEMA:
+            calls["map"] += 1
+            return {"statuses": [{"value": "ready to verify", "watson": "in_progress"}]}
+        calls["match"].append(prompt)
+        return {"matches": []}
+    monkeypatch.setattr(ai, "ask_json", ask)
+    yield conn, drive, calls
+    conn.close()
+
+
+def test_sheet_rows_become_tasks_without_history_and_follow_the_sheet(env):
+    conn, drive, calls = env
+    with pytest.raises(WatsonError, match="isn't a Google Sheets link"):
+        gsheet.link(conn, me("t"), "RATS", "https://example.com/x")
+    src = gsheet.link(conn, me("t"), "RATS", URL)
+    assert src["kind"] == "gsheet" and src["config"]["account"] == "awadesh@simplifys.com"
+    assert gsheet.link(conn, me("t"), "RATS", URL)["id"] == src["id"]  # linking twice is a no-op
+
+    drive.set("RWEB01,Report,Add CSV export,Akash,Low,Done\n"
+              "RWEB02,Report,Weekly report not sent,Sushma,High,In-progress\n"
+              "RWEB03,Iframe,Simpple integration,Bhaskar,Medium,Hold\n"
+              "RWEB04,Map,Static map zoom,,,Awaiting client response\n")
+    r = sync.sync_source(conn, src["id"])
+    assert r["status"] == "ok" and r["created"] == 4          # history comes in as Done
+    assert tasks.get_task(conn, "RATS-1")["status"] == "done"
+    got = {t["title"]: t for t in tasks.list_tasks(conn, project="RATS")}
+    assert got["RWEB02: Weekly report not sent"]["status"] == "in_progress"
+    assert got["RWEB02: Weekly report not sent"]["priority"] == "high"
+    assert got["RWEB02: Weekly report not sent"]["assignee"] == "Sushma"
+    assert got["RWEB04: Static map zoom"]["assignee"] is None
+    assert got["RWEB03: Simpple integration"]["status"] == "deferred"
+    assert got["RWEB04: Static map zoom"]["status"] == "blocked"
+    assert calls["map"] == 1
+
+    # unchanged version: no export at all; same content: no AI
+    n = drive.exports
+    assert sync.sync_source(conn, src["id"])["status"] == "skipped" and drive.exports == n
+
+    # RWEB02 done in the sheet -> Done; RWEB03 removed from the sheet -> review; mapping reused
+    drive.set("RWEB01,Report,Add CSV export,Akash,Low,Done\n"
+              "RWEB02,Report,Weekly report not sent,Sushma,High,Done\n"
+              "RWEB04,Map,Static map zoom,,,Awaiting client response\n")
+    sync.sync_source(conn, src["id"])
+    assert tasks.get_task(conn, "RATS-2")["status"] == "done"
+    assert any(x["kind"] == "removed_from_source" for x in reviews.list_reviews(conn))
+    assert calls["map"] == 1
+
+    # a new status value re-runs the mapping
+    drive.set("RWEB04,Map,Static map zoom,,,Ready to verify\n")
+    sync.sync_source(conn, src["id"])
+    assert calls["map"] == 2
+
+
+def test_same_task_from_another_source_is_matched_not_duplicated(env, monkeypatch):
+    conn, drive, calls = env
+    t = tasks.add_task(conn, me("t"), "Fix weekly report email", project="RATS")
+    src = gsheet.link(conn, me("t"), "RATS", URL)
+    drive.set("RWEB02,Report,Weekly report not sent,Sushma,High,In-progress\n")
+    orig = ai.ask_json
+
+    def ask(prompt, schema, **kw):
+        if schema is gsheet.MAP_SCHEMA:
+            return orig(prompt, schema)
+        assert "Fix weekly report email" in prompt  # the project's other open tasks are offered
+        return {"matches": [{"item": "n1", "task_id": t["id"], "confidence": 0.9, "reason": "same issue"}]}
+    monkeypatch.setattr(ai, "ask_json", ask)
+    r = sync.sync_source(conn, src["id"])
+    assert r["created"] == 0 and len(tasks.list_tasks(conn, project="RATS")) == 1
+
+
+def test_mine_means_unassigned_or_assigned_to_me(env, monkeypatch):
+    conn, drive, calls = env
+    monkeypatch.setenv("WATSON_OWNER_EMAIL", "awadesh@simplifys.com")
+    from watson.core import users
+    users.seed(conn)
+    with conn:
+        conn.execute("UPDATE users SET name = 'Awadesh Madhogaria'")
+    src = gsheet.link(conn, me("t"), "RATS", URL)
+    drive.set("R1,a,Mine alone,Awadesh,,ToDo\nR2,a,Shared,Awadesh/Sushma,,ToDo\n"
+              "R3,a,Theirs,Sushma,,ToDo\nR4,a,Nobody,,,ToDo\n")
+    sync.sync_source(conn, src["id"])
+    mine = {t["title"] for t in tasks.list_tasks(conn, project="RATS", who="mine")}
+    assert mine == {"R1: Mine alone", "R2: Shared", "R4: Nobody"}
+    assert len(tasks.list_tasks(conn, project="RATS")) == 4

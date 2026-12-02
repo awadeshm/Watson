@@ -8,11 +8,11 @@ from watson.core.projects import list_sources
 from watson.db import today
 
 
-def agenda(conn: sqlite3.Connection, days: int = 7, project_id: int | None = None) -> dict:
+def agenda(conn: sqlite3.Connection, days: int = 7, project_id: int | None = None, who: str | None = None) -> dict:
     """Open work bucketed by urgency. Each task appears once, in its most urgent bucket."""
     t = today()
     week_end = (date.fromisoformat(t) + timedelta(days=days - 1)).isoformat()
-    open_tasks = tasks.list_tasks(conn, project=project_id)
+    open_tasks = tasks.list_tasks(conn, project=project_id, who=who)
     buckets = {"overdue": [], "due_today": [], "in_progress": [], "this_week": []}
     for task in open_tasks:
         due, planned = task["due_date"], task["planned_date"]

@@ -95,6 +95,7 @@
 {% macro chips(t, show_project=true, show_source=false, tag_href='/list') -%}
   <span class="ref">{{ t.ref }}</span>{{ tag_chips(t, tag_href) }}
   {% if t.n_subtasks %}{{ subs_toggle(t) }}{% endif %}
+  {% if t.assignee %}<span class="chip" title="Assigned to {{ t.assignee }}">@{{ t.assignee }}</span>{% endif %}
   {% if t.parent_ref %}<a class="chip" href="/tasks/{{ t.parent_ref }}" title="Subtask of {{ t.parent_title }}">↳ {{ t.parent_ref }}</a>{% endif %}
   {% if show_project and t.project_name %}<a class="chip pl-1" href="/projects/{{ t.project_slug }}">{% if t.project_icon and t.project_icon != 'none' %}<img src="/icons/{{ t.project_icon }}" alt="" class="size-3.5 rounded-sm bg-white object-contain" loading="lazy">{% else %}<span class="pl-1"></span>{% endif %}{{ t.project_name }}</a>{% endif %}
   {% if t.status in ('done', 'archived') %}{# finished: never overdue or due #}
