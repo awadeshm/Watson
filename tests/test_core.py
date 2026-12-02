@@ -237,3 +237,20 @@ def test_tags(conn, project):
     assert [x["title"] for x in tasks.list_tasks(conn, tag="#WEB")] == ["Ship 1.2.1", "Web export"]
     assert tasks.tags_in_use(conn, "pe") == [{"tag": "web", "n": 2}, {"tag": "ios", "n": 1}]
     assert activity.recent(conn, "task", t["id"])[0]["changes"]["tags"] == [["ios"], ["ios", "web"]]
+
+
+def test_merge_tasks_moves_links_and_archives_the_duplicate(conn, project):
+    keep = tasks.add_task(conn, ME, "Chase Perse for access", project=project["id"])
+    dup = _source_task(conn, project)
+    src = project["sources"][0]
+    conn.execute("INSERT INTO task_links (task_id, source_id, ref, source_title, fingerprint, first_seen_at,"
+                 " last_seen_at) VALUES (?,?,?,?,?,?,?)", (dup["id"], src["id"], "TASKS.md", "Ship 1.2.1", "fp",
+                                                         "x", "x"))
+    rid = reviews.open_review(conn, "possible_duplicate", task_id=dup["id"], source_id=src["id"],
+                              payload={"other_task_id": keep["id"], "reason": "same"})
+    tasks.merge_tasks(conn, ME, keep["ref"], dup["ref"])
+    assert tasks.get_task(conn, dup["id"])["status"] == "archived"
+    assert conn.execute("SELECT task_id FROM task_links WHERE source_id = ?", (src["id"],)).fetchone()[0] == keep["id"]
+    assert reviews.get_review(conn, rid)["status"] == "resolved"
+    with pytest.raises(WatsonError):
+        tasks.merge_tasks(conn, ME, keep["ref"], keep["ref"])

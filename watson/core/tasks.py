@@ -393,6 +393,34 @@ def delete_task(conn: sqlite3.Connection, actor: Actor, ref: str | int) -> dict:
     return task
 
 
+def merge_tasks(conn: sqlite3.Connection, actor: Actor, keep: str | int, dup: str | int) -> dict:
+    """Fold `dup` into `keep` (the same work, recorded twice): dup's source links move to
+    keep (where keep has none for that source yet), so sources keep matching their item
+    to keep; dup is archived ("merged into ..."), never deleted; open duplicate reviews
+    between them are resolved. Returns keep."""
+    k, d = get_task(conn, keep), get_task(conn, dup)
+    if k["id"] == d["id"]:
+        raise WatsonError("Can't merge a task into itself")
+    with transaction(conn):
+        for link in conn.execute("SELECT id, source_id FROM task_links WHERE task_id = ?", (d["id"],)).fetchall():
+            if not conn.execute("SELECT 1 FROM task_links WHERE task_id = ? AND source_id = ?",
+                                (k["id"], link["source_id"])).fetchone():
+                conn.execute("UPDATE task_links SET task_id = ? WHERE id = ?", (k["id"], link["id"]))
+        conn.execute("UPDATE tasks SET parent_id = ? WHERE parent_id = ?",
+                     (None if k["parent_id"] else k["id"], d["id"]))
+        if d["status"] != "archived":
+            update_task(conn, actor, d["id"], status="archived", note=f"merged into {k['ref']}")
+        ts = now()
+        conn.execute("UPDATE reviews SET status = 'resolved', resolution = 'merge', resolved_at = ?"
+                     " WHERE status = 'open' AND kind = 'possible_duplicate' AND ("
+                     " (task_id = ? AND json_extract(payload, '$.other_task_id') = ?) OR"
+                     " (task_id = ? AND json_extract(payload, '$.other_task_id') = ?))",
+                     (ts, d["id"], k["id"], k["id"], d["id"]))
+        activity.log(conn, actor, "task", k["id"], "merge", {"merged_from": [None, d["id"]]},
+                     note=f"{d['ref']}: {d['title'][:100]}")
+    return get_task(conn, k["id"])
+
+
 def _same_text(a, b) -> bool:
     """Ignore case/whitespace-only differences from AI re-reads of the same source."""
     return (isinstance(a, str) and isinstance(b, str)

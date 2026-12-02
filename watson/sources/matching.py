@@ -238,12 +238,4 @@ def resolve_duplicate(conn, actor: Actor, review: dict, decision: str) -> None:
     task is archived, never deleted); 'keep' leaves both."""
     if decision != "merge":
         return
-    new_id, old_id = review["task_id"], review["payload"]["other_task_id"]
-    taken = conn.execute("SELECT 1 FROM task_links WHERE task_id = ? AND source_id = ?",
-                         (old_id, review["source_id"])).fetchone()
-    if not taken:
-        conn.execute("UPDATE task_links SET task_id = ? WHERE task_id = ? AND source_id = ?",
-                     (old_id, new_id, review["source_id"]))
-    tasks.update_task(conn, actor, new_id, status="archived",
-                      note=f"merged into {tasks.get_task(conn, old_id)['ref']}")
-    activity.log(conn, actor, "task", old_id, "merge", {"merged_from": [None, new_id]})
+    tasks.merge_tasks(conn, actor, review["payload"]["other_task_id"], review["task_id"])
