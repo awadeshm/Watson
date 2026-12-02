@@ -261,6 +261,17 @@ async function moveTasks(rows, project) {
   let moved = 0;
   for (const row of rows) {
     try {
+      if (row.dataset.review) {
+        // an item waiting for my decision: change the project it will be added to; it stays here
+        if (!["meeting_item", "whatsapp_item"].includes(row.dataset.kind)) continue;
+        const r = await api(`/api/reviews/${row.dataset.review}/project`, { project });
+        const sel = row.querySelector("[data-inbox-move]");
+        if (sel) { sel.querySelector('option[value=""]')?.remove(); sel.value = project; }
+        row.querySelector("[data-inbox-suggestion]")?.classList.add("hidden");
+        moved++;
+        if (rows.length === 1) toast(r.message);
+        continue;
+      }
       const r = await api(`/api/tasks/${row.dataset.ref}`, { project_id: project });
       row.style.transition = "opacity .25s";
       row.style.opacity = "0";
@@ -271,7 +282,32 @@ async function moveTasks(rows, project) {
       toast(`${row.dataset.ref}: ${err.message}`, true);
     }
   }
-  if (rows.length > 1) toast(`Moved ${moved} of ${rows.length} tasks`);
+  if (rows.length > 1) toast(`Moved ${moved} of ${rows.length}`);
+  setTimeout(() => { if (!document.querySelector(".inbox-row")) location.reload(); }, 400);
+}
+
+// Bulk decisions on review rows: accept / decline mean the kind's own yes / no.
+const DECISIONS = {
+  accept: { meeting_item: "add", whatsapp_item: "add", possible_duplicate: "merge",
+            removed_from_source: "done", confirm_task_files: "confirm" },
+  decline: { meeting_item: "skip", whatsapp_item: "skip", possible_duplicate: "keep",
+             removed_from_source: "keep", confirm_task_files: "reject" },
+};
+
+async function decideRows(rows, choice) {
+  let n = 0;
+  for (const row of rows) {
+    const decision = DECISIONS[choice]?.[row.dataset.kind];
+    if (!row.dataset.review || !decision) continue;
+    try {
+      await api(`/api/reviews/${row.dataset.review}`, { decision });
+      row.remove();
+      n++;
+    } catch (err) {
+      toast(`${err.message}`, true);
+    }
+  }
+  toast(`${n} of ${rows.length} done`);
   setTimeout(() => { if (!document.querySelector(".inbox-row")) location.reload(); }, 400);
 }
 
@@ -284,6 +320,12 @@ function setupInbox(root) {
     if (el.matches("[data-inbox-move]") && el.value) moveTasks([el.closest(".inbox-row")], el.value);
     if (el.matches("[data-inbox-all]")) root.querySelectorAll("[data-inbox-pick]").forEach(c => { c.checked = el.checked; });
     if (el.matches("[data-inbox-pick], [data-inbox-all]")) refresh();
+    if (el.matches("[data-inbox-decide]") && el.value) {
+      const rows = picked();
+      if (!rows.length) { toast("Tick some items first", true); el.value = ""; return; }
+      decideRows(rows, el.value).then(refresh);
+      el.value = "";
+    }
     if (el.matches("[data-inbox-bulk]") && el.value) {
       const rows = picked();
       if (!rows.length) { toast("Tick some tasks first", true); el.value = ""; return; }

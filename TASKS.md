@@ -17,6 +17,7 @@ task_files:
 ## Deferred
 
 ## Done
+- [x] Needs review merged into the Inbox: project per item, project filter, inline and bulk decisions · done: 2026-12-02
 - [x] Board and List merged into one Tasks view with a Board | List switch and shared filters · done: 2026-12-02
 - [x] Delete button on Board cards · done: 2026-12-02
 - [x] watson-tasks skill: one central TASKS.md format for every repo · done: 2026-12-01

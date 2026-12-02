@@ -1,45 +1,136 @@
-{% extends "base.html" %}{% from "_macros.html" import page_header, chips, pri_attr, icon, new_task_btn %}
+{% extends "base.html" %}{% from "_macros.html" import page_header, chips, pri_attr, icon, new_task_btn, project_mark %}
 {% block title %}Inbox{% endblock %}
+{% macro move_select(label, current=none) -%}
+<select class="input h-8! w-auto! min-w-44 max-w-56 shrink-0 text-sm" data-inbox-move aria-label="{{ label }}">
+  {% if not current %}<option value="">Move to…</option>{% endif %}
+  {% for p in targets %}<option value="{{ p.slug }}" data-key="{{ p.key }}" {{ 'selected' if current == p.slug }}>{{ p.name }} ({{ p.key }})</option>{% endfor %}
+</select>
+{%- endmacro %}
+{% macro suggestion_chip() -%}
+<button type="button" class="chip hidden cursor-pointer bg-indigo-50! text-indigo-700! ring-indigo-200! hover:bg-indigo-100! dark:bg-indigo-500/10! dark:text-indigo-300! dark:ring-indigo-500/30!"
+        data-inbox-suggestion title="">{{ icon('sparkle', 'size-3') }}<span></span></button>
+{%- endmacro %}
+{% macro decide(r, decision, label, cls='btn') -%}
+<button class="{{ cls }} h-8 text-xs" data-post="/api/reviews/{{ r.id }}" data-body='{"decision":"{{ decision }}"}'{{ kwargs.get('extra', '')|safe }}>{{ label }}</button>
+{%- endmacro %}
 {% block content %}
-{% call page_header('Inbox', (rows|length ~ ' open, only you see these') if rows else none) %}
-  {% if rows %}<button class="btn" type="button" data-inbox-suggest>{{ icon('sparkle', 'size-4') }}<span>Suggest projects</span></button>{% endif %}
+{% call page_header('Inbox', ((items|length ~ ' to decide') if items else '') ~ (' · ' if items and rows else '') ~ ((rows|length ~ ' unsorted') if rows else '')) %}
+  {% if rows or items %}<button class="btn" type="button" data-inbox-suggest title="AI picks a project for unsorted tasks and items">{{ icon('sparkle', 'size-4') }}<span>Suggest projects</span></button>{% endif %}
   {{ new_task_btn() }}
 {% endcall %}
 
-{% if rows %}
-<div class="inbox">
-  {# Bulk bar: tick tasks, pick a project, move them all #}
-  <div class="surface mb-3 flex flex-wrap items-center gap-2 px-3.5 py-2 text-sm">
-    <label class="flex items-center gap-2"><input type="checkbox" class="size-4 accent-indigo-600" data-inbox-all> <span class="muted">Select all</span></label>
-    <span class="flex-1"></span>
-    <span class="text-xs muted" data-inbox-picked>None selected</span>
-    <select class="input h-8! w-auto! min-w-44 text-sm" data-inbox-bulk aria-label="Move selected to">
-      <option value="">Move selected to…</option>
-      {% for p in targets %}<option value="{{ p.slug }}">{{ p.name }} ({{ p.key }})</option>{% endfor %}
-    </select>
-    <button class="btn hidden h-8 text-xs" type="button" data-inbox-accept-all>{{ icon('check', 'size-3.5') }}Accept all suggestions</button>
+{# -- Waiting for my decision (the review queue) --------------------------------- #}
+<section id="decide" class="mb-8">
+  <div class="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
+    <h2 class="mr-1 text-sm font-semibold">To decide</h2>
+    {% if review_projects|length > 1 or scope %}
+    <a class="chip chip-tag {{ 'chip-tag-on' if not scope }}" href="/inbox?project=">All</a>
+    {% for (slug, name), n in review_projects if slug %}<a class="chip chip-tag {{ 'chip-tag-on' if scope and scope.slug == slug }}" href="/inbox?project={{ slug }}">{{ name }} <span class="opacity-60">{{ n }}</span></a>{% endfor %}
+    {% endif %}
   </div>
-
-  <ol class="surface divide-y divide-zinc-100 dark:divide-white/5">
-    {% for t in rows %}
-    <li class="inbox-row task-row relative flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2" data-ref="{{ t.ref }}" {{ pri_attr(t) }}>
-      <input type="checkbox" class="size-4 shrink-0 accent-indigo-600" data-inbox-pick aria-label="Select {{ t.ref }}">
-      <div class="min-w-0 flex-1 basis-64">
-        <a class="block min-w-0 truncate text-sm font-medium hover:text-indigo-600" href="/tasks/{{ t.ref }}" title="{{ t.title }}">{{ t.title }}</a>
-        <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">{{ chips(t, show_project=false, show_source=true) }}</div>
-      </div>
-      <button type="button" class="chip hidden cursor-pointer bg-indigo-50! text-indigo-700! ring-indigo-200! hover:bg-indigo-100! dark:bg-indigo-500/10! dark:text-indigo-300! dark:ring-indigo-500/30!"
-              data-inbox-suggestion title="">{{ icon('sparkle', 'size-3') }}<span></span></button>
-      <select class="input h-8! w-auto! min-w-44 shrink-0 text-sm" data-inbox-move aria-label="Move {{ t.ref }} to">
-        <option value="">Move to…</option>
-        {% for p in targets %}<option value="{{ p.slug }}" data-key="{{ p.key }}">{{ p.name }} ({{ p.key }})</option>{% endfor %}
+  {% if items %}
+  <div class="inbox">
+    <div class="surface mb-3 flex flex-wrap items-center gap-2 px-3.5 py-2 text-sm">
+      <label class="flex items-center gap-2"><input type="checkbox" class="size-4 accent-indigo-600" data-inbox-all> <span class="muted">Select all</span></label>
+      <span class="flex-1"></span>
+      <span class="text-xs muted" data-inbox-picked>None selected</span>
+      <select class="input h-8! w-auto! text-sm" data-inbox-decide aria-label="Decide selected">
+        <option value="">Decide selected…</option>
+        <option value="accept">Accept: Add as mine · Merge · Mark done · Confirm</option>
+        <option value="decline">Decline: Skip · Keep both · Keep open · Reject</option>
       </select>
-    </li>
+      <select class="input h-8! w-auto! min-w-44 text-sm" data-inbox-bulk aria-label="Move selected to">
+        <option value="">Move selected to…</option>
+        {% for p in targets %}<option value="{{ p.slug }}">{{ p.name }} ({{ p.key }})</option>{% endfor %}
+      </select>
+      <button class="btn hidden h-8 text-xs" type="button" data-inbox-accept-all>{{ icon('check', 'size-3.5') }}Accept all suggestions</button>
+    </div>
+    <ol class="surface divide-y divide-zinc-100 dark:divide-white/5">
+    {% for r in items %}
+      <li class="inbox-row relative flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5" data-remove-on-done
+          data-review="{{ r.id }}" data-kind="{{ r.kind }}" data-ref="R{{ r.id }}">
+        <input type="checkbox" class="size-4 shrink-0 accent-indigo-600" data-inbox-pick aria-label="Select">
+        <div class="min-w-0 flex-1 basis-72 text-sm">
+          <div class="mb-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+            {% if r.project_name and not r.project_is_inbox %}<span class="chip pl-1">{{ project_mark(r.project_icon, r.project_key, 'size-3.5 rounded-sm text-[6px]') }}{{ r.project_name }}</span>{% endif %}
+            {% if r.kind == 'removed_from_source' %}<span class="chip chip-warn">Removed from {{ r.source_name or 'source' }}</span>
+            {% elif r.kind == 'confirm_task_files' %}<span class="chip">Task files</span>
+            {% elif r.kind == 'meeting_item' %}<span class="chip">Meeting · whose task?</span>
+            {% elif r.kind == 'whatsapp_item' %}<span class="chip">WhatsApp · whose task?</span>
+            {% elif r.kind == 'possible_duplicate' %}<span class="chip">Possible duplicate</span>{% endif %}
+          </div>
+          {% if r.kind == 'removed_from_source' %}
+            <a href="/tasks/{{ r.task_ref }}" class="block font-medium hover:text-indigo-600"><span class="ref mr-1">{{ r.task_ref }}</span>{{ r.task_title }}</a>
+            <div class="mt-0.5 text-xs muted">was in {{ r.payload.ref }} · {{ r.created_at | ago }}</div>
+          {% elif r.kind == 'confirm_task_files' %}
+            <div><b>{{ r.source_name }}</b>: Watson found tasks in these files. Use them from now on?</div>
+            <ul class="mt-1.5 space-y-1">{% for path, why in r.payload.files.items() %}<li><code class="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs dark:bg-white/5">{{ path }}</code> <span class="text-xs muted">{{ why }}</span></li>{% endfor %}</ul>
+          {% elif r.kind in ('meeting_item', 'whatsapp_item') %}
+            <div class="font-medium">{{ r.payload.title }}</div>
+            <div class="mt-0.5 line-clamp-2 text-xs muted">
+              {% if r.kind == 'meeting_item' %}<a class="underline" href="/meetings/{{ r.payload.meeting_id }}">{{ r.payload.meeting_title }}</a>{% else %}{{ r.payload.chat }}{% endif %}{% if r.payload.owner_name %} · mentioned: {{ r.payload.owner_name }}{% endif %}{% if r.payload.due_date %} · due {{ r.payload.due_date | relday }}{% endif %}{% if r.payload.details %} · {{ r.payload.details }}{% endif %}</div>
+          {% elif r.kind == 'possible_duplicate' %}
+            <a href="/tasks/{{ r.task_ref }}" class="block font-medium hover:text-indigo-600"><span class="ref mr-1">{{ r.task_ref }}</span>{{ r.task_title }}</a>
+            {% if r.other_task %}<a href="/tasks/{{ r.other_task.ref }}" class="mt-0.5 block hover:text-indigo-600"><span class="muted">same as</span> <span class="ref mr-1">{{ r.other_task.ref }}</span>{{ r.other_task.title }}</a>{% endif %}
+            <div class="mt-0.5 line-clamp-2 text-xs muted">{{ r.payload.reason }}</div>
+          {% endif %}
+        </div>
+        {% if r.kind in ('meeting_item', 'whatsapp_item') %}
+          {{ suggestion_chip() }}
+          {{ move_select('Project', r.project_slug if not r.project_is_inbox else none) }}
+        {% endif %}
+        <div class="flex shrink-0 gap-1.5">
+          {% if r.kind == 'removed_from_source' %}
+            {{ decide(r, 'archive', 'Archive', 'btn btn-danger', extra=' data-confirm="Archive?"') }}{{ decide(r, 'keep', 'Keep open') }}{{ decide(r, 'done', 'Mark done', 'btn btn-primary') }}
+          {% elif r.kind == 'confirm_task_files' %}
+            {{ decide(r, 'reject', 'Reject') }}{{ decide(r, 'confirm', 'Confirm', 'btn btn-primary') }}
+          {% elif r.kind in ('meeting_item', 'whatsapp_item') %}
+            {{ decide(r, 'skip', 'Skip', extra=' title="Not mine: drop it"') }}{{ decide(r, 'add', 'Add as mine', 'btn btn-primary', extra=' title="Create the task in the chosen project (Inbox if none)"') }}
+          {% elif r.kind == 'possible_duplicate' %}
+            {{ decide(r, 'keep', 'Keep both') }}{{ decide(r, 'merge', 'Merge', 'btn btn-primary') }}
+          {% endif %}
+        </div>
+      </li>
     {% endfor %}
-  </ol>
-  <p class="mt-3 text-xs muted">Pick a project to move a task right away (it gets that project's next ID; the old ID still works). Suggestions come from Watson's AI and wait for your click.</p>
-</div>
-{% else %}
-<div class="empty py-12!">Inbox zero. Tasks you add without a project, and meeting actions that fit no project, land here.</div>
-{% endif %}
+    </ol>
+  </div>
+  {% else %}
+  <div class="empty py-8!">{{ icon('check', 'mx-auto mb-2 size-6 text-emerald-500') }}Nothing to decide{{ ' in ' ~ scope.name if scope }}.</div>
+  {% endif %}
+</section>
+
+{# -- My Inbox project: tasks without a project ------------------------------------ #}
+<section>
+  <h2 class="mb-2 text-sm font-semibold">Unsorted tasks <span class="font-normal muted">only you see these</span></h2>
+  {% if rows %}
+  <div class="inbox">
+    <div class="surface mb-3 flex flex-wrap items-center gap-2 px-3.5 py-2 text-sm">
+      <label class="flex items-center gap-2"><input type="checkbox" class="size-4 accent-indigo-600" data-inbox-all> <span class="muted">Select all</span></label>
+      <span class="flex-1"></span>
+      <span class="text-xs muted" data-inbox-picked>None selected</span>
+      <select class="input h-8! w-auto! min-w-44 text-sm" data-inbox-bulk aria-label="Move selected to">
+        <option value="">Move selected to…</option>
+        {% for p in targets %}<option value="{{ p.slug }}">{{ p.name }} ({{ p.key }})</option>{% endfor %}
+      </select>
+      <button class="btn hidden h-8 text-xs" type="button" data-inbox-accept-all>{{ icon('check', 'size-3.5') }}Accept all suggestions</button>
+    </div>
+    <ol class="surface divide-y divide-zinc-100 dark:divide-white/5">
+      {% for t in rows %}
+      <li class="inbox-row task-row relative flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2" data-ref="{{ t.ref }}" {{ pri_attr(t) }}>
+        <input type="checkbox" class="size-4 shrink-0 accent-indigo-600" data-inbox-pick aria-label="Select {{ t.ref }}">
+        <div class="min-w-0 flex-1 basis-64">
+          <a class="block min-w-0 truncate text-sm font-medium hover:text-indigo-600" href="/tasks/{{ t.ref }}" title="{{ t.title }}">{{ t.title }}</a>
+          <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">{{ chips(t, show_project=false, show_source=true) }}</div>
+        </div>
+        {{ suggestion_chip() }}
+        {{ move_select('Move ' ~ t.ref ~ ' to') }}
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
+  {% else %}
+  <div class="empty py-8!">Inbox zero. Tasks you add without a project, and meeting actions that fit no project, land here.</div>
+  {% endif %}
+  <p class="mt-3 text-xs muted">Pick a project to move a task right away (it gets that project's next ID; the old ID still works). For a meeting or WhatsApp item, the project is where Add as mine puts it. Suggestions come from Watson's AI and wait for your click.</p>
+</section>
 {% endblock %}

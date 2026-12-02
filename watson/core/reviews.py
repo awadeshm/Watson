@@ -45,16 +45,25 @@ def _visible_sql() -> tuple[str, list]:
     return f"(r.user IS NULL OR r.user = ?) AND (p.id IS NULL OR {cond})", [who, *args]
 
 
-def list_reviews(conn: sqlite3.Connection, status: str = "open") -> list[dict]:
+# The project a review is about: its task's, else the project the AI picked for an
+# unclear item (payload.project_id), else its source's.
+_PROJECT_SQL = ("COALESCE(t.project_id, json_extract(r.payload, '$.project_id'),"
+                " (SELECT project_id FROM sources WHERE id = r.source_id))")
+
+
+def list_reviews(conn: sqlite3.Connection, status: str = "open", project_id: int | None = None) -> list[dict]:
     cond, args = _visible_sql()
+    if project_id is not None:
+        cond += f" AND {_PROJECT_SQL} = ?"
+        args.append(project_id)
     rows = conn.execute(
         "SELECT r.*, t.title AS task_title, t.status AS task_status, t.source_url,"
         " pt.key || '-' || t.number AS task_ref,"
-        " p.name AS project_name, s.name AS source_name"
+        " p.id AS project_id, p.name AS project_name, p.key AS project_key, p.slug AS project_slug,"
+        " p.icon AS project_icon, p.is_inbox AS project_is_inbox, s.name AS source_name"
         " FROM reviews r LEFT JOIN tasks t ON t.id = r.task_id"
         " LEFT JOIN projects pt ON pt.id = t.project_id"
-        " LEFT JOIN projects p ON p.id = COALESCE(t.project_id,"
-        "   (SELECT project_id FROM sources WHERE id = r.source_id))"
+        f" LEFT JOIN projects p ON p.id = {_PROJECT_SQL}"
         " LEFT JOIN sources s ON s.id = r.source_id"
         f" WHERE r.status = ? AND {cond} ORDER BY r.id",
         (status, *args),
@@ -63,8 +72,33 @@ def list_reviews(conn: sqlite3.Connection, status: str = "open") -> list[dict]:
     for r in rows:
         d = dict(r)
         d["payload"] = json.loads(d["payload"])
+        if d["kind"] == "possible_duplicate" and d["payload"].get("other_task_id"):
+            o = conn.execute("SELECT t.title, p.key || '-' || t.number AS ref FROM tasks t"
+                             " JOIN projects p ON p.id = t.project_id WHERE t.id = ?",
+                             (d["payload"]["other_task_id"],)).fetchone()
+            d["other_task"] = dict(o) if o else None
         out.append(d)
     return out
+
+
+# Unclear items (owner not known) carry a proposed project; I can change it before adding.
+ITEM_KINDS = ("meeting_item", "whatsapp_item")
+
+
+def set_project(conn: sqlite3.Connection, actor: Actor, review_id: int, project_ref: str | int) -> dict:
+    """Change the project an unclear item will be added to (Inbox triage)."""
+    from watson.core import projects
+    review = get_review(conn, review_id)
+    if review["kind"] not in ITEM_KINDS or review["status"] != "open":
+        raise WatsonError("Only open meeting / WhatsApp items can be moved to a project")
+    project = projects.get_project(conn, project_ref)
+    old = review["payload"].get("project_id")
+    with transaction(conn):
+        conn.execute("UPDATE reviews SET payload = json_set(payload, '$.project_id', ?) WHERE id = ?",
+                     (project["id"], review_id))
+        activity.log(conn, actor, "review", review_id, "update", {"project_id": [old, project["id"]]},
+                     note=review["kind"])
+    return {**get_review(conn, review_id), "project": project}
 
 
 def get_review(conn: sqlite3.Connection, review_id: int) -> dict:
@@ -79,7 +113,8 @@ def get_review(conn: sqlite3.Connection, review_id: int) -> dict:
     return {**dict(row), "payload": json.loads(row["payload"])}
 
 
-def resolve(conn: sqlite3.Connection, actor: Actor, review_id: int, decision: str) -> dict:
+def resolve(conn: sqlite3.Connection, actor: Actor, review_id: int, decision: str,
+            project: str | int | None = None) -> dict:
     """Apply my decision on a review item.
 
     removed_from_source: 'done' (task -> Done), 'archive' (-> Archived) or 'keep'
@@ -88,9 +123,12 @@ def resolve(conn: sqlite3.Connection, actor: Actor, review_id: int, decision: st
     possible_duplicate:  'merge' or 'keep'
     meeting_item:        'add' (create the task, deduped) or 'skip' (owner was unclear)
     whatsapp_item:       the same, for an item from a WhatsApp chat
+    project (items only): add it to this project instead of the proposed one
     """
     from watson.core import tasks  # circular: tasks opens reviews
 
+    if project is not None and project != "":
+        set_project(conn, actor, review_id, project)
     review = get_review(conn, review_id)
     if review["status"] != "open":
         raise WatsonError(f"Review item {review_id} is already resolved ({review['resolution']})")

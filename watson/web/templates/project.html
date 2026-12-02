@@ -48,7 +48,7 @@
           {% set st = s.config.task_files_status %}
           {% if st == 'none_found' %}<div class="mt-1 text-xs muted">No task files found (Watson looks again when files change, or add a TASKS.md)</div>
           {% elif st == 'rejected' %}<div class="mt-1 text-xs muted">Paused: you rejected the proposed files. Add a TASKS.md to resume.</div>
-          {% elif s.config.task_files %}<div class="mt-1 text-xs muted">Files: {{ s.config.task_files | join(', ') }}{% if st == 'proposed' %} (waiting for your <a class="underline" href="/review">review</a>){% endif %}</div>{% endif %}
+          {% elif s.config.task_files %}<div class="mt-1 text-xs muted">Files: {{ s.config.task_files | join(', ') }}{% if st == 'proposed' %} (waiting for your <a class="underline" href="/inbox#decide">decision in the Inbox</a>){% endif %}</div>{% endif %}
         </div>
         {% if s.kind == 'gsheet' and s.config.columns %}<div class="mt-1 text-xs muted">Open rows become tasks; finished rows only close tasks Watson already has. Read with {{ s.config.account }}.</div>{% endif %}
         {% else %}<p class="px-4 py-3 text-sm muted">No repos or sheets linked</p>{% endfor %}

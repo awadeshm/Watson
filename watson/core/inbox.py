@@ -1,9 +1,11 @@
-"""Inbox triage: the acting person's Inbox, and AI suggestions for which project
-each task belongs to. Moving is a normal tasks.update_task(project_id=...)."""
+"""Inbox triage: the acting person's Inbox (tasks without a project, plus everything
+waiting for my decision: the review queue), and AI suggestions for which project each
+task or unclear item belongs to. Moving a task is a normal tasks.update_task(project_id=...);
+moving an unclear item is reviews.set_project (it's added there when I click Add as mine)."""
 import sqlite3
 
 from watson import ai
-from watson.core import projects, tasks, users
+from watson.core import projects, reviews, tasks, users
 from watson.model import PROJECT_TYPES
 
 SUGGEST_SCHEMA = {
@@ -40,9 +42,18 @@ def targets(conn: sqlite3.Connection) -> list[dict]:
     return [p for p in projects.list_projects(conn) if not p["is_inbox"]]
 
 
-def suggest(conn: sqlite3.Connection, limit: int = 40) -> dict[str, dict]:
-    """AI: ref -> {key, confidence, reason} for my open Inbox tasks (only confident picks)."""
-    items = open_tasks(conn)[:limit]
+def unsorted_items(conn: sqlite3.Connection) -> list[dict]:
+    """Unclear items (meeting / WhatsApp) not yet in a real project, as suggestion input (ref R<id>)."""
+    return [{"ref": f"R{r['id']}", "title": r["payload"]["title"], "details": r["payload"].get("details") or "",
+             "source_name": r["payload"].get("meeting_title") or r["payload"].get("chat")}
+            for r in reviews.list_reviews(conn) if r["kind"] in reviews.ITEM_KINDS
+            and (r["project_id"] is None or r["project_is_inbox"])]
+
+
+def suggest(conn: sqlite3.Connection, limit: int = 60) -> dict[str, dict]:
+    """AI: ref -> {key, confidence, reason} for my open Inbox tasks and unsorted review items
+    (R<id>), only confident picks."""
+    items = (open_tasks(conn) + unsorted_items(conn))[:limit]
     if not items:
         return {}
     projs = targets(conn)

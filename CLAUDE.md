@@ -49,7 +49,7 @@ watson/
   core/            ALL reads/writes of watson.db go through here
     projects.py    projects + sources (linked repos)
     tasks.py       tasks + ownership rules (watson_may_set)
-    reviews.py     Needs review queue (archive/keep, confirm task files, duplicates)
+    reviews.py     review queue, shown in the Inbox (archive/keep, task files, duplicates, unclear items)
     activity.py    activity log (actor me|watson, via board|mcp|cli|git|...)
     runs.py        run log for every sync / AI run
     oauth.py       OAuth 2.1 server for the MCP connector (clients, codes, tokens; hashes only)
@@ -425,16 +425,21 @@ Auth (OAuth 2.1, `watson/core/oauth.py`):
 ## Board
 
 Views: Today (overdue / due or planned today / in progress / this week /
-blocked), Inbox (my private Inbox: per-row "Move to…" moves at once, tick +
-"Move selected to…", "Suggest projects" = one AI call via `core/inbox.py`,
-suggestions only move on click), Tasks (one page, `tasks.html` / `routes._tasks_view`, with a
+blocked), Inbox (everything waiting for me, in two parts: **To decide** = the review queue
+(no separate Review page; `/review` redirects here), each item with its project (task's, else the
+AI's pick `payload.project_id`, else its source's: `reviews._PROJECT_SQL`), filtered by the header
+project with per-project pills, and its actions in the row (Add as mine / Skip, Merge / Keep both,
+Mark done / Keep open / Archive, Confirm / Reject); meeting / WhatsApp items have a project select
+(`reviews.set_project`, where Add as mine puts them); tick + "Decide selected…" (accept / decline =
+each kind's yes / no) or "Move selected to…"; and **Unsorted tasks** = my private Inbox project
+(per-row "Move to…" moves at once). "Suggest projects" = one AI call via `core/inbox.py` for both
+(review items as `R<id>`), suggestions only move on click. Nav badge = both, red while decisions wait), Tasks (one page, `tasks.html` / `routes._tasks_view`, with a
 Board | List switch: `/board` Kanban (drag; long-press on touch; status menu and delete on touch
 cards, delete on hover elsewhere) and `/list` (sortable columns); both share the filters (search,
 status, priority, origin, tag pills, header project, Mine / All), the switch keeps them (`qs`
 helper), and the nav's `/tasks` opens the view used last (cookie `watson_view`)), Projects (cards) and project page
 (edit, link repos), Task detail (edit; fields I own are labelled "yours";
-source links; history), Needs review (Archive / Keep, Confirm task files,
-Merge duplicates), Activity (Settings → Activity & logs: changes + sync runs).
+source links; history), Activity (Settings → Activity & logs: changes + sync runs).
 Source errors show as a banner on every page. Settings tabs share
 `settings_base.html` (blocks `settings`, `settings_actions`, `settings_width`).
 

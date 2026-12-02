@@ -226,11 +226,14 @@ def delete_task(task: str) -> dict:
 
 
 @server.tool(annotations=READ)
-def review_queue() -> list[dict]:
-    """Items waiting for the user's decision: tasks removed from their source
-    (mark done, keep open or archive), task files to confirm, possible duplicates."""
+def review_queue(project: str | None = None) -> list[dict]:
+    """Items waiting for the user's decision (shown in the board's Inbox): tasks removed
+    from their source (mark done, keep open or archive), task files to confirm, possible
+    duplicates, meeting / WhatsApp items whose owner is unclear. `project` (key, slug or
+    name) narrows it to one project."""
     with _conn() as conn:
-        return [_review(r) for r in reviews.list_reviews(conn)]
+        pid = _call(projects.get_project, conn, project)["id"] if project else None
+        return [_review(r) for r in reviews.list_reviews(conn, project_id=pid)]
 
 
 @server.tool(annotations=READ)
@@ -396,13 +399,14 @@ def approve_archive(task: str) -> dict:
 
 
 @server.tool(annotations=WRITE)
-def resolve_review(review_id: int, decision: str) -> dict:
+def resolve_review(review_id: int, decision: str, project: str | None = None) -> dict:
     """Decide a review-queue item (see review_queue for its allowed decisions):
     removed from source: done / keep / archive; task files: confirm / reject;
-    possible duplicate: merge / keep; meeting item with unclear owner: add / skip.
+    possible duplicate: merge / keep; meeting / WhatsApp item with unclear owner: add / skip
+    (`project` = add it to that project instead of the proposed one).
     Only on the user's say-so."""
     with _conn() as conn:
-        r = _call(reviews.resolve, conn, ME, review_id, decision)
+        r = _call(reviews.resolve, conn, ME, review_id, decision, project)
         return {"review_id": review_id, "resolution": r["resolution"]}
 
 

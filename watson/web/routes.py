@@ -107,7 +107,7 @@ def page(request: Request, conn: sqlite3.Connection, name: str, **ctx) -> HTMLRe
     from watson.core import inbox
     ctx.update(inbox_count=inbox.count(conn))
     scope = _scope(request, conn)
-    ctx.update(scope=scope, scope_projects=projects.list_projects(conn), scoped=name in ("today", "tasks"))
+    ctx.update(scope=scope, scope_projects=projects.list_projects(conn), scoped=name in ("today", "tasks", "inbox"))
     ctx.update(claude_token=agenda.claude_token() if ctx["is_owner"] else None,
                who=_who(request), who_switch=name in ("today", "tasks", "project"))
     ctx.update(request=request, health=agenda.health(conn),
@@ -144,8 +144,17 @@ def today_page(request: Request, conn=Depends(get_conn)):
 
 @router.get("/inbox", response_class=HTMLResponse)
 def inbox_page(request: Request, conn=Depends(get_conn)):
+    """My Inbox: tasks without a project, and everything waiting for my decision (reviews),
+    filtered by the header's project; pills show how many decisions each project has."""
+    from collections import Counter
     from watson.core import inbox
-    return page(request, conn, "inbox", rows=inbox.open_tasks(conn), targets=inbox.targets(conn))
+    scope = _scope(request, conn)
+    items = reviews.list_reviews(conn)
+    by_project = Counter((r["project_slug"] or "", r["project_name"] or "No project") for r in items)
+    if scope:
+        items = [r for r in items if r["project_id"] == scope["id"]]
+    return page(request, conn, "inbox", rows=inbox.open_tasks(conn), targets=inbox.targets(conn),
+                items=items, review_projects=sorted(by_project.items(), key=lambda kv: -kv[1]))
 
 
 @router.get("/projects", response_class=HTMLResponse)
@@ -294,9 +303,9 @@ def task_page(ref: str, request: Request, conn=Depends(get_conn)):
                 log=activity.recent(conn, "task", task["id"], limit=30))
 
 
-@router.get("/review", response_class=HTMLResponse)
-def review_page(request: Request, conn=Depends(get_conn)):
-    return page(request, conn, "review", items=reviews.list_reviews(conn))
+@router.get("/review", include_in_schema=False)
+def review_page():
+    return RedirectResponse("/inbox#decide", status_code=302)  # Needs review lives in the Inbox
 
 
 @router.get("/meetings", response_class=HTMLResponse)
@@ -533,8 +542,15 @@ def api_inbox_suggest(conn=Depends(get_conn)):
 
 @api.post("/reviews/{review_id}")
 async def api_resolve(review_id: int, request: Request, conn=Depends(get_conn)):
-    r = _call(reviews.resolve, conn, ME, review_id, (await request.json()).get("decision", ""))
+    body = await request.json()
+    r = _call(reviews.resolve, conn, ME, review_id, body.get("decision", ""), body.get("project"))
     return {"resolution": r["resolution"]}
+
+
+@api.post("/reviews/{review_id}/project")
+async def api_review_project(review_id: int, request: Request, conn=Depends(get_conn)):
+    r = _call(reviews.set_project, conn, ME, review_id, (await request.json()).get("project", ""))
+    return {"message": f"Will be added to {r['project']['name']}", "project": r["project"]["name"]}
 
 
 @api.post("/google/{source_id}/disconnect")

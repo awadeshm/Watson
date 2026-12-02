@@ -242,3 +242,24 @@ def test_board_and_list_are_one_view_with_shared_filters(client):
     assert c.get("/tasks?q=x", follow_redirects=False).headers["location"] == "/list?q=x"
     c.get("/board")
     assert c.get("/tasks", follow_redirects=False).headers["location"] == "/board"
+
+
+def test_inbox_holds_the_review_queue_with_project_filter(client):
+    c, conn, t = client
+    other = projects.create_project(conn, me("t"), "Perse", "client", key="PERSE")
+    src = projects.get_source(conn, t["source_id"])
+    rid = reviews.open_review(conn, "whatsapp_item", source_id=src["id"], payload={
+        "jid": "x@g.us", "chat": "Perse x Kreg", "title": "Check the login bug", "details": "",
+        "due_date": None, "priority": None, "project_id": None})
+    dup = reviews.open_review(conn, "possible_duplicate", task_id=t["id"], source_id=src["id"],
+                              payload={"other_task_id": t["id"], "reason": "same"})
+    html = c.get("/inbox?project=").text
+    assert "Check the login bug" in html and "Keep both" in html and "Add as mine" in html
+    assert c.get("/review", follow_redirects=False).headers["location"] == "/inbox#decide"
+
+    # pick a project for the unclear item: it's then listed under that project
+    assert c.post(f"/api/reviews/{rid}/project", headers=H, json={"project": "perse"}).status_code == 200
+    assert [r["id"] for r in reviews.list_reviews(conn, project_id=other["id"])] == [rid]
+    html = c.get("/inbox?project=perse").text
+    assert "Check the login bug" in html and "same as" not in html
+    assert [r["id"] for r in reviews.list_reviews(conn, project_id=t["project_id"])] == [dup]
