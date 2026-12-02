@@ -1,6 +1,4 @@
 ## In progress
-- [ ] Tasks from ordinary emails (requests and to-dos in Gmail, not only meeting notes) · priority: high
-  - Built (Settings → Google, per account, from a start date); next: connect support@neo42.co, emails from 2026-12-01
 
 ## To do
 
@@ -10,6 +8,8 @@
 - [ ] WhatsApp source adapter reading the local Desktop database read-only · reason: after v1
 
 ## Done
+- [x] Tasks from ordinary emails (requests and to-dos in Gmail, not only meeting notes) · priority: high · done: 2026-12-02
+  - On for support@neo42.co, awadesh@kreg.ai, awadesh@simplifys.com, awadesh@cre8tec.com.sg from 2026-12-01; more accounts via Settings → Google
 - [x] claude.ai routine that sends new Claude Meetings to Watson · priority: high · done: 2026-12-01
   - Scheduled task in the claude.ai Watson project; prompt in docs/claude-ai.md
 - [x] Gmail source adapter for several Workspace accounts · done: 2026-11-29
