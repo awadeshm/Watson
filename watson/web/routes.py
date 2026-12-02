@@ -260,13 +260,17 @@ def _tasks_view(request: Request, conn, view: str) -> HTMLResponse:
             if t["status"] in columns:
                 columns[t["status"]].append(t)
         ctx["columns"] = columns
-        count = sum(len(c) for c in columns.values())
+        shown_tasks = [t for c in columns.values() for t in c]
     else:
-        count = len(rows)
+        shown_tasks = rows
+    # The header count is open work; closed tasks count only when the filter asks for them.
+    closed_view = status in ("closed", "done", "archived")
+    count = sum(1 for t in shown_tasks if closed_view or t["status"] not in ("done", "archived"))
     filters = {k: v for k, v in f.items() if v and not (k == "status" and v == "open")
                and not (k == "dir" and v == "asc")}
     response = page(request, conn, "tasks", active="tasks", view=view, rows=rows, count=count, project=scope,
-                    subs=_subtasks(conn, scope), tags=tasks.tags_in_use(conn, pid), f=f, filters=filters, **ctx)
+                    subs=_subtasks(conn, scope), tags=tasks.tags_in_use(conn, pid), f=f, filters=filters,
+                    count_label="closed" if closed_view else "open", **ctx)
     response.set_cookie(VIEW_COOKIE, view, max_age=365 * 86400, httponly=True, samesite="lax",
                         secure="cf-ray" in request.headers)
     return response

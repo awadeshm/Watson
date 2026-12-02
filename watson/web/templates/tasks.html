@@ -15,7 +15,7 @@
     <h1 class="page-title truncate">{{ project.name }}</h1>
   </a>
   {% else %}<h1 class="page-title">All projects</h1>{% endif %}
-  <span class="text-sm muted">{{ count }} task{{ '' if count == 1 else 's' }}</span>
+  <span class="text-sm muted">{{ count }} {{ count_label }}</span>
   <div class="flex shrink-0 rounded-lg bg-zinc-100 p-0.5 text-xs font-medium dark:bg-white/10" role="group" aria-label="View">
     {% for k, label, ic in (('board', 'Board', 'columns'), ('list', 'List', 'list')) %}<a href="/{{ k }}{{ qs(filters) }}" class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 {{ 'bg-white shadow-sm dark:bg-zinc-800' if view == k else 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white' }}">{{ icon(ic, 'size-3.5') }}{{ label }}</a>{% endfor %}
   </div>
