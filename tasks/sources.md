@@ -1,6 +1,4 @@
 ## In progress
-- [ ] WhatsApp source: chats I pick in Settings → WhatsApp become tasks (WhatsApp Business on the Mac Mini, read-only via the copier) · priority: high
-  - Built and live; waiting for chats to be picked and the first runs checked
 
 ## To do
 
@@ -9,6 +7,8 @@
 ## Deferred
 
 ## Done
+- [x] WhatsApp source: chats I pick in Settings → WhatsApp become tasks (WhatsApp Business on the Mac Mini, read-only via the copier) · priority: high · done: 2026-12-02
+  - 16 chats on from 2026-11-01, default projects per chat; new projects Smart Foundry (SF) and Origin (ORIGIN)
 - [x] Tasks from ordinary emails (requests and to-dos in Gmail, not only meeting notes) · priority: high · done: 2026-12-02
   - On for support@neo42.co, awadesh@kreg.ai, awadesh@simplifys.com, awadesh@cre8tec.com.sg from 2026-12-01; more accounts via Settings → Google
 - [x] claude.ai routine that sends new Claude Meetings to Watson · priority: high · done: 2026-12-01
