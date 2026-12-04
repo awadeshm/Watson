@@ -421,6 +421,33 @@ def merge_tasks(conn: sqlite3.Connection, actor: Actor, keep: str | int, dup: st
     return get_task(conn, k["id"])
 
 
+def set_parent(conn: sqlite3.Connection, actor: Actor, ref: str | int, parent: str | int | None) -> dict:
+    """Make `ref` a subtask of `parent` (a step of that work), or top-level again with None.
+    Subtasks are one level deep and live in the parent's project: a task from another
+    project moves there first (new ID, old one kept); its own subtasks move up to `parent`."""
+    task = get_task(conn, ref)
+    if parent in (None, ""):
+        if task["parent_id"]:
+            with transaction(conn):
+                conn.execute("UPDATE tasks SET parent_id = NULL, updated_at = ? WHERE id = ?", (now(), task["id"]))
+                activity.log(conn, actor, "task", task["id"], "update", {"parent_id": [task["parent_id"], None]})
+        return get_task(conn, task["id"])
+    p = get_task(conn, parent)
+    if p["parent_id"]:
+        p = get_task(conn, p["parent_id"])
+    if p["id"] == task["id"]:
+        raise WatsonError("A task can't be its own subtask")
+    if task["project_id"] != p["project_id"]:
+        update_task(conn, actor, task["id"], project_id=p["project_id"])
+        task = get_task(conn, task["id"])
+    with transaction(conn):
+        conn.execute("UPDATE tasks SET parent_id = ?, updated_at = ? WHERE parent_id = ?", (p["id"], now(), task["id"]))
+        conn.execute("UPDATE tasks SET parent_id = ?, updated_at = ? WHERE id = ?", (p["id"], now(), task["id"]))
+        activity.log(conn, actor, "task", task["id"], "update", {"parent_id": [task["parent_id"], p["id"]]},
+                     note=f"subtask of {p['ref']}")
+    return get_task(conn, task["id"])
+
+
 def _same_text(a, b) -> bool:
     """Ignore case/whitespace-only differences from AI re-reads of the same source."""
     return (isinstance(a, str) and isinstance(b, str)

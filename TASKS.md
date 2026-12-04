@@ -17,6 +17,7 @@ task_files:
 ## Deferred
 
 ## Done
+- [x] tasks.set_parent + MCP update_task(parent=); one-off check grouped 41 steps as subtasks, merged 3 duplicates · done: 2026-12-04
 - [x] Free-text sources group steps of one piece of work as subtasks (matching parts) · done: 2026-12-04
 - [x] Inbox: delete false tasks (row bin and Delete selected), discard meeting / WhatsApp items · done: 2026-12-04
 - [x] Email task links open Gmail with ?authuser= (path form 404s when the account is not signed in) · done: 2026-12-04

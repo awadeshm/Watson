@@ -305,15 +305,20 @@ def update_task(task: str, status: str | None = None, priority: str | None = Non
                 append_note: str | None = None, blocked_reason: str | None = None,
                 effort_hours: float | None = None, project: str | None = None,
                 title: str | None = None, tags: list[str] | None = None,
-                add_tags: list[str] | None = None, remove_tags: list[str] | None = None) -> dict:
+                add_tags: list[str] | None = None, remove_tags: list[str] | None = None,
+                parent: str | None = None) -> dict:
     """Change a task by ID (e.g. PE-12). Only pass fields to change; pass "" to
     clear due/planned/priority/blocked_reason. tags replaces the task's tags ([]
     clears them); add_tags / remove_tags change just those. status: todo, in_progress, blocked,
     deferred, done or archived. append_note adds a dated line to the notes;
     notes replaces them. Moving to another project gives the task a new ID (the
-    old one keeps working). Fields you set become yours: syncs won't override them."""
+    old one keeps working). parent: a task ID makes this task its subtask (a step of
+    that work; it moves to that project), "" makes it top-level again.
+    Fields you set become yours: syncs won't override them."""
     with _conn() as conn:
         current = _call(tasks.get_task, conn, task)
+        if parent is not None:
+            current = _call(tasks.set_parent, conn, ME, current["id"], parent or None)
         changes = {"status": status, "priority": priority, "due_date": due, "planned_date": planned,
                    "notes": notes, "blocked_reason": blocked_reason, "effort_hours": effort_hours,
                    "title": title}
@@ -327,9 +332,11 @@ def update_task(task: str, status: str | None = None, priority: str | None = Non
         if append_note:
             base = changes.get("notes", current["notes"] or "")
             changes["notes"] = (base + "\n" if base else "") + f"{db.today()}: {append_note.strip()}"
-        if not changes:
+        if not changes and parent is None:
             raise ValueError("Nothing to change")
-        applied = _call(tasks.update_task, conn, ME, current["id"], **changes)
+        applied = _call(tasks.update_task, conn, ME, current["id"], **changes) if changes else {}
+        if parent is not None:
+            applied = {**applied, "parent": True}
         t = tasks.get_task(conn, current["id"])
         return {"task": _task(t, detail=True), "changed": sorted(applied) or "nothing (already set)"}
 

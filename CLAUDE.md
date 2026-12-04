@@ -409,7 +409,7 @@ started, finished, blocked or dropped.
 `https://watson-mcp.awade.sh/mcp`, streamable HTTP (stateless, JSON responses),
 served by the Watson service. Tools: get_open_work, list_projects,
 get_project, get_task, search_tasks, review_queue, plan_day, add_task,
-update_task, onboard_project, set_project_priority, approve_archive,
+update_task (incl. parent: file as a subtask), onboard_project, set_project_priority, approve_archive,
 resolve_review, sync_now, add_meeting_notes, new_meeting_ids, list_meetings,
 get_meeting. The claude.ai side (Project instructions, 8:00 overview, Claude
 Meetings routine) is in `docs/claude-ai.md`: edit there, paste into claude.ai. All act as me('mcp') through watson.core.

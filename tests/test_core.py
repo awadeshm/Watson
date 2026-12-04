@@ -254,3 +254,15 @@ def test_merge_tasks_moves_links_and_archives_the_duplicate(conn, project):
     assert reviews.get_review(conn, rid)["status"] == "resolved"
     with pytest.raises(WatsonError):
         tasks.merge_tasks(conn, ME, keep["ref"], keep["ref"])
+
+
+def test_set_parent_files_a_task_as_a_step(conn, project):
+    goal = tasks.add_task(conn, ME, "Set up tunnel box", project=project["id"])
+    step = tasks.add_task(conn, ME, "Send Vasu the instance ID")  # Inbox: moves to the goal's project
+    sub = tasks.add_task(conn, ME, "Find the ID", parent=step["ref"])
+    step = tasks.set_parent(conn, ME, step["ref"], goal["ref"])
+    assert (step["parent_id"], step["project_id"]) == (goal["id"], goal["project_id"])
+    assert tasks.get_task(conn, sub["id"])["parent_id"] == goal["id"]  # one level deep
+    assert tasks.set_parent(conn, ME, step["id"], None)["parent_id"] is None
+    with pytest.raises(WatsonError):
+        tasks.set_parent(conn, ME, goal["id"], goal["id"])
