@@ -119,11 +119,20 @@ def reconcile(conn, actor: Actor, source: dict, items: list[SourceItem], run_id:
                 tasks.mark_back_in_source(conn, actor, task_id, run_id)
                 summary["back"] += 1
         created: dict[int, dict] = {}
+        # tasks by source ref, for items the source itself files under another (sheet row SF512A
+        # under SF512); applied when the task is created, so a person's later change stands
+        by_ref = {l["ref"]: l["task_id"] for l in links if not l["task_deleted"]}
+        by_ref.update({item.ref: task_id for item, task_id, _ in matched})
         # parents before their parts (a part of a new item waits for that item's task)
-        for item in sorted(pending, key=lambda i: parts.get(id(i), ("",))[0] == "item"):
+        for item in sorted(pending, key=lambda i: (parts.get(id(i), ("",))[0] == "item", bool(i.parent_ref))):
             parent = _parent_task(conn, parts, item, created)
+            if not parent and item.parent_ref in by_ref:
+                parent = tasks.get_task(conn, by_ref[item.parent_ref])
+                if parent.get("parent_id"):
+                    parent = tasks.get_task(conn, parent["parent_id"])
             task = _create(conn, actor, source, item, run_id, parent)
             created[id(item)] = task
+            by_ref[item.ref] = task["id"]
             summary["created"] += 1
             if parent:
                 summary["grouped"] += 1

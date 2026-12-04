@@ -176,3 +176,27 @@ def test_unlink_keeps_tasks_other_sources_list_and_deletes_the_rest(env):
     assert [t["title"] for t in left] == ["R2: Also elsewhere"] and left[0]["source_id"] == other["id"]
     assert src["id"] not in [s["id"] for s in projects.get_project(conn, "RATS")["sources"]]
     assert gsheet.link(conn, me("t"), "RATS", URL)["enabled"]  # can be linked again
+
+
+def test_lettered_rows_become_subtasks_of_their_base_row(env):
+    conn, drive, calls = env
+    src = gsheet.link(conn, me("t"), "RATS", URL)
+    drive.set("RWEB455,Panel,PestPac panel improvements,,,In-progress\n"
+              "RWEB455A,Panel,Filter improvements,,,In-progress\n"
+              "RWEB455-B,Panel,Edit permissions,,,Todo\n"
+              "RWEB9A,Panel,No base row,,,Todo\n")
+    sync.sync_source(conn, src["id"])
+    got = {t["title"].split(":")[0]: t for t in tasks.list_tasks(conn, project="RATS")}
+    base = got["RWEB455"]
+    assert got["RWEB455A"]["parent_id"] == base["id"] and got["RWEB455-B"]["parent_id"] == base["id"]
+    assert base["parent_id"] is None and got["RWEB9A"]["parent_id"] is None
+
+    # a later row joins the existing parent; detaching one by hand stands
+    tasks.set_parent(conn, me("t"), got["RWEB455A"]["id"], None)
+    drive.set("RWEB455,Panel,PestPac panel improvements,,,In-progress\n"
+              "RWEB455A,Panel,Filter improvements,,,In-progress\n"
+              "RWEB455-B,Panel,Edit permissions,,,Todo\n"
+              "RWEB455C,Panel,Refresh button,,,Todo\n")
+    sync.sync_source(conn, src["id"])
+    got = {t["title"].split(":")[0]: t for t in tasks.list_tasks(conn, project="RATS")}
+    assert got["RWEB455C"]["parent_id"] == base["id"] and got["RWEB455A"]["parent_id"] is None

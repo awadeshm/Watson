@@ -232,6 +232,7 @@ class SheetAdapter(SourceAdapter):
         cols = _mapping(conn, source, header, body)
         cell = lambda r, i: (r[i] if i is not None and i < len(r) else "").strip()  # noqa: E731
         items, seen = [], set()
+        ids = {cell(r, cols["id"]).upper() for r in body if cell(r, cols["id"])}
         for r in body:
             title = cell(r, cols["title"])
             if not title:
@@ -254,10 +255,22 @@ class SheetAdapter(SourceAdapter):
                 priority=pri if pri in ("urgent", "high", "medium", "low") else None,
                 blocked_reason=cell(r, cols["status"]) if status == "blocked" else None,
                 done_date=_date(cell(r, cols.get("end_date"))) if status in (DONE, CANCELLED) else None,
-                assignee=who,
+                assignee=who, parent_ref=_parent_ref(rid, ids),
                 details=details[:MAX_DETAIL], url=source["config"].get("url"),
                 raw={"row": dict(zip(header, r)), "cancelled": status == CANCELLED}))
         return items
 
     def resolve_review(self, conn, actor, review, decision):
         raise WatsonError("Sheets have no reviews of their own")
+
+
+SUB_ID = re.compile(r"^(.*\d)[-_. ]?([A-Za-z]{1,2})$")
+
+
+def _parent_ref(rid: str, ids: set[str]) -> str | None:
+    """A lettered row ID (SF512A, SF247-A) whose base ID (SF512) is also a row: its parent."""
+    m = SUB_ID.match(rid or "")
+    if not m:
+        return None
+    base = next((r for r in ids if r == m.group(1).upper()), None)
+    return f"row {m.group(1)}" if base else None

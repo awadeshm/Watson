@@ -28,6 +28,7 @@ class SourceItem:
     details: str = ""
     url: str | None = None
     project_id: int | None = None  # for cross-project sources; git uses the source's project
+    parent_ref: str | None = None  # another item's ref in this source it is a sub-item of (new tasks only)
     raw: dict = field(default_factory=dict)
 
 

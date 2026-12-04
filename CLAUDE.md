@@ -274,7 +274,9 @@ via Drive (file `version` as the cheap check, first tab exported as CSV; the She
 API isn't enabled in the Cloud project and isn't needed). The AI maps columns once
 per header (`config.columns`: title, details, id, status, assignee, priority,
 end_date) and every status value (re-asked for new values); rows are then parsed
-without AI. Every row is a task (ref `row <id>` or `row <title fingerprint>`, title
+without AI. A lettered row ID (`SF512A`, `SF247-A`) whose base ID is also a row
+becomes that row's subtask when created (`SourceItem.parent_ref`; a person's later change
+stands). Every row is a task (ref `row <id>` or `row <title fingerprint>`, title
 prefixed with the row ID); finished rows come in Done with the row's end date
 (`SourceItem.done_date` / `update_task(completed_on=)`), so auto-archive files the
 history. End dates are never due dates. reconcile: done items are matched exactly
