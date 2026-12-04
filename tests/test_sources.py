@@ -261,3 +261,36 @@ def test_covered_repos_are_polled_less_often(tmp_path, monkeypatch):
     sync.sync_all(conn)  # on demand: everything
     assert synced == [a["id"], b["id"]]
     assert sync.sync_locator(conn, "github.com/8APPS-co/pdfeddie") and synced[-1] == a["id"]
+
+
+def test_steps_of_one_piece_of_work_become_subtasks(tmp_path, monkeypatch):
+    from watson.sources import matching
+    from watson.sources.base import SourceItem
+    conn = db.connect(tmp_path / "watson.db")
+    p = projects.create_project(conn, ME, "Live", "personal", repos=["acme/live"])
+    src = projects.get_source(conn, p["sources"][0]["id"])
+    item = lambda t: SourceItem(ref=f"chat {t}", title=t, status="todo")
+    # one batch: the box, its IAM policy and sending its ID are one piece of work
+    monkeypatch.setattr(ai, "ask_json", lambda *a, **k: {"matches": [], "parts": [
+        {"item": "n2", "parent": "n1", "confidence": 0.9, "reason": "step"},
+        {"item": "n3", "parent": "n2", "confidence": 0.9, "reason": "step"},
+        {"item": "n4", "parent": "n1", "confidence": 0.6, "reason": "maybe"}]})
+    r = matching.reconcile(conn, ME, src, [item("Set up tunnel box"), item("Update IAM policy for it"),
+                                           item("Send Vasu the instance ID"), item("Renew the domain")],
+                           None, removals=False, group=True)
+    assert (r["created"], r["grouped"]) == (4, 2)
+    top = tasks.list_tasks(conn, project=p["id"], top_level=True)
+    assert sorted(t["title"] for t in top) == ["Renew the domain", "Set up tunnel box"]
+    box = next(t for t in top if t["title"] == "Set up tunnel box")
+    assert sorted(t["title"] for t in tasks.list_tasks(conn, parent=box["id"])) == \
+        ["Send Vasu the instance ID", "Update IAM policy for it"]
+
+    # a later message adds a step of the open task: a subtask, not a new task
+    monkeypatch.setattr(ai, "ask_json", lambda *a, **k: {"matches": [], "parts": [
+        {"item": "n1", "parent": str(box["id"]), "confidence": 0.95, "reason": "step"}]})
+    r = matching.reconcile(conn, ME, src, [item("Open port 22 on the box SG")], None, removals=False, group=True)
+    assert r["grouped"] == 1 and len(tasks.list_tasks(conn, parent=box["id"])) == 3
+
+    # without group (task files) parts are ignored
+    r = matching.reconcile(conn, ME, src, [item("Write docs")], None, removals=False)
+    assert r["grouped"] == 0 and tasks.get_task(conn, tasks.list_tasks(conn, search="Write docs")[0]["id"])["parent_id"] is None

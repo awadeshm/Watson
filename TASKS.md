@@ -17,6 +17,7 @@ task_files:
 ## Deferred
 
 ## Done
+- [x] Free-text sources group steps of one piece of work as subtasks (matching parts) · done: 2026-12-04
 - [x] Inbox: delete false tasks (row bin and Delete selected), discard meeting / WhatsApp items · done: 2026-12-04
 - [x] Email task links open Gmail with ?authuser= (path form 404s when the account is not signed in) · done: 2026-12-04
 - [x] Needs review merged into the Inbox: project per item, project filter, inline and bulk decisions · done: 2026-12-02

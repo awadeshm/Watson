@@ -6,6 +6,9 @@
    matched (reworded tasks) and (b) open tasks of the same project from other
    sources or added by hand (cross-source dedup). Confident matches link up;
    unsure ones become new tasks plus a possible_duplicate review.
+   For free-text sources (group=True: chats, meetings, email) the same call also
+   finds items that are a step of another piece of work, an open task or another
+   new item, so one thing doesn't become five tasks: they become its subtasks.
 3. Leftover items become new auto-detected tasks. Links that no longer match
    anything are marked not present, and their task goes to Needs review.
 
@@ -39,7 +42,17 @@ MATCH_SCHEMA = {
             "confidence": {"type": "number", "minimum": 0, "maximum": 1},
             "reason": {"type": "string"},
         },
-        "required": ["item", "task_id", "confidence", "reason"]}}},
+        "required": ["item", "task_id", "confidence", "reason"]}},
+        "parts": {"type": "array", "items": {
+            "type": "object",
+            "properties": {
+                "item": {"type": "string", "description": "new item key, e.g. n3"},
+                "parent": {"type": "string",
+                           "description": "the work it is a step of: an existing task_id (e.g. '42') or a new item key (e.g. 'n1')"},
+                "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+                "reason": {"type": "string"},
+            },
+            "required": ["item", "parent", "confidence", "reason"]}}},
     "required": ["matches"],
 }
 
@@ -50,9 +63,10 @@ def fingerprint(title: str) -> str:
 
 
 def reconcile(conn, actor: Actor, source: dict, items: list[SourceItem], run_id: int,
-              use_ai: bool = True, removals: bool = True) -> dict:
+              use_ai: bool = True, removals: bool = True, group: bool = False) -> dict:
     """removals=False for append-only sources (meeting notes): an item missing from
-    a later batch doesn't mean it left the source."""
+    a later batch doesn't mean it left the source. group=True (free-text sources):
+    items that are a step of an open task or of another new item become subtasks."""
     links = [dict(r) for r in conn.execute(
         "SELECT l.*, t.status AS task_status, t.deleted_at AS task_deleted FROM task_links l"
         " JOIN tasks t ON t.id = l.task_id"
@@ -73,15 +87,17 @@ def reconcile(conn, actor: Actor, source: dict, items: list[SourceItem], run_id:
             pending.append(item)
 
     duplicates: list[tuple[SourceItem, int, str]] = []
+    parts: dict[int, tuple[str, object]] = {}  # id(item) -> ("task", task_id) | ("item", SourceItem)
     ai_count = 0
     # Finished items (e.g. a sheet's history) are only matched exactly, never by AI.
     to_match = [i for i in pending if i.status != "done"]
     if to_match and use_ai:
         ai_matched, duplicates = [], []
         for start in range(0, len(to_match), AI_BATCH):
-            m, d = _ai_match(conn, source, to_match[start:start + AI_BATCH], links, used_links)
+            m, d, p = _ai_match(conn, source, to_match[start:start + AI_BATCH], links, used_links, group)
             ai_matched += m
             duplicates += d
+            parts.update(p)
             used_links.update(link["id"] for _, _, link in m if link)
         for item, task_id, link in ai_matched:
             if link:
@@ -91,7 +107,7 @@ def reconcile(conn, actor: Actor, source: dict, items: list[SourceItem], run_id:
         ai_count = len(ai_matched)
 
     summary = {"items": len(items), "created": 0, "updated": 0, "removed": 0, "back": 0,
-               "ai_matched": ai_count}
+               "ai_matched": ai_count, "grouped": 0}
     with transaction(conn):
         for item, task_id, link in matched:
             if link and link["task_deleted"]:  # I deleted it: the source item stays ignored
@@ -102,9 +118,16 @@ def reconcile(conn, actor: Actor, source: dict, items: list[SourceItem], run_id:
             if tasks.get_task(conn, task_id)["removed_from_source"]:
                 tasks.mark_back_in_source(conn, actor, task_id, run_id)
                 summary["back"] += 1
-        for item in pending:
-            task = _create(conn, actor, source, item, run_id)
+        created: dict[int, dict] = {}
+        # parents before their parts (a part of a new item waits for that item's task)
+        for item in sorted(pending, key=lambda i: parts.get(id(i), ("",))[0] == "item"):
+            parent = _parent_task(conn, parts, item, created)
+            task = _create(conn, actor, source, item, run_id, parent)
+            created[id(item)] = task
             summary["created"] += 1
+            if parent:
+                summary["grouped"] += 1
+                continue  # filed under the work it belongs to: no duplicate question
             dup = next((d for d in duplicates if d[0] is item), None)
             if dup:
                 reviews.open_review(conn, "possible_duplicate", task_id=task["id"],
@@ -152,9 +175,33 @@ def _apply_match(conn, actor, source, item, task_id, link, run_id) -> bool:
     return bool(applied)
 
 
-def _create(conn, actor, source, item, run_id) -> dict:
+def _parent_task(conn, parts, item, created) -> dict | None:
+    """The open top-level task `item` is a step of, if any (chains n3 -> n2 -> task 42 resolve
+    to the top; a subtask's parent stands in for it, subtasks being one level deep)."""
+    seen = set()
+    while id(item) in parts and id(item) not in seen:
+        seen.add(id(item))
+        kind, target = parts[id(item)]
+        if kind == "item":
+            if id(target) in parts and id(target) not in seen:
+                item = target
+                continue
+            parent = created.get(id(target))
+        else:
+            parent = tasks.get_task(conn, target)
+        if parent and parent.get("parent_id"):
+            parent = tasks.get_task(conn, parent["parent_id"])
+        if parent and parent["status"] not in ("done", "archived"):
+            return parent
+        return None
+    return None
+
+
+def _create(conn, actor, source, item, run_id, parent: dict | None = None) -> dict:
     task = tasks.create_source_task(
-        conn, actor, title=item.title, project_id=item.project_id or source["project_id"],
+        conn, actor, title=item.title,
+        project_id=parent["project_id"] if parent else item.project_id or source["project_id"],
+        parent_id=parent["id"] if parent else None,
         source_id=source["id"], source_url=item.url, run_id=run_id, status=item.status,
         priority=item.priority, due_date=item.due_date, blocked_reason=item.blocked_reason,
         effort_hours=item.effort_hours, details=item.details, tags=item.tags, assignee=item.assignee or None,
@@ -182,8 +229,9 @@ def _save_link(conn, task_id, source, item, link) -> None:
                      (*values, task_id, source["id"], ts))
 
 
-def _ai_match(conn, source, pending, links, used_links):
-    """-> (matches [(item, task_id, link|None)], unsure [(item, task_id, reason)])."""
+def _ai_match(conn, source, pending, links, used_links, group=False):
+    """-> (matches [(item, task_id, link|None)], unsure [(item, task_id, reason)],
+    parts {id(item): ("task", task_id) | ("item", SourceItem)} when group)."""
     candidates: dict[int, dict] = {}
     for link in links:
         if link["id"] not in used_links:
@@ -202,21 +250,28 @@ def _ai_match(conn, source, pending, links, used_links):
                                        "where": "added by hand" if not t["source_id"]
                                        else f"another source ({t['source_name']})",
                                        "status": t["status"], "link": None}
-    if not candidates:
-        return [], []
+    if not candidates and not (group and len(pending) > 1):
+        return [], [], {}
     new = {f"n{i}": item for i, item in enumerate(pending, 1)}
+    grouping = (
+        "\n\nAlso return parts: NEW items that are only a step of a bigger piece of work, either an "
+        "open EXISTING task or another NEW item (e.g. 'update the IAM policy for the tunnel box' and "
+        "'send Vasu the instance ID' are steps of 'set up a tunnel box for Vasu'). parent: that "
+        "task_id or new item key; the parent itself must not be a step. One thing must not become "
+        "several tasks, but separate deliverables are not steps of each other. An item is either "
+        "a match or a part, not both.") if group else ""
     prompt = (
         "Watson tracks tasks from several sources. Decide which NEW items are the same piece of "
         "work as an EXISTING task (reworded, re-scoped slightly, or moved between files/sections). "
         "Different versions, platforms or deliverables are different tasks. Only return pairs "
         "you believe match; each existing task and each new item at most once. confidence: "
-        "1.0 certain, 0.8 very likely, 0.5 possible.\n\n"
+        "1.0 certain, 0.8 very likely, 0.5 possible." + grouping + "\n\n"
         "NEW items:\n" + "\n".join(
             f"- {k}: {it.title} [{it.status}] ({it.ref})" + (f" — {it.details[:200]}" if it.details else "")
             for k, it in new.items())
         + "\n\nEXISTING tasks:\n" + "\n".join(
             f"- task_id {c['task_id']}: {c['title']} [{c['status']}] ({c['where']})"
-            for c in candidates.values()))
+            for c in candidates.values()) + ("" if candidates else "(none)"))
     out = ai.ask_json(prompt, MATCH_SCHEMA)
     matches, unsure, seen_items, seen_tasks = [], [], set(), set()
     for m in sorted(out["matches"], key=lambda m: -m["confidence"]):
@@ -230,7 +285,19 @@ def _ai_match(conn, source, pending, links, used_links):
             matches.append((item, m["task_id"], cand["link"]))
         elif m["confidence"] >= MATCH_UNSURE:
             unsure.append((item, m["task_id"], m["reason"]))
-    return matches, unsure
+    parts = {}
+    for p in out.get("parts", []) if group else []:
+        item, parent = new.get(p["item"]), str(p["parent"]).strip()
+        if not item or p["item"] in seen_items or p["confidence"] < MATCH_CONFIDENT or parent == p["item"]:
+            continue
+        if parent in new:
+            parts[id(item)] = ("item", new[parent])
+        elif parent.isdigit() and int(parent) in candidates and not (candidates[int(parent)]["link"] or {}).get("task_deleted"):
+            parts[id(item)] = ("task", int(parent))
+        else:
+            continue
+        log.info("AI part %.2f: %r -> %s (%s)", p["confidence"], item.title, parent, p["reason"])
+    return matches, unsure, parts
 
 
 def resolve_duplicate(conn, actor: Actor, review: dict, decision: str) -> None:

@@ -321,7 +321,7 @@ def _process(conn, note: dict, trigger: str) -> dict:
         (mine if it["owner"] == "me" else unclear).append(item)
 
     try:
-        summary = matching.reconcile(conn, ACTOR, source, mine, run_id, removals=False) if mine else \
+        summary = matching.reconcile(conn, ACTOR, source, mine, run_id, removals=False, group=True) if mine else \
             {"created": 0, "updated": 0, "ai_matched": 0}
     except Exception as e:  # AI dedup failed: retry the whole note later
         err = f"{type(e).__name__}: {e}"[:500]

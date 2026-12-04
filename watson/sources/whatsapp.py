@@ -450,7 +450,7 @@ def _process(conn, src: dict, chat: dict) -> dict:
                           raw={"chat": chat["name"], "jid": chat["jid"], "owner": it["owner"],
                                "owner_name": it["owner_name"]})
         (mine if it["owner"] == "me" else unclear).append(item)
-    summary = matching.reconcile(conn, ACTOR, src, mine, run_id, removals=False) if mine else {"created": 0}
+    summary = matching.reconcile(conn, ACTOR, src, mine, run_id, removals=False, group=True) if mine else {"created": 0}
     for item in unclear:
         _queue_unclear(conn, src, chat, item)
     by_ref = {t["ref"]: t for t in open_tasks}

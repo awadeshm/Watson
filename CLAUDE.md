@@ -203,6 +203,11 @@ A sync (`sync.sync_source`) is:
    same project from other sources/manual (cross-source dedup). Confidence
    >= 0.8 links; 0.5-0.8 creates the task plus a `possible_duplicate` review.
    Unmatched links -> `removed_from_source` review.
+   Free-text sources (WhatsApp, meetings, email: `reconcile(group=True)`) get "parts" from
+   the same AI call: an item that is only a step of an open task or of another new item
+   (confidence >= 0.8) becomes that task's subtask (`summary["grouped"]`), so one piece of
+   work never becomes several tasks. Their extraction prompts also ask for one item per
+   outcome with the steps in details. Task files (git, sheets) keep their own structure.
 4. Snapshot + new content hash saved. All AI calls happen before the write
    transaction, so a failed run changes nothing and the next run retries.
 

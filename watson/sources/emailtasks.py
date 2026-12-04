@@ -244,7 +244,7 @@ def _process(conn, g, source: dict, row: dict, ctx: tuple[str, dict]) -> dict:
                           details=r["details"].strip(), url=url,
                           project_id=keys.get((r["project_key"] or "").upper()) or inbox,
                           raw={"thread_id": row["thread_id"], "subject": row["subject"], "from": row["sender"]})
-        matching.reconcile(conn, ACTOR, source, [item], run_id, removals=False)
+        matching.reconcile(conn, ACTOR, source, [item], run_id, removals=False, group=True)
         link = conn.execute("SELECT task_id FROM task_links WHERE source_id = ? AND ref = ?",
                             (source["id"], item.ref)).fetchone()
         task_id = link["task_id"] if link else None
