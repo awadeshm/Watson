@@ -227,7 +227,7 @@ def _process(conn, g, source: dict, row: dict, ctx: tuple[str, dict]) -> dict:
     except Exception as e:
         runs.finish(conn, run_id, "error", error=f"{type(e).__name__}: {e}"[:500])
         raise
-    url = f"https://mail.google.com/mail/u/{source['locator']}/#all/{row['thread_id']}"
+    url = f"https://mail.google.com/mail/?authuser={source['locator']}#all/{row['thread_id']}"
     status, task_id = "ignored", row["task_id"]
     if task:
         changes = {"details": r["details"].strip()} if task["source_id"] == source["id"] else {}

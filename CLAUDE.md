@@ -431,7 +431,8 @@ AI's pick `payload.project_id`, else its source's: `reviews._PROJECT_SQL`), filt
 project with per-project pills, and its actions in the row (Add as mine / Skip, Merge / Keep both,
 Mark done / Keep open / Archive, Confirm / Reject); meeting / WhatsApp items have a project select
 (`reviews.set_project`, where Add as mine puts them); tick + "Decide selected…" (accept / decline =
-each kind's yes / no) or "Move selected to…"; and **Unsorted tasks** = my private Inbox project
+each kind's yes / no) or "Move selected to…"; a bin on each row and "Delete selected" delete false tasks
+(tombstone) or discard meeting / WhatsApp items (= Skip); and **Unsorted tasks** = my private Inbox project
 (per-row "Move to…" moves at once). "Suggest projects" = one AI call via `core/inbox.py` for both
 (review items as `R<id>`), suggestions only move on click. Nav badge = both, red while decisions wait), Tasks (one page, `tasks.html` / `routes._tasks_view`, with a
 Board | List switch: `/board` Kanban (drag; long-press on touch; status menu and delete on touch

@@ -311,6 +311,26 @@ async function decideRows(rows, choice) {
   setTimeout(() => { if (!document.querySelector(".inbox-row")) location.reload(); }, 400);
 }
 
+// Delete ticked rows: unsorted / flagged tasks are deleted (tombstoned), meeting / WhatsApp items skipped.
+async function deleteRows(rows) {
+  let n = 0;
+  for (const row of rows) {
+    const review = row.dataset.review, kind = row.dataset.kind;
+    try {
+      if (review && ["meeting_item", "whatsapp_item"].includes(kind)) await api(`/api/reviews/${review}`, { decision: "skip" });
+      else if (review && row.dataset.task) await api(`/api/tasks/${row.dataset.task}/delete`, {});
+      else if (!review) await api(`/api/tasks/${row.dataset.ref}/delete`, {});
+      else continue;
+      row.remove();
+      n++;
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+  toast(`Deleted ${n} of ${rows.length}`);
+  setTimeout(() => { if (!document.querySelector(".inbox-row")) location.reload(); }, 400);
+}
+
 function setupInbox(root) {
   const picked = () => [...root.querySelectorAll("[data-inbox-pick]:checked")].map(c => c.closest(".inbox-row"));
   const label = root.querySelector("[data-inbox-picked]");
@@ -334,6 +354,21 @@ function setupInbox(root) {
     }
   });
   root.addEventListener("click", e => {
+    const del = e.target.closest("[data-inbox-delete]");
+    if (del) {
+      const rows = picked();
+      if (!rows.length) { toast("Tick some items first", true); return; }
+      if (!del.dataset.armed) {  // second click confirms
+        del.dataset.armed = "1";
+        del.querySelector("span").textContent = `Delete ${rows.length}?`;
+        setTimeout(() => { delete del.dataset.armed; del.querySelector("span").textContent = "Delete selected"; }, 3000);
+        return;
+      }
+      delete del.dataset.armed;
+      del.querySelector("span").textContent = "Delete selected";
+      deleteRows(rows).then(refresh);
+      return;
+    }
     const chip = e.target.closest("[data-inbox-suggestion]");
     if (chip) moveTasks([chip.closest(".inbox-row")], chip.dataset.slug);
     if (e.target.closest("[data-inbox-accept-all]")) {

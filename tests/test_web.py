@@ -255,6 +255,7 @@ def test_inbox_holds_the_review_queue_with_project_filter(client):
                               payload={"other_task_id": t["id"], "reason": "same"})
     html = c.get("/inbox?project=").text
     assert "Check the login bug" in html and "Keep both" in html and "Add as mine" in html
+    assert "data-inbox-delete" in html and "Discard: not a real task" in html
     assert c.get("/review", follow_redirects=False).headers["location"] == "/inbox#decide"
 
     # pick a project for the unclear item: it's then listed under that project

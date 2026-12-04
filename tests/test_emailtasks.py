@@ -94,7 +94,7 @@ def test_email_tasks_only_from_start_date_and_only_actionable(env):
     assert sorted(r["status"] for r in out) == ["done", "ignored"]
     (t,) = tasks.list_tasks(conn, project="PE")
     assert t["title"] == "Reply to Jane: PDF export fails on iPad" and t["ref"] == "PE-1"
-    assert t["source_url"] == "https://mail.google.com/mail/u/support@neo42.co/#all/T1"
+    assert t["source_url"] == "https://mail.google.com/mail/?authuser=support@neo42.co#all/T1"
     assert "> old" not in calls[0] and "wrote:" not in calls[0]  # quoted history dropped
     assert emailtasks.stats(conn, src["id"]) == {"n": 2, "tasks": 1, "ignored": 1, "waiting": 0}
 
