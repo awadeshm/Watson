@@ -337,8 +337,12 @@ This is {kind} named {chat['name']!r}. Messages from {first} are marked (me).
      prefer the chat's usual project when the topic fits it). due_date only if a date or deadline is
      stated (resolve "tomorrow", "Friday" against the message date). priority only if urgent/stated.
    - details: one or two lines of context (who asked, what exactly). quote: the key message, verbatim.
+   One item per outcome, not per step: steps toward the same goal (set up a server, update its access
+   policy, send its ID to the person who asked) are ONE item titled by the goal ("Set up DB tunnel for
+   Vasu"), with the steps as short "- " lines in details. Split only genuinely separate pieces of work.
    Skip greetings, chit-chat, FYIs, links shared without an ask, and requests already handled within
-   the new messages. Don't repeat the chat's open tasks below unless there's a genuinely new ask.
+   the new messages. Don't repeat the chat's open tasks below, nor add a step of one as a new item,
+   unless there's a genuinely new, separate ask.
 2. done: open tasks of this chat (listed below) that the new messages show are finished
    ("sent", "done", "deployed", "paid", "received, thanks"). task: its ID; evidence: the message.
 

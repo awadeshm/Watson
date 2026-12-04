@@ -237,6 +237,7 @@ It may be Gemini notes, a Claude Meetings summary or transcript, or an email (po
    - owner_name: who, if named.
    - project_key: the key of the project below this belongs to, judged from the meeting topic, names, products, clients; null if none fits.
    - due_date if a date or deadline is stated (resolve relative dates like "Friday" against the meeting date), priority only if stated, details (one line of context), quote (the source sentence).
+   One item per outcome, not per step: steps toward the same goal by the same owner are ONE item titled by the goal, with the steps as short "- " lines in details. Split only genuinely separate pieces of work.
    Don't invent items from general discussion; decisions without an action are not items.
 
 Watson's projects:
