@@ -20,9 +20,12 @@
 {% endcall %}
 
 {# -- Waiting for my decision (the review queue) --------------------------------- #}
+{% set waiting = review_projects | map(attribute='1') | sum %}
+{% if items or waiting %}
 <section id="decide" class="mb-8">
   <div class="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
     <h2 class="mr-1 text-sm font-semibold">To decide</h2>
+    {% if not items and scope %}<span class="muted mr-1">nothing in {{ scope.name }} · {{ waiting }} elsewhere:</span>{% endif %}
     {% if review_projects|length > 1 or scope %}
     <a class="chip chip-tag {{ 'chip-tag-on' if not scope }}" href="/inbox?project=">All</a>
     {% for (slug, name), n in review_projects if slug %}<a class="chip chip-tag {{ 'chip-tag-on' if scope and scope.slug == slug }}" href="/inbox?project={{ slug }}">{{ name }} <span class="opacity-60">{{ n }}</span></a>{% endfor %}
@@ -97,10 +100,9 @@
     {% endfor %}
     </ol>
   </div>
-  {% else %}
-  <div class="empty py-8!">{{ icon('check', 'mx-auto mb-2 size-6 text-emerald-500') }}Nothing to decide{{ ' in ' ~ scope.name if scope }}.</div>
   {% endif %}
 </section>
+{% endif %}
 
 {# -- My Inbox project: tasks without a project ------------------------------------ #}
 <section>
