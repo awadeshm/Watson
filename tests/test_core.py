@@ -266,3 +266,10 @@ def test_set_parent_files_a_task_as_a_step(conn, project):
     assert tasks.set_parent(conn, ME, step["id"], None)["parent_id"] is None
     with pytest.raises(WatsonError):
         tasks.set_parent(conn, ME, goal["id"], goal["id"])
+
+
+def test_tag_counts_can_cover_open_tasks_only(conn, project):
+    tasks.add_task(conn, ME, "Open one", project=project["id"], tags="billing, app")
+    tasks.add_task(conn, ME, "Closed one", project=project["id"], tags="billing, web", status="done")
+    assert {t["tag"]: t["n"] for t in tasks.tags_in_use(conn)} == {"billing": 2, "app": 1, "web": 1}
+    assert {t["tag"]: t["n"] for t in tasks.tags_in_use(conn, open_only=True)} == {"billing": 1, "app": 1}

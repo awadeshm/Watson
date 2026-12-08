@@ -142,6 +142,15 @@ def today_page(request: Request, conn=Depends(get_conn)):
                 missing_notes=[] if scope else calendar.missing_notes(conn))
 
 
+def _tag_pills(conn, pid, closed_view: bool, current: str | None) -> list[dict]:
+    """Tags with open tasks and their open counts (all non-archived on a closed view);
+    the selected tag stays visible even with none open, so it can be cleared."""
+    pills = tasks.tags_in_use(conn, pid, open_only=not closed_view)
+    if current and all(p["tag"] != current for p in pills):
+        pills.append({"tag": current, "n": 0})
+    return pills
+
+
 @router.get("/inbox", response_class=HTMLResponse)
 def inbox_page(request: Request, conn=Depends(get_conn)):
     """My Inbox: tasks without a project, and everything waiting for my decision (reviews),
@@ -269,7 +278,7 @@ def _tasks_view(request: Request, conn, view: str) -> HTMLResponse:
     filters = {k: v for k, v in f.items() if v and not (k == "status" and v == "open")
                and not (k == "dir" and v == "asc")}
     response = page(request, conn, "tasks", active="tasks", view=view, rows=rows, count=count, project=scope,
-                    subs=_subtasks(conn, scope), tags=tasks.tags_in_use(conn, pid), f=f, filters=filters,
+                    subs=_subtasks(conn, scope), tags=_tag_pills(conn, pid, closed_view, f.get("tag")), f=f, filters=filters,
                     count_label="closed" if closed_view else "open", **ctx)
     response.set_cookie(VIEW_COOKIE, view, max_age=365 * 86400, httponly=True, samesite="lax",
                         secure="cf-ray" in request.headers)

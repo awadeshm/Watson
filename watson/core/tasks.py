@@ -239,12 +239,14 @@ def mine_condition(conn: sqlite3.Connection) -> tuple[str, list]:
     return ("(t.assignee IS NULL OR t.assignee = '' OR lower(t.assignee) LIKE ?)", [f"%{first}%"])
 
 
-def tags_in_use(conn: sqlite3.Connection, project: str | int | None = None) -> list[dict]:
-    """[{tag, n}] over tasks I can see (not archived), most used first: for suggestions and filters."""
+def tags_in_use(conn: sqlite3.Connection, project: str | int | None = None, open_only: bool = False) -> list[dict]:
+    """[{tag, n}] over tasks I can see (not archived; open_only: not done either), most used
+    first: for suggestions and filters."""
     from watson.core import users
     cond, args = users.project_visible("p")
+    closed = "('done', 'archived')" if open_only else "('archived')"
     sql = ("SELECT j.value AS tag, COUNT(*) AS n FROM tasks t JOIN projects p ON p.id = t.project_id,"
-           f" json_each(t.tags) j WHERE t.status != 'archived' AND t.deleted_at IS NULL AND {cond}")
+           f" json_each(t.tags) j WHERE t.status NOT IN {closed} AND t.deleted_at IS NULL AND {cond}")
     if project is not None:
         sql, args = sql + " AND t.project_id = ?", [*args, get_project(conn, project)["id"]]
     return [dict(r) for r in conn.execute(sql + " GROUP BY j.value ORDER BY n DESC, tag", args)]
