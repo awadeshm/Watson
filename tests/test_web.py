@@ -270,12 +270,12 @@ def test_origin_filter_lists_the_sources_tasks_come_from(client):
     from watson.web import routes
     c, conn, t = client
     assert routes.origin({"source_kind": None}) == "manual"
-    assert routes.origin({"source_kind": "git", "source_locator": "gitlab.com/a/b"}) == "gitlab"
+    assert routes.origin({"source_kind": "git", "source_locator": "gitlab.com/a/b"}) == "git"
     assert routes.origin({"source_kind": "google"}) == "email"
     html = c.get("/list?project=").text
-    assert "GitHub (1)" in html and '<option value="whatsapp"' not in html  # only origins with tasks
+    assert "GitHub / GitLab (1)" in html and '<option value="whatsapp"' not in html  # only origins with tasks
     tasks.add_task(conn, me("t"), "Write docs", project="pe")
-    html = c.get("/list?project=&origin=github").text
+    html = c.get("/list?project=&origin=git").text
     assert "Ship it" in html and "Write docs" not in html
     html = c.get("/list?project=&origin=manual").text
     assert "Write docs" in html and "Ship it" not in html

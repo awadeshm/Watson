@@ -152,7 +152,7 @@ def _tag_pills(conn, pid, closed_view: bool, current: str | None) -> list[dict]:
     return pills
 
 
-ORIGINS = {"manual": "Added by hand", "github": "GitHub", "gitlab": "GitLab", "sheet": "Google Sheets",
+ORIGINS = {"manual": "Added by hand", "git": "GitHub / GitLab", "sheet": "Google Sheets",
            "whatsapp": "WhatsApp", "meeting": "Meetings", "email": "Email"}
 
 
@@ -161,8 +161,6 @@ def origin(t: dict) -> str:
     kind = t.get("source_kind")
     if not kind:
         return "manual"
-    if kind == "git":
-        return "gitlab" if "gitlab" in (t.get("source_locator") or "") else "github"
     return {"gsheet": "sheet", "google": "email"}.get(kind, kind)
 
 

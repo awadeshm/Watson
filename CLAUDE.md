@@ -449,7 +449,7 @@ each kind's yes / no) or "Move selected to…"; a bin on each row and "Delete se
 (review items as `R<id>`), suggestions only move on click. Nav badge = both, red while decisions wait), Tasks (one page, `tasks.html` / `routes._tasks_view`, with a
 Board | List switch: `/board` Kanban (drag; long-press on touch; status menu and delete on touch
 cards, delete on hover elsewhere) and `/list` (sortable columns); both share the filters (search,
-status, priority, origin = the task's source: GitHub / GitLab / Google Sheets / WhatsApp /
+status, priority, origin = the task's source: GitHub / GitLab (one option) / Google Sheets / WhatsApp /
 Meetings / Email / Added by hand, only those with tasks, `routes.origin`; tag pills, header project, Mine / All), the switch keeps them (`qs`
 helper), and the nav's `/tasks` opens the view used last (cookie `watson_view`)), Projects (cards) and project page
 (edit, link repos), Task detail (edit; fields I own are labelled "yours";
