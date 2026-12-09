@@ -331,6 +331,28 @@ async function deleteRows(rows) {
   setTimeout(() => { if (!document.querySelector(".inbox-row")) location.reload(); }, 400);
 }
 
+// Unsorted tasks that belong to no project: change their status here; closed ones leave the list.
+async function setStatus(rows, status) {
+  let n = 0;
+  for (const row of rows) {
+    if (row.dataset.review) continue;
+    try {
+      await api(`/api/tasks/${row.dataset.ref}`, { status });
+      const sel = row.querySelector("[data-inbox-status]");
+      if (sel) sel.value = status;
+      if (["done", "archived"].includes(status)) {
+        row.style.transition = "opacity .25s";
+        row.style.opacity = "0";
+        setTimeout(() => row.remove(), 250);
+      }
+      n++;
+    } catch (err) {
+      toast(`${row.dataset.ref}: ${err.message}`, true);
+    }
+  }
+  toast(rows.length === 1 ? `${rows[0].dataset.ref}: ${status.replace("_", " ")}` : `${n} of ${rows.length} updated`);
+}
+
 function setupInbox(root) {
   const picked = () => [...root.querySelectorAll("[data-inbox-pick]:checked")].map(c => c.closest(".inbox-row"));
   const label = root.querySelector("[data-inbox-picked]");
@@ -344,6 +366,13 @@ function setupInbox(root) {
       const rows = picked();
       if (!rows.length) { toast("Tick some items first", true); el.value = ""; return; }
       decideRows(rows, el.value).then(refresh);
+      el.value = "";
+    }
+    if (el.matches("[data-inbox-status]")) setStatus([el.closest(".inbox-row")], el.value);
+    if (el.matches("[data-inbox-bulk-status]") && el.value) {
+      const rows = picked();
+      if (!rows.length) { toast("Tick some tasks first", true); el.value = ""; return; }
+      setStatus(rows, el.value).then(refresh);
       el.value = "";
     }
     if (el.matches("[data-inbox-bulk]") && el.value) {

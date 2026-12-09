@@ -117,6 +117,10 @@
         <option value="">Move selected to…</option>
         {% for p in targets %}<option value="{{ p.slug }}">{{ p.name }} ({{ p.key }})</option>{% endfor %}
       </select>
+      <select class="input h-8! w-auto! text-sm" data-inbox-bulk-status aria-label="Set status of selected">
+        <option value="">Set status…</option>
+        {% for s in ['todo','in_progress','blocked','deferred','done','archived'] %}<option value="{{ s }}">{{ STATUSES[s] }}</option>{% endfor %}
+      </select>
       <button class="btn btn-danger h-8 text-xs" type="button" data-inbox-delete>{{ icon('trash', 'size-3.5') }}<span>Delete selected</span></button>
       <button class="btn hidden h-8 text-xs" type="button" data-inbox-accept-all>{{ icon('check', 'size-3.5') }}Accept all suggestions</button>
     </div>
@@ -130,6 +134,7 @@
         </div>
         {{ suggestion_chip() }}
         {{ move_select('Move ' ~ t.ref ~ ' to') }}
+        <select class="input h-8! w-auto! shrink-0 text-sm" data-inbox-status aria-label="Status of {{ t.ref }}">{% for s in ['todo','in_progress','blocked','deferred','done','archived'] %}<option value="{{ s }}" {{ 'selected' if s == t.status }}>{{ STATUSES[s] }}</option>{% endfor %}</select>
         <button class="btn btn-ghost size-8 shrink-0 px-0 text-zinc-400 hover:text-red-600" data-post="/api/tasks/{{ t.ref }}/delete" data-confirm="Delete?" title="Delete {{ t.ref }}" aria-label="Delete {{ t.ref }}">{{ icon('trash', 'size-4') }}</button>
       </li>
       {% endfor %}
@@ -138,6 +143,6 @@
   {% else %}
   <div class="empty py-8!">Inbox zero. Tasks you add without a project, and meeting actions that fit no project, land here.</div>
   {% endif %}
-  <p class="mt-3 text-xs muted">Pick a project to move a task right away (it gets that project's next ID; the old ID still works). For a meeting or WhatsApp item, the project is where Add as mine puts it. Suggestions come from Watson's AI and wait for your click. The bin deletes a task that isn't real (or discards a meeting / WhatsApp item); a deleted task never comes back from its source.</p>
+  <p class="mt-3 text-xs muted">Pick a project to move a task right away, or set its status to keep it here (Done / Archived take it off the list) (it gets that project's next ID; the old ID still works). For a meeting or WhatsApp item, the project is where Add as mine puts it. Suggestions come from Watson's AI and wait for your click. The bin deletes a task that isn't real (or discards a meeting / WhatsApp item); a deleted task never comes back from its source.</p>
 </section>
 {% endblock %}
