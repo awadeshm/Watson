@@ -209,6 +209,7 @@ SORTS = {
     "priority": lambda t: PRIORITY_RANK.get(t["priority"] or "", 4),
     "due": lambda t: t["due_date"] or "9999",
     "planned": lambda t: t["planned_date"] or "9999",
+    "logged": lambda t: t.get("logged_on") or "0000",
     "updated": lambda t: t["updated_at"],
 }
 

@@ -47,6 +47,7 @@
     <div>{{ lbl('priority', 'Priority') }}<select class="input" name="priority"><option value="">None</option>{% for k, v in PRIORITIES.items() %}<option value="{{ k }}" {{ 'selected' if k == task.priority }}>{{ v }}</option>{% endfor %}</select></div>
     <div>{{ lbl('due_date', 'Due') }}<input class="input" type="date" name="due_date" value="{{ task.due_date or '' }}"></div>
     <div>{{ lbl('planned_date', 'Planned for') }}<input class="input" type="date" name="planned_date" value="{{ task.planned_date or '' }}"></div>
+    <div>{{ lbl('logged_on', 'Logged') }}<input class="input" type="date" name="logged_on" value="{{ task.logged_on or '' }}" title="The day this was raised (meeting, message or email date), else the day it was added"></div>
     <div>{{ lbl('effort_hours', 'Effort (hours)') }}<input class="input" type="number" step="0.25" min="0" inputmode="decimal" name="effort_hours" value="{{ '%g' % task.effort_hours if task.effort_hours is not none else '' }}"></div>
     <div>{{ lbl('project_id', 'Project') }}<select class="input" name="project_id">{% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if p.id == task.project_id }}>{{ p.name }}</option>{% endfor %}</select></div>
     <div class="col-span-2">{{ tag_input(task.tags, tag_suggestions, lbl('tags', 'Tags')) }}</div>

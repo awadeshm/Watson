@@ -177,6 +177,11 @@ data/              gitignored: watson.db, repos/ (mirrors), logs/
   one-click suggestions from the project's tags. MCP: add_task(tags),
   update_task(tags / add_tags / remove_tags), search_tasks(tag), get_project
   returns the project's tags.
+  `logged_on` (migration 018): the day a task was raised, IST date. Every new task gets one:
+  the source's date when it knows it (`SourceItem.logged_on`: meeting date, WhatsApp message
+  date from the AI's `asked_on`, email's latest message), else today. User-owned and optional
+  (a person may change or clear it; sources set it only at creation). Task page "Logged",
+  List column (sortable), MCP `logged` on add_task / update_task.
   `parent_id` (migration 010): subtasks, one level deep, always in the parent's
   project (`add_task(parent=...)`); they are ordinary tasks with their own IDs.
   Moving a parent moves its subtasks; moving a subtask alone detaches it. The

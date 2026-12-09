@@ -70,8 +70,10 @@ SCHEMA = {
             "due_date": {"type": ["string", "null"], "description": "YYYY-MM-DD"},
             "priority": {"type": ["string", "null"], "enum": [*PRIORITIES, None]},
             "details": {"type": "string"},
-            "quote": {"type": "string"}},
-            "required": ["title", "owner", "owner_name", "project_key", "due_date", "priority", "details", "quote"]}},
+            "quote": {"type": "string"},
+            "asked_on": {"type": ["string", "null"], "description": "date of the message with the ask, YYYY-MM-DD"}},
+            "required": ["title", "owner", "owner_name", "project_key", "due_date", "priority", "details", "quote",
+                         "asked_on"]}},
         "done": {"type": "array", "items": {"type": "object", "properties": {
             "task": {"type": "string"}, "evidence": {"type": "string"}},
             "required": ["task", "evidence"]}},
@@ -106,6 +108,15 @@ def _open() -> sqlite3.Connection:
 def _apple(d: str) -> float:
     """YYYY-MM-DD (IST midnight) -> WhatsApp timestamp."""
     return datetime.combine(date.fromisoformat(d), time(0), config.TZ).timestamp() - APPLE_EPOCH
+
+
+def _day(value: str | None, fallback: str) -> str:
+    """The AI's YYYY-MM-DD if it is one and not in the future, else `fallback`."""
+    try:
+        d = date.fromisoformat(value or "")
+    except ValueError:
+        return fallback
+    return d.isoformat() if d.isoformat() <= fallback else fallback
 
 
 def _when(ts: float) -> str:
@@ -337,6 +348,7 @@ This is {kind} named {chat['name']!r}. Messages from {first} are marked (me).
      prefer the chat's usual project when the topic fits it). due_date only if a date or deadline is
      stated (resolve "tomorrow", "Friday" against the message date). priority only if urgent/stated.
    - details: one or two lines of context (who asked, what exactly). quote: the key message, verbatim.
+   - asked_on: the date of that message (YYYY-MM-DD; messages show weekday, day and month).
    One item per outcome, not per step: steps toward the same goal (set up a server, update its access
    policy, send its ID to the person who asked) are ONE item titled by the goal ("Set up DB tunnel for
    Vasu"), with the steps as short "- " lines in details. Split only genuinely separate pieces of work.
@@ -431,6 +443,7 @@ def _process(conn, src: dict, chat: dict) -> dict:
         raise
 
     inbox = projects.inbox(conn, ACTOR, src.get("owner"))["id"]
+    last_day = datetime.fromtimestamp(batch[-1]["at"] + APPLE_EPOCH, UTC).astimezone(config.TZ).date().isoformat()
     url = f"https://wa.me/{chat['jid'].split('@')[0]}" if chat["jid"].endswith("@s.whatsapp.net") else None
     ref = f"whatsapp {chat['jid']}"
     mine, unclear = [], []
@@ -446,7 +459,7 @@ def _process(conn, src: dict, chat: dict) -> dict:
                                         f"“{it['quote'].strip()}”" if it["quote"].strip() else "") if x)
         item = SourceItem(ref=ref, title=it["title"].strip()[:200], status="todo",
                           priority=it["priority"] if it["priority"] in PRIORITIES else None, due_date=due,
-                          details=details, url=url, project_id=pid,
+                          details=details, url=url, project_id=pid, logged_on=_day(it.get("asked_on"), last_day),
                           raw={"chat": chat["name"], "jid": chat["jid"], "owner": it["owner"],
                                "owner_name": it["owner_name"]})
         (mine if it["owner"] == "me" else unclear).append(item)
@@ -486,7 +499,7 @@ def _queue_unclear(conn, src: dict, chat: dict, item: SourceItem) -> None:
                      ("whatsapp_item", None, src["id"], json.dumps({
                          "jid": chat["jid"], "chat": chat["name"], "fingerprint": fp, "title": item.title,
                          "details": item.details, "due_date": item.due_date, "priority": item.priority,
-                         "project_id": item.project_id, "url": item.url,
+                         "project_id": item.project_id, "url": item.url, "logged_on": item.logged_on,
                          "owner_name": item.raw.get("owner_name")}), now(), src.get("owner")))
 
 
@@ -497,7 +510,7 @@ def resolve_item(conn, actor: Actor, review: dict, decision: str) -> None:
     p = review["payload"]
     item = SourceItem(ref=f"whatsapp {p['jid']}", title=p["title"], status="todo", priority=p["priority"],
                       due_date=p["due_date"], details=p["details"], project_id=p["project_id"], url=p.get("url"),
-                      raw={"chat": p["chat"], "jid": p["jid"], "owner": "me (confirmed)"})
+                      logged_on=p.get("logged_on"), raw={"chat": p["chat"], "jid": p["jid"], "owner": "me (confirmed)"})
     matching.reconcile(conn, actor, projects.get_source(conn, review["source_id"]), [item], None,
                        use_ai=False, removals=False)
 

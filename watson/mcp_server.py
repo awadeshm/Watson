@@ -18,7 +18,7 @@ from watson.model import PRIORITIES, PROJECT_TYPES, STATUSES, me
 from watson.sources import meetings, sync
 
 ME = me("mcp")
-FIELD_NAMES = {"due_date": "due", "planned_date": "planned", "project_id": "project"}  # core -> tool args
+FIELD_NAMES = {"due_date": "due", "planned_date": "planned", "project_id": "project", "logged_on": "logged"}  # core -> tool args
 DEFAULT_EFFORT = 1.0  # hours assumed for planning when a task has no estimate
 
 INSTRUCTIONS = """Watson is a shared work assistant (Awadesh's, used by his team): one list of
@@ -61,7 +61,8 @@ def _conn():
 def _task(t: dict, detail: bool = False) -> dict:
     out = {"id": t["ref"], "title": t["title"], "project": t["project_name"], "status": t["status_label"],
            "priority": PRIORITIES.get(t["priority"]) if t["priority"] else None,
-           "due": t["due_date"], "planned": t["planned_date"], "effort_hours": t["effort_hours"],
+           "due": t["due_date"], "planned": t["planned_date"], "logged": t.get("logged_on"),
+           "effort_hours": t["effort_hours"],
            "overdue": t["overdue"] or None, "blocked_reason": t["blocked_reason"],
            "removed_from_source": t["removed_from_source"] or None,
            "source_url": t["source_url"], "parent": t.get("parent_ref"), "tags": t.get("tags"),
@@ -286,16 +287,17 @@ def add_task(title: str, project: str | None = None, priority: str | None = None
              due: str | None = None, planned: str | None = None, status: str = "todo",
              notes: str | None = None, effort_hours: float | None = None,
              blocked_reason: str | None = None, parent: str | None = None,
-             tags: list[str] | None = None) -> dict:
+             tags: list[str] | None = None, logged: str | None = None) -> dict:
     """Add a task. parent: a task ID (e.g. PE-12) to add this as its subtask (same
     project; one level deep). project: name, slug or key (omit for Inbox). priority:
     urgent/high/medium/low. due/planned: YYYY-MM-DD. status: todo, in_progress,
     blocked, deferred or done. tags: labels like ["ios", "web"] (reuse the project's
-    existing tags). Returns the new task with its ID."""
+    existing tags). logged: YYYY-MM-DD the day it was raised (e.g. the meeting's or
+    message's date; default today). Returns the new task with its ID."""
     with _conn() as conn:
         t = _call(tasks.add_task, conn, ME, title, project=project, parent=parent, priority=priority, due_date=due,
                   planned_date=planned, status=status, notes=notes, effort_hours=effort_hours,
-                  blocked_reason=blocked_reason, tags=tags or None)
+                  blocked_reason=blocked_reason, tags=tags or None, logged_on=logged)
         return _task(t, detail=True)
 
 
@@ -306,9 +308,9 @@ def update_task(task: str, status: str | None = None, priority: str | None = Non
                 effort_hours: float | None = None, project: str | None = None,
                 title: str | None = None, tags: list[str] | None = None,
                 add_tags: list[str] | None = None, remove_tags: list[str] | None = None,
-                parent: str | None = None) -> dict:
+                parent: str | None = None, logged: str | None = None) -> dict:
     """Change a task by ID (e.g. PE-12). Only pass fields to change; pass "" to
-    clear due/planned/priority/blocked_reason. tags replaces the task's tags ([]
+    clear due/planned/priority/blocked_reason/logged. logged: the day it was raised. tags replaces the task's tags ([]
     clears them); add_tags / remove_tags change just those. status: todo, in_progress, blocked,
     deferred, done or archived. append_note adds a dated line to the notes;
     notes replaces them. Moving to another project gives the task a new ID (the
@@ -321,7 +323,7 @@ def update_task(task: str, status: str | None = None, priority: str | None = Non
             current = _call(tasks.set_parent, conn, ME, current["id"], parent or None)
         changes = {"status": status, "priority": priority, "due_date": due, "planned_date": planned,
                    "notes": notes, "blocked_reason": blocked_reason, "effort_hours": effort_hours,
-                   "title": title}
+                   "title": title, "logged_on": logged}
         changes = {k: v for k, v in changes.items() if v is not None}
         if tags is not None or add_tags or remove_tags:
             new = tasks.normalize_tags(tags) if tags is not None else list(current["tags"])

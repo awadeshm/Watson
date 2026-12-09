@@ -214,6 +214,7 @@ def _create(conn, actor, source, item, run_id, parent: dict | None = None) -> di
         source_id=source["id"], source_url=item.url, run_id=run_id, status=item.status,
         priority=item.priority, due_date=item.due_date, blocked_reason=item.blocked_reason,
         effort_hours=item.effort_hours, details=item.details, tags=item.tags, assignee=item.assignee or None,
+        logged_on=item.logged_on,
         completed_at=f"{item.done_date}T12:00:00Z" if item.status == "done" and item.done_date else None)
     _save_link(conn, task["id"], source, item, None)
     return task

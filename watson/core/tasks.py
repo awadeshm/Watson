@@ -46,7 +46,7 @@ def _normalize(conn: sqlite3.Connection, changes: dict) -> dict:
             value = normalize_status(value)
         elif field == "priority":
             value = normalize_priority(value)
-        elif field in ("due_date", "planned_date"):
+        elif field in ("due_date", "planned_date", "logged_on"):
             value = _parse_date(value)
         elif field == "effort_hours":
             value = None if value in (None, "") else float(value)
@@ -303,6 +303,7 @@ def _insert(conn, actor, fields, owned, auto_detected, run_id=None) -> dict:
         fields.pop("completed_at", None)
     if "tags" in fields:
         fields["tags"] = json.dumps(fields["tags"])
+    fields["logged_on"] = fields.get("logged_on") or today()  # every task gets the day it was logged
     fields.update(user_fields=json.dumps(owned), auto_detected=int(auto_detected),
                   first_seen_at=ts, last_seen_at=ts, created_at=ts, updated_at=ts)
     with transaction(conn):

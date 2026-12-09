@@ -273,3 +273,13 @@ def test_tag_counts_can_cover_open_tasks_only(conn, project):
     tasks.add_task(conn, ME, "Closed one", project=project["id"], tags="billing, web", status="done")
     assert {t["tag"]: t["n"] for t in tasks.tags_in_use(conn)} == {"billing": 2, "app": 1, "web": 1}
     assert {t["tag"]: t["n"] for t in tasks.tags_in_use(conn, open_only=True)} == {"billing": 1, "app": 1}
+
+
+def test_every_task_gets_a_logged_date_that_i_can_change(conn, project):
+    from watson.db import today
+    t = tasks.add_task(conn, ME, "Plain", project=project["id"])
+    assert t["logged_on"] == today()
+    t = tasks.add_task(conn, ME, "From a call", project=project["id"], logged_on="2026-11-30")
+    assert t["logged_on"] == "2026-11-30"
+    tasks.update_task(conn, ME, t["id"], logged_on="")
+    assert tasks.get_task(conn, t["id"])["logged_on"] is None  # optional: clearing it is fine

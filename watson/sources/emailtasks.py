@@ -149,6 +149,14 @@ def _thread_text(g, thread_id: str, account: str) -> str:
     return text if len(text) <= MAX_THREAD_CHARS else "[earlier messages trimmed]\n" + text[-MAX_THREAD_CHARS:]
 
 
+def _ist_day(utc: str) -> str | None:
+    """'2026-12-04T19:00:00Z' -> the IST date '2026-12-05'."""
+    try:
+        return datetime.fromisoformat(utc.replace("Z", "+00:00")).astimezone(config.TZ).date().isoformat()
+    except (ValueError, AttributeError):
+        return None
+
+
 def _prompt(account: str, owner: str, thread: str, projects_text: str, task: dict | None) -> str:
     existing = (f"\nThis thread already has a task: {task['ref']} \"{task['title']}\" (status {task['status']}).\n"
                 "Set resolved=true only if the thread now shows it's handled (we fixed / answered it and nothing"
@@ -241,7 +249,7 @@ def _process(conn, g, source: dict, row: dict, ctx: tuple[str, dict]) -> dict:
         due = r["due_date"] if r["due_date"] and re.fullmatch(r"\d{4}-\d{2}-\d{2}", r["due_date"]) else None
         item = SourceItem(ref=f"gmail:{row['thread_id']}", title=r["title"].strip()[:200], status="todo",
                           priority=r["priority"] if r["priority"] in PRIORITIES else None, due_date=due,
-                          details=r["details"].strip(), url=url,
+                          details=r["details"].strip(), url=url, logged_on=_ist_day(row["last_at"]),
                           project_id=keys.get((r["project_key"] or "").upper()) or inbox,
                           raw={"thread_id": row["thread_id"], "subject": row["subject"], "from": row["sender"]})
         matching.reconcile(conn, ACTOR, source, [item], run_id, removals=False, group=True)

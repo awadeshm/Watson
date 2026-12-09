@@ -315,7 +315,7 @@ def _process(conn, note: dict, trigger: str) -> dict:
         details = "\n".join(x for x in (it["details"].strip(), f"“{it['quote'].strip()}”" if it["quote"].strip() else "") if x)
         item = SourceItem(ref=f"meeting {meeting['id']}", title=it["title"].strip()[:200], status="todo",
                           priority=it["priority"] if it["priority"] in PRIORITIES else None, due_date=due,
-                          details=details, url=url, project_id=pid,
+                          details=details, url=url, project_id=pid, logged_on=meeting.get("date"),
                           raw={"meeting_id": meeting["id"], "note_id": note_id, "owner": it["owner"],
                                "owner_name": it["owner_name"], "project_key": it["project_key"]})
         (mine if it["owner"] == "me" else unclear).append(item)
@@ -371,7 +371,7 @@ def resolve_item(conn, actor: Actor, review: dict, decision: str) -> None:
     meeting = get_meeting(conn, p["meeting_id"])
     item = SourceItem(ref=f"meeting {meeting['id']}", title=p["title"], status="todo", priority=p["priority"],
                       due_date=p["due_date"], details=p["details"], project_id=p["project_id"],
-                      url=f"{config.BOARD_URL}/meetings/{meeting['id']}",
+                      url=f"{config.BOARD_URL}/meetings/{meeting['id']}", logged_on=meeting.get("date"),
                       raw={"meeting_id": meeting["id"], "note_id": p["note_id"], "owner": "me (confirmed)"})
     matching.reconcile(conn, actor, projects.get_source(conn, meeting["source_id"]), [item], None,
                        use_ai=False, removals=False)
