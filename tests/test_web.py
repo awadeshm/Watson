@@ -128,6 +128,7 @@ def test_inbox_page_moves_tasks_and_done_is_never_overdue(client):
     a = tasks.add_task(conn, me("t"), "Sort me", due_date="2020-01-01")
     page = c.get("/inbox").text
     assert a["ref"] in page and "Move to" in page and 'value="pdfeddie"' in page
+    assert f'aria-label="Status of {a["ref"]}"' in page and "data-inbox-bulk-status" in page
     r = c.post(f"/api/tasks/{a['ref']}", json={"project_id": "pdfeddie"}, headers=H)
     assert r.status_code == 200 and r.json()["ref"].startswith("PE-")
     assert "Inbox zero" in c.get("/inbox").text
@@ -256,7 +257,6 @@ def test_inbox_holds_the_review_queue_with_project_filter(client):
     html = c.get("/inbox?project=").text
     assert "Check the login bug" in html and "Keep both" in html and "Add as mine" in html
     assert "data-inbox-delete" in html and "Discard: not a real task" in html
-    assert "data-inbox-bulk-status" in html
     assert c.get("/review", follow_redirects=False).headers["location"] == "/inbox#decide"
 
     # pick a project for the unclear item: it's then listed under that project
