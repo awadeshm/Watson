@@ -6,6 +6,7 @@ Access control (Cloudflare Access JWT) is applied in watson.web.auth.
 """
 import re
 import sqlite3
+from collections import Counter
 import threading
 from urllib.parse import quote
 from datetime import date, datetime, timedelta
@@ -151,6 +152,20 @@ def _tag_pills(conn, pid, closed_view: bool, current: str | None) -> list[dict]:
     return pills
 
 
+ORIGINS = {"manual": "Added by hand", "github": "GitHub", "gitlab": "GitLab", "sheet": "Google Sheets",
+           "whatsapp": "WhatsApp", "meeting": "Meetings", "email": "Email"}
+
+
+def origin(t: dict) -> str:
+    """Where a task comes from (its primary source): a key of ORIGINS."""
+    kind = t.get("source_kind")
+    if not kind:
+        return "manual"
+    if kind == "git":
+        return "gitlab" if "gitlab" in (t.get("source_locator") or "") else "github"
+    return {"gsheet": "sheet", "google": "email"}.get(kind, kind)
+
+
 @router.get("/inbox", response_class=HTMLResponse)
 def inbox_page(request: Request, conn=Depends(get_conn)):
     """My Inbox: tasks without a project, and everything waiting for my decision (reviews),
@@ -250,8 +265,10 @@ def _tasks_view(request: Request, conn, view: str) -> HTMLResponse:
                             who=_who(request))
     if f["priority"]:
         rows = [t for t in rows if (t["priority"] or "none") == f["priority"]]
+    origins = Counter(origin(t) for t in rows)  # the menu lists only origins with tasks here
     if f["origin"]:
-        rows = [t for t in rows if t["auto_detected"] == (f["origin"] == "auto")]
+        rows = [t for t in rows if (t["source_kind"] is not None) == (f["origin"] == "auto")] \
+            if f["origin"] in ("auto",) else [t for t in rows if origin(t) == f["origin"]]
     if f["sort"] in SORTS:
         rows.sort(key=SORTS[f["sort"]], reverse=f["dir"] == "desc")
     # Subtasks sit in their parent's panel; listed on their own only when the parent isn't.
@@ -280,7 +297,8 @@ def _tasks_view(request: Request, conn, view: str) -> HTMLResponse:
                and not (k == "dir" and v == "asc")}
     response = page(request, conn, "tasks", active="tasks", view=view, rows=rows, count=count, project=scope,
                     subs=_subtasks(conn, scope), tags=_tag_pills(conn, pid, closed_view, f.get("tag")), f=f, filters=filters,
-                    count_label="closed" if closed_view else "open", **ctx)
+                    count_label="closed" if closed_view else "open",
+                    origins=[(k, v, origins[k]) for k, v in ORIGINS.items() if origins[k] or f["origin"] == k], **ctx)
     response.set_cookie(VIEW_COOKIE, view, max_age=365 * 86400, httponly=True, samesite="lax",
                         secure="cf-ray" in request.headers)
     return response

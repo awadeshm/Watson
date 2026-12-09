@@ -134,7 +134,7 @@ def _task_dict(row: sqlite3.Row) -> dict:
 _SELECT = (
     "SELECT t.*, p.name AS project_name, p.slug AS project_slug, p.priority AS project_priority,"
     " p.key AS project_key, p.icon AS project_icon, p.url AS project_url,"
-    " p.type AS project_type, s.kind AS source_kind, s.name AS source_name,"
+    " p.type AS project_type, s.kind AS source_kind, s.name AS source_name, s.locator AS source_locator,"
     " pt.number AS parent_number, pt.title AS parent_title,"
     " (SELECT COUNT(*) FROM tasks c WHERE c.parent_id = t.id AND c.status != 'archived'"
     "  AND c.deleted_at IS NULL) AS n_subtasks,"

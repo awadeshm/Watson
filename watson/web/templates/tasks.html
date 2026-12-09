@@ -34,7 +34,7 @@
     {% for k, v in STATUSES.items() if view == 'list' or k != 'archived' %}<option value="{{ k }}" {{ 'selected' if f.status == k }}>{{ v }}</option>{% endfor %}
   </select>
   <select class="input lg:w-36" name="priority" onchange="this.form.submit()"><option value="">Any priority</option>{% for k, v in PRIORITIES.items() %}<option value="{{ k }}" {{ 'selected' if f.priority == k }}>{{ v }}</option>{% endfor %}<option value="none" {{ 'selected' if f.priority == 'none' }}>No priority</option></select>
-  <select class="input lg:w-36" name="origin" onchange="this.form.submit()"><option value="">Any origin</option><option value="auto" {{ 'selected' if f.origin == 'auto' }}>Auto-detected</option><option value="manual" {{ 'selected' if f.origin == 'manual' }}>Added by me</option></select>
+  <select class="input lg:w-36" name="origin" onchange="this.form.submit()"><option value="">Any origin</option>{% for k, label, n in origins %}<option value="{{ k }}" {{ 'selected' if f.origin == k }}>{{ label }} ({{ n }})</option>{% endfor %}<option value="auto" {{ 'selected' if f.origin == 'auto' }}>Any source (not by hand)</option></select>
   {% for k in ('tag', 'sort', 'dir') if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters.get(k) }}">{% endfor %}
 </form>
 {% if tags %}
