@@ -280,3 +280,13 @@ def test_origin_filter_lists_the_sources_tasks_come_from(client):
     assert "Ship it" in html and "Write docs" not in html
     html = c.get("/list?project=&origin=manual").text
     assert "Write docs" in html and "Ship it" not in html
+    # Counts match what the page shows: subtasks and old Done tasks aren't cards on the Board.
+    tasks.add_task(conn, me("t"), "Step one", project="pe", parent=t["ref"])
+    old = tasks.add_task(conn, me("t"), "Long done", project="pe")
+    tasks.update_task(conn, me("t"), old["ref"], status="done", completed_on="2020-01-01")
+    html = c.get("/board?project=").text
+    assert "Added by hand (1)" in html
+    html = c.get("/list?project=").text
+    # The List shows a subtask on its own when its parent isn't listed (here: another origin).
+    assert "Added by hand (2)" in html
+    assert "Step one" in c.get("/list?project=&origin=manual").text

@@ -263,31 +263,40 @@ def _tasks_view(request: Request, conn, view: str) -> HTMLResponse:
                             who=_who(request))
     if f["priority"]:
         rows = [t for t in rows if (t["priority"] or "none") == f["priority"]]
-    origins = Counter(origin(t) for t in rows)  # the menu lists only origins with tasks here
+    board_from = (date.fromisoformat(db.today()) - timedelta(days=14)).isoformat()
+
+    def visible(rows):
+        """What the page shows: subtasks sit in their parent's panel (listed on their own only
+        when the parent isn't); Board cards are top-level, Done only from the last 14 days."""
+        shown = {t["id"] for t in rows}
+        rows = [t for t in rows if t["parent_id"] not in shown]
+        if board:
+            rows = [t for t in rows if not t["parent_id"] and t["status"] in BOARD_COLUMNS
+                    and (statuses is None or t["status"] in statuses)
+                    and not (t["status"] == "done" and status != "closed"
+                             and (t["completed_at"] or "") < board_from)]
+        return rows
+
+    def of_origin(rows, key):
+        if key == "auto":
+            return [t for t in rows if t["source_kind"] is not None]
+        return [t for t in rows if origin(t) == key]
+
+    # The origin menu counts what each choice would show here (and lists only those with any).
+    origins = Counter({k: len(visible(of_origin(rows, k))) for k in ORIGINS})
     if f["origin"]:
-        rows = [t for t in rows if (t["source_kind"] is not None) == (f["origin"] == "auto")] \
-            if f["origin"] in ("auto",) else [t for t in rows if origin(t) == f["origin"]]
+        rows = of_origin(rows, f["origin"])
     if f["sort"] in SORTS:
         rows.sort(key=SORTS[f["sort"]], reverse=f["dir"] == "desc")
-    # Subtasks sit in their parent's panel; listed on their own only when the parent isn't.
+    shown_tasks = visible(rows)
+    if board:
+        ids = {t["id"] for t in shown_tasks}
+        ctx = {"columns": {s: [t for t in rows if t["id"] in ids and t["status"] == s]
+                           for s in BOARD_COLUMNS if statuses is None or s in statuses}}
+    else:
+        ctx = {}
     shown = {t["id"] for t in rows}
     rows = [t for t in rows if t["parent_id"] not in shown]
-    ctx = {}
-    if board:
-        recent = (date.fromisoformat(db.today()) - timedelta(days=14)).isoformat()
-        cols = [s for s in BOARD_COLUMNS if statuses is None or s in statuses]
-        columns = {s: [] for s in cols}
-        for t in rows:
-            if t["parent_id"]:
-                continue  # cards are top-level tasks
-            if t["status"] == "done" and status != "closed" and (t["completed_at"] or "") < recent:
-                continue  # Done column shows the last 14 days
-            if t["status"] in columns:
-                columns[t["status"]].append(t)
-        ctx["columns"] = columns
-        shown_tasks = [t for c in columns.values() for t in c]
-    else:
-        shown_tasks = rows
     # The header count is open work; closed tasks count only when the filter asks for them.
     closed_view = status in ("closed", "done", "archived")
     count = sum(1 for t in shown_tasks if closed_view or t["status"] not in ("done", "archived"))
