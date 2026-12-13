@@ -122,3 +122,37 @@ def test_turning_off(env):
     emailtasks.configure(conn, me("t"), src["id"], None)
     assert all(r.get("status") != "done" for r in emailtasks.process_pending(conn))
     assert tasks.list_tasks(conn, project="PE") == []
+
+
+def test_forwards_sent_as_material_become_subtasks_of_the_related_thread(env, monkeypatch):
+    conn, src, gm, calls = env
+    T1, T2, T3 = "1796200000000", "1796200060000", "1796200120000"  # a minute apart
+    gm.threads = {
+        "F1": [msg("F1a", "Abhishek <ab@x.com>", "Fwd: RFQ 1500mm BFV", "---- Forwarded ----\nQuote please", at=T1)],
+        "M1": [msg("M1a", "Abhishek <ab@x.com>", "CRM panel report", "Sample client emails forwarded for the test.", at=T2)],
+        "F2": [msg("F2a", "Abhishek <ab@x.com>", "Fwd: ACV00029", "---- Forwarded ----\nQuote ACV00029", at=T3)],
+    }
+    seen = []
+
+    def ask(prompt, schema, **kw):
+        if schema is not emailtasks.SCHEMA:
+            return {"matches": []}
+        seen.append(prompt)
+        base = {"reason": "x", "details": "d", "priority": None, "due_date": None, "project_key": "PE",
+                "resolved": False, "actionable": True, "part_of": None}
+        if "Subject: CRM panel report" in prompt or "CRM panel report\n" in prompt.split("=== THREAD ===")[1]:
+            return {**base, "title": "Reply to Abhishek: CRM test findings"}
+        rel = prompt.split("RELATED THREADS (")[1].split("=== THREAD ===")[0]
+        n = next((line.split(".")[0] for line in rel.splitlines() if "CRM panel report" in line), None)
+        res = {**base, "title": "Sample: " + ("RFQ" if "RFQ" in prompt.split("=== THREAD ===")[1] else "ACV"),
+               "part_of": n}
+        return res
+    monkeypatch.setattr(ai, "ask_json", ask)
+    emailtasks.configure(conn, me("t"), src["id"], SINCE)
+    emailtasks.collect(conn, gm, projects.get_source(conn, src["id"]))
+    out = emailtasks.process_pending(conn)
+    assert any(r.get("defer") for r in out)  # F1 came first and waited for M1
+    got = {t["title"]: t for t in tasks.list_tasks(conn, project="PE")}
+    main = got["Reply to Abhishek: CRM test findings"]
+    assert got["Sample: RFQ"]["parent_id"] == main["id"] and got["Sample: ACV"]["parent_id"] == main["id"]
+    assert "not triaged yet" in seen[0] and "Reply to Abhishek: CRM test findings" in seen[-1]

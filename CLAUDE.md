@@ -267,7 +267,10 @@ account/billing/refund, question awaiting our reply, partner request) or not.
 Actionable -> a task via `matching.reconcile` with the account's source (dedup,
 project from the AI else the owner's Inbox, link to the Gmail thread). Later
 messages update the task's details and move it to Done when the thread shows it's
-handled. Tasks are the account owner's. Read-only: nothing is sent or changed in Gmail.
+handled. The same sender's other threads from within 2 days go into the
+prompt (with the task each became): a thread that is only material for one of them (a forwarded
+sample, reference or input with no request of its own) gets `part_of` and becomes that task's
+subtask (`SourceItem.parent_ref`); if that thread isn't triaged yet, it waits for it once. Tasks are the account owner's. Read-only: nothing is sent or changed in Gmail.
 
 ### Google Sheets (`sources/gsheet.py`)
 
