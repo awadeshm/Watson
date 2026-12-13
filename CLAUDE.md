@@ -269,8 +269,12 @@ project from the AI else the owner's Inbox, link to the Gmail thread). Later
 messages update the task's details and move it to Done when the thread shows it's
 handled. The same sender's other threads from within 2 days go into the
 prompt (with the task each became): a thread that is only material for one of them (a forwarded
-sample, reference or input with no request of its own) gets `part_of` and becomes that task's
-subtask (`SourceItem.parent_ref`); if that thread isn't triaged yet, it waits for it once. Tasks are the account owner's. Read-only: nothing is sent or changed in Gmail.
+sample, reference or input with no request of its own) gets `part_of` and is not a task: it is
+kept on its `email_threads` row (`result.material`, `task_id` = the main task) and listed under
+"Supporting emails:" in the main task's details (label, one line, Gmail link; `_with_material`,
+kept when the main thread rewrites the details). If the main task is from another source, the
+material becomes its subtask instead. A thread whose related one isn't triaged yet waits once.
+Task pages make URLs in details clickable (`urlize`). Tasks are the account owner's. Read-only: nothing is sent or changed in Gmail.
 
 ### Google Sheets (`sources/gsheet.py`)
 

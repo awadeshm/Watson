@@ -124,7 +124,7 @@ def test_turning_off(env):
     assert tasks.list_tasks(conn, project="PE") == []
 
 
-def test_forwards_sent_as_material_become_subtasks_of_the_related_thread(env, monkeypatch):
+def test_forwards_sent_as_material_go_into_the_related_tasks_details(env, monkeypatch):
     conn, src, gm, calls = env
     T1, T2, T3 = "1796200000000", "1796200060000", "1796200120000"  # a minute apart
     gm.threads = {
@@ -152,7 +152,16 @@ def test_forwards_sent_as_material_become_subtasks_of_the_related_thread(env, mo
     emailtasks.collect(conn, gm, projects.get_source(conn, src["id"]))
     out = emailtasks.process_pending(conn)
     assert any(r.get("defer") for r in out)  # F1 came first and waited for M1
-    got = {t["title"]: t for t in tasks.list_tasks(conn, project="PE")}
-    main = got["Reply to Abhishek: CRM test findings"]
-    assert got["Sample: RFQ"]["parent_id"] == main["id"] and got["Sample: ACV"]["parent_id"] == main["id"]
+    (main,) = tasks.list_tasks(conn, project="PE")  # material is not a task of its own
+    assert main["title"] == "Reply to Abhishek: CRM test findings"
+    assert main["details"].startswith("d\n\nSupporting emails:\n- Sample: RFQ: d (2026-12-02) https://mail")
+    assert "#all/F1" in main["details"] and "- Sample: ACV" in main["details"] and "#all/F2" in main["details"]
     assert "not triaged yet" in seen[0] and "Reply to Abhishek: CRM test findings" in seen[-1]
+
+    # New mail on the main thread rewrites its details; the supporting emails stay listed.
+    gm.threads["M1"].append(msg("M1b", "Abhishek <ab@x.com>", "Re: CRM panel report", "Fixed the upload.",
+                                at="1796200300000"))
+    emailtasks.collect(conn, gm, projects.get_source(conn, src["id"]))
+    emailtasks.process_pending(conn)
+    details = tasks.get_task(conn, main["ref"])["details"]
+    assert details.count("Supporting emails:") == 1 and "#all/F1" in details and "#all/F2" in details

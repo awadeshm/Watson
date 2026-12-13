@@ -225,9 +225,9 @@ def _related_text(related) -> str:
     return ("\nRELATED THREADS (same sender, within 2 days):\n" + "\n".join(lines) + """
 part_of: if this thread is supporting material for one of these (a sample, example, reference,
 input, attachment or forward sent for that work, with no separate request of its own to us), the
-R<n> it belongs to; also when it is only one step of that work. Then title says what it is
-(e.g. "Sample client email for CRM test: <subject>") and it becomes part of that task. null if it
-is its own piece of work. A forward with no note of its own, sent right after a thread about
+R<n> it belongs to. Then it is not a task of its own: title is a short label of what it is (e.g.
+"Fouress RFQ: 1500mm BFV casting, DE-260208") and details one line on what it contains; both are
+added to that task's description. null if it is its own piece of work (even if related). A forward with no note of its own, sent right after a thread about
 testing / samples / examples, is usually material for that thread.
 """)
 
@@ -275,7 +275,7 @@ def _run_one(conn, row: dict, sessions: dict, out: list, deferred: list) -> None
 def _process(conn, g, source: dict, row: dict, ctx: tuple[str, dict]) -> dict:
     projects_text, keys = ctx
     task = None
-    if row["task_id"]:
+    if row["task_id"] and not _is_material(row):  # material is triaged afresh on new mail
         try:
             task = tasks.get_task(conn, row["task_id"])
         except WatsonError:
@@ -295,7 +295,8 @@ def _process(conn, g, source: dict, row: dict, ctx: tuple[str, dict]) -> dict:
     url = f"https://mail.google.com/mail/?authuser={source['locator']}#all/{row['thread_id']}"
     status, task_id = "ignored", row["task_id"]
     if task:
-        changes = {"details": r["details"].strip()} if task["source_id"] == source["id"] else {}
+        changes = {"details": _with_material(conn, task["id"], r["details"].strip())} \
+            if task["source_id"] == source["id"] else {}
         if r["resolved"] and task["status"] not in ("done", "archived"):
             changes["status"] = "done"
         if changes:
@@ -306,8 +307,20 @@ def _process(conn, g, source: dict, row: dict, ctx: tuple[str, dict]) -> dict:
         # material for a thread not triaged yet: wait for it, so this lands under its task
         runs.finish(conn, run_id, "skipped", f"{row['subject'][:80]}: waits for {main['subject'][:60]}")
         return {"status": "pending", "summary": "waits for a related thread", "task_id": None, "defer": main["id"]}
+    elif r["actionable"] and (main := _part_of(r, related)) and main["task"] \
+            and main["task"]["source_id"] == source["id"]:
+        # supporting material: a line in the main task's details (with a link), not a task
+        target = main["task"]
+        r = {**r, "material": True, "url": url}
+        with transaction(conn):
+            conn.execute("UPDATE email_threads SET result = ?, task_id = ? WHERE id = ?",
+                         (json.dumps(r), target["id"], row["id"]))
+        base = _strip_material(tasks.get_task(conn, target["id"])["details"] or "")
+        tasks.update_task(conn, ACTOR, target["id"], run_id=run_id, note="supporting email",
+                          details=_with_material(conn, target["id"], base))
+        status, task_id, summary = "done", target["id"], f"material for {target['ref']}"
     elif r["actionable"]:
-        main = _part_of(r, related)
+        main = _part_of(r, related)  # material for a task from another source: its subtask
         inbox = projects.inbox(conn, ACTOR, source.get("owner"))["id"]
         due = r["due_date"] if r["due_date"] and re.fullmatch(r"\d{4}-\d{2}-\d{2}", r["due_date"]) else None
         item = SourceItem(ref=f"gmail:{row['thread_id']}", title=r["title"].strip()[:200], status="todo",
@@ -327,8 +340,42 @@ def _process(conn, g, source: dict, row: dict, ctx: tuple[str, dict]) -> dict:
     with transaction(conn):
         conn.execute("UPDATE email_threads SET status = ?, result = ?, task_id = ?, error = NULL, updated_at = ?"
                      " WHERE id = ?", (status, json.dumps(r), task_id, now(), row["id"]))
+    if row["task_id"] and _is_material(row) and task_id != row["task_id"]:  # no longer material there
+        try:
+            old_task = tasks.get_task(conn, row["task_id"])
+            tasks.update_task(conn, ACTOR, old_task["id"], run_id=run_id, note="supporting email",
+                              details=_with_material(conn, old_task["id"], _strip_material(old_task["details"] or "")))
+        except WatsonError:
+            pass
     runs.finish(conn, run_id, "ok", f"{row['subject'][:80]}: {summary}")
     return {"status": status, "summary": summary, "task_id": task_id}
+
+
+MATERIAL_HEAD = "\n\nSupporting emails:\n"
+
+
+def _is_material(row: dict) -> bool:
+    try:
+        return bool(json.loads(row.get("result") or "{}").get("material"))
+    except ValueError:
+        return False
+
+
+def _strip_material(details: str) -> str:
+    return details.split(MATERIAL_HEAD)[0].rstrip()
+
+
+def _with_material(conn, task_id: int, details: str) -> str:
+    """`details` plus one line per supporting email filed under this task (label, what's in it, link)."""
+    lines = []
+    for m in conn.execute("SELECT result, last_at FROM email_threads WHERE task_id = ? ORDER BY last_at", (task_id,)):
+        r = json.loads(m["result"] or "{}")
+        if r.get("material"):
+            what = (r.get("details") or "").strip().splitlines()
+            lines.append(f"- {r.get('title', '').strip()}" + (f": {what[0][:200]}" if what else "")
+                         + f" ({m['last_at'][:10]}) {r.get('url', '')}")
+    details = _strip_material(details)
+    return details + MATERIAL_HEAD + "\n".join(lines) if lines else details
 
 
 def _part_of(r: dict, related: list[dict]) -> dict | None:
