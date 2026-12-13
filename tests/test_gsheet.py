@@ -260,7 +260,7 @@ def test_excel_file_in_drive_is_read_from_its_active_tab_below_a_title(env, monk
         if schema is gsheet.MAP_SCHEMA:
             assert '"ID"' in prompt or "ID" in prompt
             return {"title": 1, "details": [3], "id": 0, "status": 4, "assignee": 2, "priority": None,
-                    "end_date": None, "statuses": [{"value": "proposed / open", "watson": "todo"},
+                    "end_date": None, "due": [3], "statuses": [{"value": "proposed / open", "watson": "todo"},
                                                    {"value": "confirmed", "watson": "done"}]}
         return {"matches": []}
     monkeypatch.setattr(ai, "ask_json", ask)
@@ -269,4 +269,14 @@ def test_excel_file_in_drive_is_read_from_its_active_tab_below_a_title(env, monk
     got = {t["title"]: t for t in tasks.list_tasks(conn, project="RATS", include_closed=True)}
     v1 = got["V01: Duplicate report"]
     assert v1["status"] == "todo" and v1["assignee"] == "Awadesh" and "Due: 2026-12-16" in v1["details"]
+    assert v1["due_date"] == "2026-12-16"
+    # A sheet mapped before due dates were imported is asked once which columns hold them.
+    cfg = projects.get_source(conn, src["id"])["config"]
+    del cfg["columns"]["due"]
+    projects.update_source(conn, src["id"], config=cfg)
+    asked = []
+    monkeypatch.setattr(ai, "ask_json", lambda p, schema, **kw: asked.append(schema) or (
+        {"due": []} if schema is gsheet.DUE_SCHEMA else {"matches": []}))
+    sync.sync_source(conn, src["id"], force=True)
+    assert asked[0] is gsheet.DUE_SCHEMA and projects.get_source(conn, src["id"])["config"]["columns"]["due"] == []
     assert got["V02: Room list confirmed"]["status"] == "done"

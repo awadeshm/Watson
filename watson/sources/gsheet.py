@@ -17,7 +17,8 @@ header and sample rows, then the status column's own values). Rows:
     the row's end date, so auto-archive files the history away;
   - "Assigned to" becomes the task's assignee: the board's Mine / All switch and
     the MCP overview show only tasks that aren't someone else's by default;
-  - end dates are not imported as due dates (trackers keep stale estimates).
+  - due dates come from the sheet's due columns (agreed before proposed); end / completion
+    dates are never due dates (trackers keep stale estimates there).
 Every row goes through matching.reconcile like any source: exact fingerprint per
 sheet, then one AI call against the project's other open tasks (repos, meetings,
 WhatsApp, email, manual), so the same work in two places is one task. A row that
@@ -58,13 +59,16 @@ MAP_SCHEMA = {
         "assignee": {"type": ["integer", "null"]},
         "priority": {"type": ["integer", "null"]},
         "end_date": {"type": ["integer", "null"], "description": "column with the end / completion date"},
+        "due": {"type": "array", "items": {"type": "integer"},
+                "description": "columns with the date the task is due, the one that wins first"},
         "statuses": {"type": "array", "items": {"type": "object", "properties": {
             "value": {"type": "string"},
             "watson": {"type": "string", "enum": ["todo", "in_progress", "blocked", "deferred", DONE, CANCELLED]}},
             "required": ["value", "watson"]}},
     },
-    "required": ["title", "details", "id", "status", "assignee", "priority", "end_date", "statuses"],
+    "required": ["title", "details", "id", "status", "assignee", "priority", "end_date", "due", "statuses"],
 }
+DUE_SCHEMA = {"type": "object", "properties": {"due": MAP_SCHEMA["properties"]["due"]}, "required": ["due"]}
 STATUS_SCHEMA = {"type": "object", "properties": {"statuses": MAP_SCHEMA["properties"]["statuses"]},
                  "required": ["statuses"]}
 
@@ -232,11 +236,14 @@ title: the column with the task's name (a short summary; if there's only a long 
 details: other columns worth keeping as context (description if not the title, comments, feature /
 module, type bug or request, server). Not dates, not links. id: a task number/ID column, else null.
 status, assignee (who it's assigned to), priority, end_date (end / completion date): their columns, else null.
+{DUE_RULE}
 statuses: for each status value seen in the sample rows, what it means in Watson (see below).
 {STATUS_RULES}
 Status values: {json.dumps(statuses)}"""
 
 
+DUE_RULE = ("due: the columns holding the date each task is due (due, deadline, target, agreed / proposed due),"
+            " the one to trust first (agreed before proposed); [] if none. Not start, end or completion dates.")
 STATUS_RULES = ("todo (not started, TBD, blank), in_progress (being worked on, in review, ready to verify,"
                 " pending release), blocked (waiting for info or the client), deferred (on hold), done (done,"
                 " completed, closed, released), cancelled.")
@@ -246,6 +253,18 @@ def _status_prompt(header: str, values: list[str]) -> str:
     return f"""A project task sheet's status column is {header!r}. For EVERY value below, say what it means
 for Watson, a task tracker: {STATUS_RULES}
 Values: {json.dumps(values)}"""
+
+
+def _due_prompt(header: list[str], sample: list[list[str]]) -> str:
+    cols = "\n".join(f"{i}: {h or '(no header)'}" for i, h in enumerate(header))
+    rows = "\n".join(" | ".join(c[:40] for c in r) for r in sample)
+    return f"""A project's task sheet has these columns (index: header):
+{cols}
+
+Sample rows:
+{rows}
+
+{DUE_RULE}"""
 
 
 def _mapping(conn, source: dict, header: list[str], body: list[list[str]]) -> dict:
@@ -264,9 +283,14 @@ def _mapping(conn, source: dict, header: list[str], body: list[list[str]]) -> di
                 "details": [i for i in out["details"] if pick(i) is not None],
                 "id": pick(out["id"]), "status": pick(out["status"]), "assignee": pick(out["assignee"]),
                 "priority": pick(out["priority"]), "end_date": pick(out["end_date"]),
+                "due": [i for i in out.get("due", []) if pick(i) is not None and i != pick(out["end_date"])],
                 "statuses": {s["value"].lower(): s["watson"] for s in out["statuses"]}}
         if cols["title"] is None:
             raise WatsonError("Couldn't tell which column holds the task titles")
+        changed = True
+    if "due" not in cols:  # mapped before due dates were imported: ask once
+        cols["due"] = [i for i in ai.ask_json(_due_prompt(header, body[-15:]), DUE_SCHEMA)["due"]
+                       if pick(i) is not None and i != cols.get("end_date")]
         changed = True
     st = cols["status"]
     if st is not None:
@@ -348,6 +372,7 @@ class SheetAdapter(SourceAdapter):
                 priority=pri if pri in ("urgent", "high", "medium", "low") else None,
                 blocked_reason=cell(r, cols["status"]) if status == "blocked" else None,
                 done_date=_date(cell(r, cols.get("end_date"))) if status in (DONE, CANCELLED) else None,
+                due_date=next((d for d in (_date(cell(r, i)) for i in cols.get("due", [])) if d), None),
                 assignee=who, parent_ref=_parent_ref(rid, ids),
                 details=details[:MAX_DETAIL], url=source["config"].get("url"),
                 raw={"row": dict(zip(header, r)), "cancelled": status == CANCELLED}))

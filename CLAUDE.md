@@ -287,7 +287,8 @@ becomes that row's subtask when created (`SourceItem.parent_ref`; a person's lat
 stands). Every row is a task (ref `row <id>` or `row <title fingerprint>`, title
 prefixed with the row ID); finished rows come in Done with the row's end date
 (`SourceItem.done_date` / `update_task(completed_on=)`), so auto-archive files the
-history. End dates are never due dates. reconcile: done items are matched exactly
+history. Due dates come from the sheet's due columns (`config.columns.due`, the first filled one wins,
+e.g. agreed before proposed; sheets mapped earlier are asked once); end dates are never due dates. reconcile: done items are matched exactly
 only (no AI); open ones go to the AI in batches of 60 against the project's other
 open tasks (cross-source dedup). Rows gone from the sheet -> removed_from_source review.
 Unlink (project page → Repos & sheets → Unlink, `projects.unlink_source`): the source
