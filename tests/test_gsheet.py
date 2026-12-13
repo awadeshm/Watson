@@ -200,3 +200,73 @@ def test_lettered_rows_become_subtasks_of_their_base_row(env):
     sync.sync_source(conn, src["id"])
     got = {t["title"].split(":")[0]: t for t in tasks.list_tasks(conn, project="RATS")}
     assert got["RWEB455C"]["parent_id"] == base["id"] and got["RWEB455A"]["parent_id"] is None
+
+
+def _xlsx(rows: list[list], dates: set = frozenset()) -> bytes:
+    """A minimal .xlsx: tabs 'Read me' and 'Issues' (active), inline strings, date-styled numbers."""
+    import io
+    import zipfile
+    m = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    r = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+    def sheet(rows):
+        out = []
+        for i, row in enumerate(rows, 1):
+            cells = []
+            for j, v in enumerate(row):
+                ref = f"{chr(65 + j)}{i}"
+                if isinstance(v, (int, float)):
+                    cells.append(f'<c r="{ref}"{" s=\"1\"" if (i, j) in dates else ""}><v>{v}</v></c>')
+                elif v:
+                    cells.append(f'<c r="{ref}" t="inlineStr"><is><t>{v}</t></is></c>')
+            out.append(f'<row r="{i}">{"".join(cells)}</row>')
+        return f'<worksheet {m}><sheetData>{"".join(out)}</sheetData></worksheet>'
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("xl/workbook.xml", f'<workbook {m} {r}><bookViews><workbookView activeTab="1"/></bookViews>'
+                   '<sheets><sheet name="Read me" sheetId="1" r:id="rId1"/><sheet name="Issues" sheetId="2" r:id="rId2"/>'
+                   '</sheets></workbook>')
+        z.writestr("xl/_rels/workbook.xml.rels",
+                   '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   '<Relationship Id="rId1" Target="worksheets/sheet1.xml"/>'
+                   '<Relationship Id="rId2" Target="/xl/worksheets/sheet2.xml"/></Relationships>')
+        z.writestr("xl/styles.xml", f'<styleSheet {m}><numFmts><numFmt numFmtId="164" formatCode="dd\\ mmm\\ yyyy"/>'
+                   '</numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>')
+        z.writestr("xl/worksheets/sheet1.xml", sheet([["Read me first"]]))
+        z.writestr("xl/worksheets/sheet2.xml", sheet(rows))
+    return buf.getvalue()
+
+
+def test_excel_file_in_drive_is_read_from_its_active_tab_below_a_title(env, monkeypatch):
+    conn, drive, calls = env
+    data = _xlsx([["Detailed issue register"], ["2 items, dates are targets"],
+                  ["ID", "Requirement", "PIC", "Due", "Status"],
+                  ["V01", "Duplicate report", "Awadesh", 46372, "Proposed / open"],
+                  ["V02", "Room list confirmed", "Deanne", 46374, "Confirmed"]],
+                 dates={(4, 3), (5, 3)})
+    assert gsheet.xlsx_rows(data)[0] == "Issues"
+    assert gsheet.xlsx_rows(data, "read me")[1] == [["Read me first"]]
+    assert gsheet.xlsx_rows(data)[1][3] == ["V01", "Duplicate report", "Awadesh", "2026-12-16", "Proposed / open"]
+
+    class Bin(Resp):
+        content = data
+    xget = drive.get
+    drive.get = lambda url, **p: Bin() if p.get("alt") == "media" else (
+        Resp({"name": "Register.xlsx", "version": drive.version, "mimeType": gsheet.XLSX}) if "/export" not in url
+        else xget(url, **p))
+    src = gsheet.link(conn, me("t"), "RATS", f"https://docs.google.com/spreadsheets/d/{FID}/edit?gid=98")
+    assert src["config"]["tab"] == "Issues"
+
+    def ask(prompt, schema, **kw):
+        if schema is gsheet.MAP_SCHEMA:
+            assert '"ID"' in prompt or "ID" in prompt
+            return {"title": 1, "details": [3], "id": 0, "status": 4, "assignee": 2, "priority": None,
+                    "end_date": None, "statuses": [{"value": "proposed / open", "watson": "todo"},
+                                                   {"value": "confirmed", "watson": "done"}]}
+        return {"matches": []}
+    monkeypatch.setattr(ai, "ask_json", ask)
+    r = sync.sync_source(conn, src["id"])
+    assert r["status"] == "ok" and r["created"] == 2
+    got = {t["title"]: t for t in tasks.list_tasks(conn, project="RATS", include_closed=True)}
+    v1 = got["V01: Duplicate report"]
+    assert v1["status"] == "todo" and v1["assignee"] == "Awadesh" and "Due: 2026-12-16" in v1["details"]
+    assert got["V02: Room list confirmed"]["status"] == "done"

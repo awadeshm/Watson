@@ -29,6 +29,9 @@ import io
 import json
 import logging
 import re
+import zipfile
+from datetime import date, timedelta
+from xml.etree import ElementTree as ET
 
 from watson import ai
 from watson.core import WatsonError, activity, projects
@@ -41,7 +44,9 @@ log = logging.getLogger(__name__)
 
 URL_RE = re.compile(r"docs\.google\.com/spreadsheets/d/([\w-]{20,})")
 DONE, CANCELLED = "done", "cancelled"
-MAX_DETAIL = 600
+MAX_DETAIL = 2000
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+SHEET = "application/vnd.google-apps.spreadsheet"
 
 MAP_SCHEMA = {
     "type": "object",
@@ -85,14 +90,95 @@ def _meta(g, fid: str) -> dict:
                  supportsAllDrives="true").json()
 
 
-def _rows(g, fid: str) -> list[list[str]]:
-    text = g.get(f"https://www.googleapis.com/drive/v3/files/{fid}/export", mimeType="text/csv").text
-    rows = [[c.strip() for c in r] for r in csv.reader(io.StringIO(text))]
+def _rows(g, fid: str, tab: str | None = None) -> list[list[str]]:
+    """The sheet's rows: a Google Sheet's first tab as CSV, or an Excel file's `tab` (else its
+    active tab) read from the downloaded .xlsx."""
+    if tab is None:
+        text = g.get(f"https://www.googleapis.com/drive/v3/files/{fid}/export", mimeType="text/csv").text
+        rows = [[c.strip() for c in r] for r in csv.reader(io.StringIO(text))]
+    else:
+        data = g.get(f"https://www.googleapis.com/drive/v3/files/{fid}", alt="media", supportsAllDrives="true").content
+        rows = xlsx_rows(data, tab)[1]
     return [r for r in rows if any(r)]
 
 
-def link(conn, actor: Actor, project_ref: str | int, url: str) -> dict:
-    """Link a sheet to a project, read with the first connected Google account that can open it."""
+_M = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+_R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+_DATE_FMT_IDS = set(range(14, 23)) | {45, 46, 47}
+
+
+def _col(ref: str) -> int:
+    n = 0
+    for ch in re.match(r"[A-Z]+", ref).group():
+        n = n * 26 + ord(ch) - 64
+    return n - 1
+
+
+def xlsx_rows(data: bytes, tab: str = "") -> tuple[str, list[list[str]]]:
+    """(tab name, rows) of one worksheet of an .xlsx (stdlib only): the tab named `tab`, else the
+    workbook's active tab. Date-formatted numbers become YYYY-MM-DD."""
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+        wb = ET.fromstring(z.read("xl/workbook.xml"))
+    except (zipfile.BadZipFile, KeyError, ET.ParseError) as e:
+        raise WatsonError(f"Can't read that Excel file ({e})")
+    rels = {r.get("Id"): r.get("Target") for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))}
+    sheets = wb.find(f"{_M}sheets")
+    view = wb.find(f"{_M}bookViews/{_M}workbookView")
+    active = int(view.get("activeTab", 0)) if view is not None else 0
+    sheet = next((sh for sh in sheets if tab and sh.get("name", "").lower() == tab.lower()), None)
+    if sheet is None:
+        if tab:
+            raise WatsonError(f"The Excel file has no tab called {tab!r}")
+        sheet = sheets[min(active, len(sheets) - 1)]
+    names = z.namelist()
+    shared = []
+    if "xl/sharedStrings.xml" in names:
+        shared = ["".join(t.text or "" for t in si.iter(f"{_M}t")) for si in ET.fromstring(z.read("xl/sharedStrings.xml"))]
+    date_styles = set()
+    if "xl/styles.xml" in names:
+        st = ET.fromstring(z.read("xl/styles.xml"))
+        custom = {int(f.get("numFmtId")) for f in st.iter(f"{_M}numFmt")
+                  if re.search(r"[dy]", re.sub(r'"[^"]*"|\\.|\[[^]]*\]', "", f.get("formatCode", "")), re.I)}
+        xfs = st.find(f"{_M}cellXfs")
+        for i, xf in enumerate(xfs if xfs is not None else []):
+            if int(xf.get("numFmtId", 0)) in _DATE_FMT_IDS | custom:
+                date_styles.add(str(i))
+    target = rels[sheet.get(f"{_R}id")].lstrip("/")
+    root = ET.fromstring(z.read(target if target.startswith("xl/") else "xl/" + target))
+    rows = []
+    for row in root.iter(f"{_M}row"):
+        cells = {}
+        for c in row.findall(f"{_M}c"):
+            v, t = c.find(f"{_M}v"), c.get("t")
+            if t == "s" and v is not None:
+                val = shared[int(v.text)]
+            elif t == "inlineStr":
+                val = "".join(x.text or "" for x in c.iter(f"{_M}t"))
+            else:
+                val = v.text if v is not None and v.text else ""
+                if val and c.get("s") in date_styles:
+                    try:
+                        val = (date(1899, 12, 30) + timedelta(days=int(float(val)))).isoformat()
+                    except (ValueError, OverflowError):
+                        pass
+            cells[_col(c.get("r"))] = val.strip()
+        if cells:
+            rows.append([cells.get(i, "") for i in range(max(cells) + 1)])
+    return sheet.get("name"), rows
+
+
+def _header_at(rows: list[list[str]]) -> int:
+    """Index of the header row: titles and notes above a table are skipped (the first row
+    filling at least half as many cells as the fullest row, and at least two)."""
+    widest = max(sum(1 for c in r if c) for r in rows)
+    need = max(2, (widest + 1) // 2)
+    return next(i for i, r in enumerate(rows) if sum(1 for c in r if c) >= need)
+
+
+def link(conn, actor: Actor, project_ref: str | int, url: str, tab: str | None = None) -> dict:
+    """Link a sheet to a project, read with the first connected Google account that can open it.
+    An Excel file (.xlsx in Drive) is read from `tab`, else the tab it opens on."""
     fid = file_id(url)
     project = projects.get_project(conn, project_ref)
     locator = f"docs.google.com/spreadsheets/d/{fid}"
@@ -113,13 +199,17 @@ def link(conn, actor: Actor, project_ref: str | int, url: str) -> dict:
     if not meta:
         raise WatsonError("None of the connected Google accounts can open that sheet; share it with one of them"
                           + (f" ({'; '.join(errors)})" if errors else " (connect one in Settings → Google)"))
-    if meta.get("mimeType") != "application/vnd.google-apps.spreadsheet":
-        raise WatsonError("That link isn't a Google Sheet")
+    config = {"url": f"https://{locator}/edit", "account": account}
+    if meta.get("mimeType") == XLSX:  # an Excel file in Drive: read its tab (named, else the active one)
+        config["tab"] = tab or xlsx_rows(_session(account).get(
+            f"https://www.googleapis.com/drive/v3/files/{fid}", alt="media", supportsAllDrives="true").content)[0]
+    elif meta.get("mimeType") != SHEET:
+        raise WatsonError("That link isn't a Google Sheet or an Excel file")
     with transaction(conn):
         sid = conn.execute(
             "INSERT INTO sources (kind, locator, name, project_id, config, created_at) VALUES ('gsheet',?,?,?,?,?)",
             (locator, meta["name"][:120], project["id"],
-             json.dumps({"url": f"https://{locator}/edit", "account": account}), now())).lastrowid
+             json.dumps(config), now())).lastrowid
         activity.log(conn, actor, "source", sid, "link",
                      {"project_id": [None, project["id"]], "locator": [None, locator]}, note=meta["name"])
     return projects.get_source(conn, sid)
@@ -216,7 +306,7 @@ class SheetAdapter(SourceAdapter):
         meta = _meta(g, fid)
         if not force and state.get("version") == meta.get("version") and state.get("content_hash"):
             return None
-        rows = _rows(g, fid)
+        rows = _rows(g, fid, cfg.get("tab"))
         h = hashlib.sha256(json.dumps(rows).encode()).hexdigest()
         projects.update_source(conn, source["id"], state={**state, "version": meta.get("version"),
                                                            "modified": meta.get("modifiedTime")})
@@ -228,7 +318,10 @@ class SheetAdapter(SourceAdapter):
         rows = snapshot.payload["rows"]
         if len(rows) < 2:
             return []
-        header, body = rows[0], rows[1:]
+        at = _header_at(rows)
+        header, body = rows[at], rows[at + 1:]
+        if not body:
+            return []
         cols = _mapping(conn, source, header, body)
         cell = lambda r, i: (r[i] if i is not None and i < len(r) else "").strip()  # noqa: E731
         items, seen = [], set()

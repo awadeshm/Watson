@@ -276,7 +276,10 @@ Repos & sheets, paste the sheet URL (`api_link_repo` sends sheet URLs to
 `gsheet.link`). Source kind `gsheet`, locator `docs.google.com/spreadsheets/d/<id>`,
 read with the first connected Google account that can open it (`config.account`),
 via Drive (file `version` as the cheap check, first tab exported as CSV; the Sheets
-API isn't enabled in the Cloud project and isn't needed). The AI maps columns once
+API isn't enabled in the Cloud project and isn't needed). An Excel file stored in Drive (.xlsx, same
+link shape) works too: downloaded and read with the stdlib (`gsheet.xlsx_rows`), from
+`config.tab` (set at link time: the named tab, else the tab the workbook opens on); date-formatted
+cells become YYYY-MM-DD. Title / note rows above the table are skipped (`_header_at`). The AI maps columns once
 per header (`config.columns`: title, details, id, status, assignee, priority,
 end_date) and every status value (re-asked for new values); rows are then parsed
 without AI. A lettered row ID (`SF512A`, `SF247-A`) whose base ID is also a row
