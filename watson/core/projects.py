@@ -118,8 +118,16 @@ def get_project(conn: sqlite3.Connection, ref: str | int) -> dict:
     if not row:
         raise WatsonError(f"No project {ref!r}")
     project = dict(row)
+    project.update(_company(conn, project))
     project["sources"] = list_sources(conn, project_id=project["id"], enabled_only=True)
     return project
+
+
+def _company(conn, p: dict) -> dict:
+    c = conn.execute("SELECT name, key, slug, general_project_id FROM companies WHERE id = ?",
+                     (p.get("company_id"),)).fetchone() if p.get("company_id") else None
+    return {"company_name": c["name"] if c else None, "company_key": c["key"] if c else None,
+            "company_slug": c["slug"] if c else None, "is_general": bool(c and c["general_project_id"] == p["id"])}
 
 
 def list_projects(conn: sqlite3.Connection, include_archived: bool = False) -> list[dict]:
@@ -140,6 +148,7 @@ def list_projects(conn: sqlite3.Connection, include_archived: bool = False) -> l
     ).fetchall()
     projects = [{k: (v or 0) if k.startswith("n_") else v for k, v in dict(r).items()} for r in rows]
     for p in projects:
+        p.update(_company(conn, p))
         p["sources"] = list_sources(conn, project_id=p["id"], enabled_only=True)
     projects.sort(key=lambda p: (p["status"] != "active", PRIORITY_RANK[p["priority"]], p["name"].lower()))
     return projects

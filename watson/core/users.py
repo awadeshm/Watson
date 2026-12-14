@@ -62,15 +62,16 @@ def visible(owner_col: str) -> tuple[str, list]:
 def project_visible(alias: str) -> tuple[str, list]:
     """SQL condition (with args) for projects (table alias) the current person may see:
     the system and the owner see every shared project, members the ones enabled
-    for them; everyone sees their own private Inbox and nobody else's."""
+    for them and every project of their companies; everyone sees their own private Inbox and nobody else's."""
     who = current()
     if who is None:
         return "1=1", []
     if is_owner(who):
         return f"({alias}.owner IS NULL OR {alias}.owner = ?)", [who]
     # IFNULL: keep the result strictly true/false, so NOT (...) works for shared projects.
-    return (f"(IFNULL({alias}.owner = ?, 0) OR ({alias}.owner IS NULL AND {alias}.id IN"
-            f" (SELECT project_id FROM project_members WHERE email = ?)))", [who, who])
+    return (f"(IFNULL({alias}.owner = ?, 0) OR ({alias}.owner IS NULL AND ({alias}.id IN"
+            f" (SELECT project_id FROM project_members WHERE email = ?) OR IFNULL({alias}.company_id IN"
+            f" (SELECT company_id FROM company_members WHERE email = ?), 0))))", [who, who, who])
 
 
 def project_access(conn: sqlite3.Connection, email: str) -> set[int]:
@@ -177,5 +178,6 @@ def remove_user(conn: sqlite3.Connection, actor, email: str) -> None:
         raise WatsonError(f"No user {email}")
     with transaction(conn):
         conn.execute("DELETE FROM users WHERE email = ?", (email,))
+        conn.execute("DELETE FROM company_members WHERE email = ?", (email,))
         conn.execute("UPDATE oauth_tokens SET revoked_at = ? WHERE email = ? AND revoked_at IS NULL", (now(), email))
         activity.log(conn, actor, "user", 0, "remove", {"email": [email, None]})

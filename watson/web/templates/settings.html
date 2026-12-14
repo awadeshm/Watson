@@ -60,6 +60,47 @@
       {% else %}<div class="surface px-3.5 py-3 text-sm muted">Add a person above to choose which projects they see.</div>{% endif %}
     </section>
 
+  {% elif tab == 'companies' %}
+    <section>
+      {% call section_head('Companies', 'Group projects by company. Members of a company see all its projects (Project access still grants single ones). Company-level work (sales, admin) goes in its General project. Team: people tasks can be assigned to who have no board access.') %}{% endcall %}
+      <div class="space-y-3">
+      {% for c in companies %}{% set ps = shared_projects | selectattr('company_id', 'equalto', c.id) | list %}
+        <div class="surface space-y-3 p-4 text-sm">
+          <div class="flex flex-wrap items-baseline gap-2">
+            <a href="/projects#{{ c.slug }}" class="text-base font-semibold hover:text-indigo-600">{{ c.name }}</a>
+            <span class="ref">{{ c.key }}</span>
+            <a class="text-xs text-indigo-600 hover:underline dark:text-indigo-400" href="/tasks?project=@{{ c.slug }}">All tasks</a>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5"><span class="w-20 text-xs muted">Projects</span>
+            {% for p in ps %}<span class="chip">{{ project_mark(p.icon, p.key, 'size-4 rounded text-[7px]') }}<a href="/projects/{{ p.slug }}" class="hover:underline">{{ 'General' if p.is_general else p.name }}</a>{% if not p.is_general %}<button type="button" class="ml-0.5 opacity-50 hover:opacity-100" data-post="/api/companies/{{ c.slug }}/projects" data-body='{{ {"project": p.slug, "enabled": false}|tojson }}' title="Take {{ p.name }} out of {{ c.name }}" aria-label="Remove {{ p.name }}">×</button>{% endif %}</span>{% endfor %}
+            {% set free = shared_projects | rejectattr('company_id') | list %}
+            {% if free %}<form class="inline-flex gap-1" data-create data-endpoint="/api/companies/{{ c.slug }}/projects" data-redirect="/settings/companies">
+              <select class="input h-7! w-auto! text-xs" name="project" required><option value="">Add project…</option>{% for p in free %}<option value="{{ p.slug }}">{{ p.name }}</option>{% endfor %}</select>
+              <button class="btn h-7 text-xs" type="submit">Add</button></form>{% endif %}
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5"><span class="w-20 text-xs muted">Members</span>
+            <span class="chip">{{ names.get(owner_email, 'Owner') }} · owner</span>
+            {% for u in members %}{% set on = u.email in c.members %}
+            <button type="button" class="chip cursor-pointer {{ 'bg-indigo-600! text-white! ring-indigo-600!' if on else 'opacity-60 hover:opacity-100' }}"
+              data-post="/api/companies/{{ c.slug }}/members" data-body='{{ {"email": u.email, "enabled": not on}|tojson }}'
+              title="{{ u.email }}: click to {{ 'remove from' if on else 'add to' }} {{ c.name }}" aria-pressed="{{ 'true' if on else 'false' }}">{{ '✓ ' if on }}{{ u.name }}</button>{% endfor %}
+          </div>
+          <form class="flex flex-wrap items-center gap-1.5" data-edit data-endpoint="/api/companies/{{ c.slug }}" data-redirect="/settings/companies">
+            <span class="w-20 text-xs muted">Team</span>
+            <input class="input h-7! w-auto! min-w-48 flex-1 text-xs" name="team" value="{{ c.team | join(', ') }}" placeholder="Names, comma separated (no board access)">
+            <button class="btn h-7 text-xs" type="submit">Save</button>
+          </form>
+        </div>
+      {% endfor %}
+        <form class="surface flex flex-wrap gap-2 p-3" data-create data-endpoint="/api/companies" data-redirect="/settings/companies">
+          <input class="input h-8! w-auto! min-w-40 flex-1 text-sm" name="name" required placeholder="Company name">
+          <input class="input h-8! w-24! font-mono text-sm uppercase" name="key" maxlength="6" placeholder="Key" title="Task ID key of its General project (optional)">
+          <input class="input h-8! w-auto! min-w-40 flex-1 text-sm" name="team" placeholder="Team without access (optional)">
+          <button class="btn h-8 text-xs" type="submit">{{ icon('plus', 'size-3.5') }}Add company</button>
+        </form>
+      </div>
+    </section>
+
   {% elif tab == 'google' %}
     {% if connected %}<div class="rounded-xl bg-emerald-50 px-3.5 py-2 text-sm text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-500/20">Connected <b>{{ connected }}</b>. Watson is reading the last 14 days of meeting notes and calendar now.</div>{% endif %}
     {% if error %}<div class="rounded-xl bg-red-50 px-3.5 py-2 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-200 dark:ring-red-500/20">{{ error }}</div>{% endif %}
@@ -90,6 +131,11 @@
               <button class="btn h-7 text-xs" data-post="/api/google/{{ a.id }}/email-tasks" data-body='{{ {"since": today} | tojson }}' title="Read inbox mail from today on and turn actionable emails into tasks">Turn on from today</button>
             {% endif %}
           </div>
+          {% if companies %}<form class="flex w-full flex-wrap items-center gap-2 text-xs" data-create data-endpoint="/api/google/{{ a.id }}/company" data-redirect="/settings/google">
+            <span class="muted" title="Emails no project fits become tasks in this company's General project">Company:</span>
+            <select class="input h-7! w-auto! text-xs" name="company"><option value="">None (Inbox)</option>{% for c in companies %}<option value="{{ c.slug }}" {{ 'selected' if a.config.get('default_company') == c.slug }}>{{ c.name }}</option>{% endfor %}</select>
+            <button class="btn btn-ghost h-7 text-xs" type="submit">Save</button>
+          </form>{% endif %}
         </div>
         {% else %}<div class="px-3.5 py-3 text-sm muted">No Google accounts connected yet.</div>{% endfor %}
       </div>

@@ -59,6 +59,8 @@ def suggest(conn: sqlite3.Connection, limit: int = 60) -> dict[str, dict]:
     projs = targets(conn)
     keys = {p["key"] for p in projs}
     lines = "\n".join(f"- {p['key']}: {p['name']} ({PROJECT_TYPES[p['type']]})"
+                      + (f"; company {p['company_name']}" + (" (general: company-level work, sales, admin)"
+                         if p.get("is_general") else "") if p.get("company_name") else "")
                       + (f"; site {p['url']}" if p.get("url") else "")
                       + (f"; context: {p['context'][:300]}" if p["context"] else "") for p in projs)
     task_lines = "\n".join(f"- {t['ref']}: {t['title']}" + (f" — {t['details'][:200]}" if t["details"] else "")

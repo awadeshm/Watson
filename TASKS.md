@@ -17,6 +17,7 @@ task_files:
 ## Deferred
 
 ## Done
+- [x] Companies above projects (Kreg, 8apps, SimplifyS): access per company, general project for company-level work, header/Projects/Settings grouping, MCP · done: 2026-12-14
 - [x] Email: forwards sent as material for another thread from the same sender are listed in that task's details (not tasks); SF-664..667 folded into SF-663 · done: 2026-12-13
 - [x] Sheets import due dates from due / deadline / target columns (agreed before proposed; never end dates) · done: 2026-12-13
 - [x] Sheets source reads Excel files in Drive (named / active tab, dates, header below a title); Origin linked to the Vantage issue register · done: 2026-12-13

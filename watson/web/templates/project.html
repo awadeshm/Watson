@@ -6,7 +6,7 @@
   {{ project_mark(project.icon, project.key, 'size-12 rounded-2xl text-xs') }}
   <div>
     <h1 class="page-title">{{ project.name }}</h1>
-    <div class="flex flex-wrap items-center gap-x-2 text-sm muted"><span class="ref">{{ project.key }}</span>{{ PROJECT_TYPES[project.type] }} <span class="prio prio-{{ project.priority }}">{{ PRIORITIES[project.priority] }}</span>
+    <div class="flex flex-wrap items-center gap-x-2 text-sm muted"><span class="ref">{{ project.key }}</span>{% if project.company_name %}<a class="hover:underline" href="/projects#{{ project.company_slug }}">{{ project.company_name }}</a> · {% endif %}{{ PROJECT_TYPES[project.type] }} <span class="prio prio-{{ project.priority }}">{{ PRIORITIES[project.priority] }}</span>
       {% if project.url %}<a class="inline-flex items-center gap-1 text-indigo-600 hover:underline dark:text-indigo-400" href="{{ project.url }}" target="_blank" rel="noopener">{{ project.url.split('//')[1] }}{{ icon('external', 'size-3.5') }}</a>{% endif %}</div>
   </div>
   <span class="flex-1"></span>
@@ -27,6 +27,7 @@
       <div><label class="field-label">Task ID key</label><input class="input font-mono uppercase" name="key" value="{{ project.key }}" maxlength="6" autocapitalize="characters"></div>
       <div><label class="field-label">Status</label><select class="input" name="status">{% for s in ['active', 'paused', 'archived'] %}<option value="{{ s }}" {{ 'selected' if s == project.status }}>{{ s|capitalize }}</option>{% endfor %}</select></div>
       <div class="col-span-2"><label class="field-label">Website{% if project.url_source == 'watson' %} <span class="font-normal">· found by Watson</span>{% endif %}</label><input class="input" name="url" value="{{ project.url or '' }}" placeholder="example.com" inputmode="url" autocapitalize="off"></div>
+{% if scope_companies %}<div class="col-span-2"><label class="field-label">Company</label><select class="input" name="company"{{ " disabled" if project.is_general or not is_owner }}><option value="">No company</option>{% for c in scope_companies %}<option value="{{ c.slug }}" {{ 'selected' if c.id == project.company_id }}>{{ c.name }}</option>{% endfor %}</select></div>{% endif %}
       <div><label class="field-label">Type</label><select class="input" name="type">{% for k, v in PROJECT_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if k == project.type }}>{{ v }}</option>{% endfor %}</select></div>
       <div><label class="field-label">Priority</label><select class="input" name="priority">{% for k, v in PRIORITIES.items() %}<option value="{{ k }}" {{ 'selected' if k == project.priority }}>{{ v }}</option>{% endfor %}</select></div>
       <div class="col-span-2"><label class="field-label">Context: deliverables, promised timelines</label><textarea class="input" name="context">{{ project.context }}</textarea></div>

@@ -10,7 +10,7 @@
    header's project and Mine / All. The switch keeps every filter. #}
 <div class="mb-4 flex flex-wrap items-center gap-3">
   {% if project %}
-  <a href="/projects/{{ project.slug }}" class="flex min-w-0 items-center gap-2.5 hover:opacity-80" title="Open project">
+  <a href="{{ project.link or '/projects/' ~ project.slug }}" class="flex min-w-0 items-center gap-2.5 hover:opacity-80" title="Open {{ 'company' if project.company else 'project' }}">
     {{ project_mark(project.icon, project.key, 'size-8 rounded-lg text-[10px]') }}
     <h1 class="page-title truncate">{{ project.name }}</h1>
   </a>
@@ -21,7 +21,7 @@
   </div>
   <span class="flex-1"></span>
   <span class="hidden md:inline-flex">{{ pri_legend() }}</span>
-  {{ new_task_btn(project.slug if project) }}
+  {{ new_task_btn((project.new_slug or project.slug) if project) }}
 </div>
 
 <form method="get" action="/{{ view }}" class="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex">

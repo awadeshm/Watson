@@ -76,7 +76,8 @@ def _task(t: dict, detail: bool = False) -> dict:
 
 
 def _project(p: dict) -> dict:
-    out = {"name": p["name"], "key": p["key"], "type": PROJECT_TYPES[p["type"]],
+    out = {"name": p["name"], "key": p["key"], "company": p.get("company_name"),
+           "company_general": True if p.get("is_general") else None, "type": PROJECT_TYPES[p["type"]],
            "priority": PRIORITIES[p["priority"]], "status": p["status"],
            "website": p.get("url"), "repos": [s["name"] for s in p.get("sources", [])],
            "context": p["context"] or None}
@@ -122,6 +123,24 @@ def _call(fn, *args, **kwargs):
         raise ValueError(str(e)) from None
 
 
+def _scope_ids(conn, ref: str | None):
+    """A project (name, slug or key) -> its id; else a company (name or key) -> its project ids."""
+    if not ref:
+        return None
+    try:
+        return projects.get_project(conn, ref)["id"]
+    except WatsonError:
+        from watson.core import companies
+        try:
+            return companies.project_ids(conn, companies.get_company(conn, ref)["id"])
+        except WatsonError:
+            raise ValueError(f"No project or company {ref!r}") from None
+
+
+def _in(pid, project_id) -> bool:
+    return pid is None or (project_id in pid if isinstance(pid, list) else project_id == pid)
+
+
 # -- read --------------------------------------------------------------------
 
 @server.tool(annotations=READ)
@@ -132,11 +151,11 @@ def get_open_work(project: str | None = None) -> dict:
     meetings of the last 7 days whose notes Watson hasn't received.
     Only the user's own work: tasks assigned to someone else (e.g. a team's rows in
     a shared sheet) are left out; use search_tasks(who="all") for those.
-    Optionally limit to one project (name, slug or key like PE)."""
+    Optionally limit to one project (name, slug or key like PE) or a whole company (e.g. Kreg)."""
     with _conn() as conn:
         a = agenda.agenda(conn, who="mine")
-        pid = _call(projects.get_project, conn, project)["id"] if project else None
-        keep = (lambda t: t["project_id"] == pid) if pid else (lambda t: True)
+        pid = _scope_ids(conn, project)
+        keep = lambda t: _in(pid, t["project_id"])  # noqa: E731
         shown = set()
         from watson.core import users
         me_email = users.acting_user()
@@ -150,7 +169,7 @@ def get_open_work(project: str | None = None) -> dict:
         out["next_todo"] = [_task(t) for t in rest[:15]]
         if len(rest) > 15:
             out["more_todo"] = len(rest) - 15
-        out["projects"] = [_project(p) for p in projects.list_projects(conn) if not pid or p["id"] == pid]
+        out["projects"] = [_project(p) for p in projects.list_projects(conn) if _in(pid, p["id"])]
         out["review_queue"] = len(reviews.list_reviews(conn))
         out["source_errors"] = agenda.health(conn)
         tok = agenda.claude_token()
@@ -168,9 +187,25 @@ def get_open_work(project: str | None = None) -> dict:
 
 @server.tool(annotations=READ)
 def list_projects(include_archived: bool = False) -> list[dict]:
-    """All projects with type, priority, linked repos and task counts, highest priority first."""
+    """All projects with their company, type, priority, linked repos and task counts, highest
+    priority first. Company-level work (sales, admin) is in the company's general project
+    (company_general: true); add such tasks there."""
     with _conn() as conn:
         return [_project(p) for p in projects.list_projects(conn, include_archived=include_archived)]
+
+
+@server.tool(annotations=READ)
+def list_companies() -> list[dict]:
+    """Companies (e.g. Kreg, 8apps, SimplifyS): their projects, general project key (for
+    company-level tasks), members with access and team (names tasks may be assigned to)."""
+    from watson.core import companies, users
+    with _conn() as conn:
+        names = users.names(conn)
+        ps = projects.list_projects(conn, include_archived=True)
+        return [{"name": c["name"], "key": c["key"], "general_project": c["key"],
+                 "projects": [p["name"] for p in ps if p["company_id"] == c["id"] and not p["is_general"]],
+                 "members": [names.get(e, e) for e in c["members"]], "team": c["team"]}
+                for c in companies.list_companies(conn)]
 
 
 @server.tool(annotations=READ)
@@ -203,13 +238,14 @@ def get_task(task: str) -> dict:
 def search_tasks(query: str = "", project: str | None = None, include_done: bool = False,
                  tag: str | None = None, who: str = "all") -> list[dict]:
     """Find tasks whose title, notes or source details contain the text, and/or
-    that carry a tag (e.g. tag="ios"; query may then be empty), and/or in a project.
+    that carry a tag (e.g. tag="ios"; query may then be empty), and/or in a project or
+    company (name or key).
     who: "all" (default, anyone's) or "mine" (not assigned to someone else).
     Each task shows `assignee` when it's assigned to someone."""
     if not query.strip() and not tag and not project:
         raise ValueError("Give a query, a tag, a project or a combination")
     with _conn() as conn:
-        rows = _call(tasks.list_tasks, conn, project=project, search=query.strip() or None, tag=tag,
+        rows = _call(tasks.list_tasks, conn, project=_scope_ids(conn, project), search=query.strip() or None, tag=tag,
                      include_closed=include_done, who="mine" if who == "mine" else None)
         return [_task(t) for t in rows[:50]]
 

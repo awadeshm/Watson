@@ -151,3 +151,34 @@ def test_members_see_only_enabled_projects_owner_sees_all(conn):
     users.set_project_access(conn, me("board"), PAL, secret["id"], False)
     with users.acting(PAL):
         assert {p["key"] for p in projects.list_projects(conn)} == {"PE"}
+
+
+def test_company_members_see_all_its_projects_and_its_general_project(conn):
+    from watson.core import companies
+    kreg = companies.create_company(conn, me("t"), "Kreg", key="KREG", team=["Rachit", " Prantik", "Rachit"])
+    assert kreg["team"] == ["Rachit", "Prantik"] and kreg["key"] == "KREG"
+    general = projects.get_project(conn, "KREG")
+    assert general["name"] == "Kreg (general)" and general["is_general"] and general["company_name"] == "Kreg"
+    perse = projects.create_project(conn, me("t"), "The Perse School", "client", key="PERSE")
+    companies.set_project_company(conn, me("t"), "PERSE", "kreg")
+    t = tasks.add_task(conn, me("board"), "Send proposal", project="PERSE")
+    with pytest.raises(WatsonError):  # the general project can't leave its company
+        companies.set_project_company(conn, me("t"), "KREG", None)
+    with users.acting(PAL):
+        assert {p["key"] for p in projects.list_projects(conn)} == {"PE"}
+        assert companies.list_companies(conn) == []
+    companies.set_member(conn, me("t"), "Kreg", PAL, True)
+    with users.acting(PAL):
+        assert {p["key"] for p in projects.list_projects(conn)} == {"PE", "KREG", "PERSE"}
+        assert tasks.get_task(conn, t["ref"])["title"] == "Send proposal"
+        (c,) = companies.list_companies(conn)
+        assert set(companies.project_ids(conn, c["id"])) == {general["id"], perse["id"]}
+        assert [x["ref"] for x in tasks.list_tasks(conn, project=companies.project_ids(conn, c["id"]))] == [t["ref"]]
+    companies.set_member(conn, me("t"), "Kreg", PAL, False)
+    with users.acting(PAL):
+        assert {p["key"] for p in projects.list_projects(conn)} == {"PE"}
+    with pytest.raises(WatsonError):
+        companies.set_member(conn, me("t"), "Kreg", OWNER, True)
+    companies.set_member(conn, me("t"), "Kreg", PAL, True)
+    users.remove_user(conn, me("t"), PAL)
+    assert companies.get_company(conn, "kreg")["members"] == []

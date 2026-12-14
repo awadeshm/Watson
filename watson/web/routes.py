@@ -85,9 +85,22 @@ def _scope(request: Request, conn: sqlite3.Connection) -> dict | None:
     if not ref:
         return None
     try:
+        if ref.startswith("@"):  # a whole company: all its projects
+            from watson.core import companies
+            c = companies.get_company(conn, ref)
+            general = projects.get_project(conn, c["general_project_id"])
+            return {"company": c, "id": companies.project_ids(conn, c["id"]), "slug": "@" + c["slug"],
+                    "name": c["name"], "key": c["key"], "icon": general["icon"], "link": f"/projects#{c['slug']}",
+                    "new_slug": general["slug"]}
         return projects.get_project(conn, ref)
     except WatsonError:
         return None  # gone, or not visible to me
+
+
+def _in_scope(scope, project_id) -> bool:
+    if not scope:
+        return True
+    return project_id in scope["id"] if scope.get("company") else project_id == scope["id"]
 
 
 WHO_COOKIE = "watson_who"
@@ -108,7 +121,9 @@ def page(request: Request, conn: sqlite3.Connection, name: str, **ctx) -> HTMLRe
     from watson.core import inbox
     ctx.update(inbox_count=inbox.count(conn))
     scope = _scope(request, conn)
-    ctx.update(scope=scope, scope_projects=projects.list_projects(conn), scoped=name in ("today", "tasks", "inbox"))
+    from watson.core import companies
+    ctx.update(scope=scope, scope_projects=projects.list_projects(conn), scope_companies=companies.list_companies(conn),
+               scoped=name in ("today", "tasks", "inbox"))
     ctx.update(claude_token=agenda.claude_token() if ctx["is_owner"] else None,
                who=_who(request), who_switch=name in ("today", "tasks", "project"))
     ctx.update(request=request, health=agenda.health(conn),
@@ -174,14 +189,19 @@ def inbox_page(request: Request, conn=Depends(get_conn)):
     items = reviews.list_reviews(conn)
     by_project = Counter((r["project_slug"] or "", r["project_name"] or "No project") for r in items)
     if scope:
-        items = [r for r in items if r["project_id"] == scope["id"]]
+        items = [r for r in items if _in_scope(scope, r["project_id"])]
     return page(request, conn, "inbox", rows=inbox.open_tasks(conn), targets=inbox.targets(conn),
                 items=items, review_projects=sorted(by_project.items(), key=lambda kv: -kv[1]))
 
 
 @router.get("/projects", response_class=HTMLResponse)
 def projects_page(request: Request, conn=Depends(get_conn)):
-    return page(request, conn, "projects", projects=projects.list_projects(conn, include_archived=True))
+    from watson.core import companies, users
+    names = users.names(conn)
+    cos = [{**c, "member_names": [names.get(users.owner_email(), "")] * bool(users.owner_email())
+            + [names.get(e, e) for e in c["members"]]} for c in companies.list_companies(conn)]
+    return page(request, conn, "projects", projects=projects.list_projects(conn, include_archived=True),
+                companies=cos)
 
 
 @router.get("/projects/new", response_class=HTMLResponse)
@@ -377,7 +397,7 @@ def _code_hosts(conn) -> list[dict]:
     return out
 
 
-SETTINGS_TABS = {"people": "People & access", "google": "Google accounts", "whatsapp": "WhatsApp", "code": "Code hosts",
+SETTINGS_TABS = {"people": "People & access", "companies": "Companies", "google": "Google accounts", "whatsapp": "WhatsApp", "code": "Code hosts",
                  "claude": "Claude connectors", "activity": "Activity & logs", "general": "General"}
 
 
@@ -410,11 +430,18 @@ def settings_page(tab: str, request: Request, connected: str = "", error: str = 
         days, hidden = activity_view.entries(conn, show_minor=show_all)
         return page(request, conn, "activity", active="settings", **ctx, days=days, hidden=hidden,
                     show_all=show_all, runs=activity_view.sync_runs(conn))
+    if tab == "companies":
+        from watson.core import companies
+        shared = [p for p in projects.list_projects(conn, include_archived=True) if not p["owner"]]
+        ctx.update(companies=companies.list_companies(conn), shared_projects=shared,
+                   members=[u for u in people if u["role"] == "member"], names=names)
     if tab == "people":
         ctx.update(people=people, members=[u for u in people if u["role"] == "member"],
                    shared_projects=[p for p in projects.list_projects(conn) if not p["owner"]])
     elif tab == "google":
         from watson.sources import emailtasks
+        from watson.core import companies
+        ctx.update(companies=companies.list_companies(conn))
         ctx.update(google_accounts=google_accounts, sync_minutes=service.SYNC_INTERVAL // 60,
                    email_stats={a["id"]: emailtasks.stats(conn, a["id"]) for a in google_accounts}, today=db.today())
     elif tab == "whatsapp":
@@ -532,9 +559,14 @@ async def api_update_task(ref: str, request: Request, conn=Depends(get_conn)):
 async def api_add_project(request: Request, conn=Depends(get_conn)):
     b = await request.json()
     repos = [r.strip() for r in (b.get("repos") or "").replace(",", "\n").splitlines() if r.strip()]
+    if b.get("company"):
+        _owner_only()
     p = _call(projects.create_project, conn, ME, b.get("name", ""), b.get("type", ""),
               b.get("priority") or "medium", b.get("context") or "", repos, key=b.get("key") or None,
               url=b.get("url") or None)
+    if b.get("company"):
+        from watson.core import companies
+        _call(companies.set_project_company, conn, ME, p["slug"], b["company"])
     if repos:
         _sync_soon()
     return {"slug": p["slug"]}
@@ -542,7 +574,12 @@ async def api_add_project(request: Request, conn=Depends(get_conn)):
 
 @api.post("/projects/{ref}")
 async def api_update_project(ref: str, request: Request, conn=Depends(get_conn)):
-    p = _call(projects.update_project, conn, ME, ref, **(await request.json()))
+    b = await request.json()
+    if "company" in b:
+        from watson.core import companies
+        _owner_only()
+        _call(companies.set_project_company, conn, ME, ref, b.pop("company") or None)
+    p = _call(projects.update_project, conn, ME, ref, **b) if b else _call(projects.get_project, conn, ref)
     return {"slug": p["slug"]}
 
 
@@ -623,6 +660,51 @@ async def api_user_project(email: str, request: Request, conn=Depends(get_conn))
     return {"message": f"{project['name']} {'enabled' if b.get('enabled') else 'disabled'} for {email}"}
 
 
+@api.post("/companies")
+async def api_add_company(request: Request, conn=Depends(get_conn)):
+    from watson.core import companies
+    _owner_only()
+    b = await request.json()
+    c = _call(companies.create_company, conn, ME, b.get("name", ""), key=b.get("key") or None,
+              general_type=b.get("type") or "own_product", team=_team(b.get("team")))
+    return {"slug": c["slug"], "message": f"Added {c['name']} with its general project {c['key']}"}
+
+
+def _team(value) -> list[str]:
+    if isinstance(value, list):
+        return value
+    return [n for n in (value or "").replace("\n", ",").split(",") if n.strip()]
+
+
+@api.post("/companies/{ref}")
+async def api_update_company(ref: str, request: Request, conn=Depends(get_conn)):
+    from watson.core import companies
+    _owner_only()
+    b = await request.json()
+    c = _call(companies.update_company, conn, ME, ref, name=b.get("name"),
+              team=_team(b["team"]) if "team" in b else None)
+    return {"slug": c["slug"], "message": f"Saved {c['name']}"}
+
+
+@api.post("/companies/{ref}/members")
+async def api_company_member(ref: str, request: Request, conn=Depends(get_conn)):
+    from watson.core import companies
+    _owner_only()
+    b = await request.json()
+    _call(companies.set_member, conn, ME, ref, b.get("email", ""), bool(b.get("enabled")))
+    return {"message": f"{b.get('email')} {'added to' if b.get('enabled') else 'removed from'} the company"}
+
+
+@api.post("/companies/{ref}/projects")
+async def api_company_project(ref: str, request: Request, conn=Depends(get_conn)):
+    from watson.core import companies
+    _owner_only()
+    b = await request.json()
+    p = _call(companies.set_project_company, conn, ME, b.get("project", ""),
+              ref if b.get("enabled", True) else None)
+    return {"message": f"{p['name']} {'moved to ' + p['company_name'] if p['company_name'] else 'has no company now'}"}
+
+
 @api.post("/users/{email}/remove")
 def api_remove_user(email: str, conn=Depends(get_conn)):
     from watson.core import users
@@ -662,6 +744,16 @@ def api_retry_note(note_id: int, conn=Depends(get_conn)):
     _call(meetings.retry, conn, note_id)
     _sync_soon()
     return {"message": "Queued again"}
+
+
+@api.post("/google/{source_id}/company")
+async def api_google_company(source_id: int, request: Request, conn=Depends(get_conn)):
+    """Owner only: the mailbox's company (emails no project fits go to its General project)."""
+    from watson.sources import emailtasks
+    _owner_only()
+    company = (await request.json()).get("company") or None
+    src = _call(emailtasks.set_company, conn, ME, source_id, company)
+    return {"message": f"{src['locator']}: {'company ' + company if company else 'no company (Inbox)'}"}
 
 
 @api.post("/google/{source_id}/email-tasks")
@@ -715,18 +807,28 @@ async def api_sync(request: Request, conn=Depends(get_conn)):
     if not ref:
         _sync_soon()
         return {"ok": True, "message": "Sync started"}
-    p = _call(projects.get_project, conn, ref)
-    if not projects.list_sources(conn, project_id=p["id"], enabled_only=True):
-        return {"ok": True, "message": f"{p['name']} has no linked repos to sync"}
-    threading.Thread(target=_sync_project, args=(p["id"],), daemon=True).start()
-    return {"ok": True, "message": f"Syncing {p['name']}"}
+    if ref.startswith("@"):  # a company: each of its projects
+        from watson.core import companies
+        c = _call(companies.get_company, conn, ref)
+        ids = [i for i in companies.project_ids(conn, c["id"])
+               if projects.list_sources(conn, project_id=i, enabled_only=True)]
+        name = c["name"]
+    else:
+        p = _call(projects.get_project, conn, ref)
+        ids = [p["id"]] if projects.list_sources(conn, project_id=p["id"], enabled_only=True) else []
+        name = p["name"]
+    if not ids:
+        return {"ok": True, "message": f"{name} has no linked repos to sync"}
+    threading.Thread(target=_sync_project, args=(ids,), daemon=True).start()
+    return {"ok": True, "message": f"Syncing {name}"}
 
 
-def _sync_project(project_id: int) -> None:
+def _sync_project(project_ids: list[int]) -> None:
     from watson.sources import sync
     conn = db.connect()
     try:
-        sync.sync_project(conn, project_id)
+        for project_id in project_ids:
+            sync.sync_project(conn, project_id)
     finally:
         conn.close()
 

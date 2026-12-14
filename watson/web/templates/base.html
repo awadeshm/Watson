@@ -34,10 +34,15 @@
     <span class="flex-1 md:hidden"></span>
     {# Project scope for Today / Board / List; remembered across pages (cookie, set by the server) #}
     <select class="input h-8! w-auto! max-w-44 min-w-0 shrink text-sm {{ 'ring-indigo-300! bg-indigo-50/60! dark:bg-indigo-500/10!' if scope }}"
-            aria-label="Project" title="Show one project on Today, Inbox and Tasks"
+            aria-label="Project" title="Show one company or project on Today, Inbox and Tasks"
             onchange="location.href = ({{ 'location.pathname' if scoped else "'/tasks'" }}) + '?project=' + encodeURIComponent(this.value)">
       <option value="">All projects</option>
-      {% for p in scope_projects %}<option value="{{ p.slug }}" {{ 'selected' if scope and scope.id == p.id }}>{{ p.name }}</option>{% endfor %}
+      {% for c in scope_companies %}<optgroup label="{{ c.name }}">
+        <option value="@{{ c.slug }}" {{ 'selected' if scope and scope.company and scope.company.id == c.id }}>All of {{ c.name }}</option>
+        {% for p in scope_projects if p.company_id == c.id %}<option value="{{ p.slug }}" {{ 'selected' if scope and not scope.company and scope.id == p.id }}>{{ 'General' if p.is_general else p.name }}</option>{% endfor %}
+      </optgroup>{% endfor %}
+      {% set loose = scope_projects | rejectattr('company_id') | list %}
+      {% if loose %}<optgroup label="{{ 'No company' if scope_companies else 'Projects' }}">{% for p in loose %}<option value="{{ p.slug }}" {{ 'selected' if scope and not scope.company and scope.id == p.id }}>{{ p.name }}</option>{% endfor %}</optgroup>{% endif %}
     </select>
     {% if who_switch %}{# Mine = tasks not assigned to someone else; All = everyone's (e.g. a team sheet) #}
     <div class="flex shrink-0 rounded-lg bg-zinc-100 p-0.5 text-xs font-medium dark:bg-white/10" role="group" aria-label="Whose tasks">

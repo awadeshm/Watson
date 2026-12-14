@@ -106,6 +106,17 @@ data/              gitignored: watson.db, repos/ (mirrors), logs/
     People, or a project's People fold; `users.set_project_access`). New
     projects start hidden from members. `users.project_visible(alias)` is the
     SQL condition every project/task read uses.
+  - **Companies** (migration 019, `core/companies.py`): a level above projects (Kreg, 8apps,
+    SimplifyS). `projects.company_id`; `company_members` see every project of the company
+    (`project_visible` checks it next to `project_members`); `companies.team` = names tasks may be
+    assigned to who have no board access. Each company has a **general project** (`<name> (general)`,
+    key = company key, `general_project_id`) for company-level work: sales conversations, admin.
+    Settings → Companies (create, members, team, add/remove projects); project Edit has a Company
+    select. Header picker: companies as groups with "All of X" (`?project=@<slug>`, scope `id` = list
+    of project ids; `list_tasks`/`tags_in_use` take a list). Projects page grouped by company. A Google
+    account's company (`config.default_company`, Settings → Google) receives its emails no project
+    fits (general project, else Inbox). AI project prompts show each project's company.
+    MCP: list_companies; list_projects shows company; get_open_work / search_tasks take a company.
   - Each person has a **private Inbox** (`projects.owner`,
     `is_inbox`; owner: "Inbox" `IN`, members: "Inbox (Name)" `IN<initial>`);
     "Inbox"/"IN" resolves to the acting person's own.
@@ -426,7 +437,7 @@ started, finished, blocked or dropped.
 
 `https://watson-mcp.awade.sh/mcp`, streamable HTTP (stateless, JSON responses),
 served by the Watson service. Tools: get_open_work, list_projects,
-get_project, get_task, search_tasks, review_queue, plan_day, add_task,
+get_project, list_companies, get_task, search_tasks, review_queue, plan_day, add_task,
 update_task (incl. parent: file as a subtask), onboard_project, set_project_priority, approve_archive,
 resolve_review, sync_now, add_meeting_notes, new_meeting_ids, list_meetings,
 get_meeting. The claude.ai side (Project instructions, 8:00 overview, Claude

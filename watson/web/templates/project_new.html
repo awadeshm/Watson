@@ -8,6 +8,7 @@
   <div><label class="field-label">Name</label><input class="input" name="name" required autofocus></div>
   <div><label class="field-label">Task ID key (optional)</label><input class="input font-mono uppercase" name="key" maxlength="6" placeholder="e.g. PE" autocapitalize="characters"></div>
   <div class="sm:col-span-2"><label class="field-label">Website (optional; Watson looks for it in the repos)</label><input class="input" name="url" placeholder="example.com" inputmode="url" autocapitalize="off"></div>
+{% if scope_companies %}<div class="sm:col-span-2"><label class="field-label">Company</label><select class="input" name="company"><option value="">No company</option>{% for c in scope_companies %}<option value="{{ c.slug }}" {{ 'selected' if scope and scope.company and scope.company.id == c.id }}>{{ c.name }}</option>{% endfor %}</select></div>{% endif %}
   <div><label class="field-label">Type</label><select class="input" name="type">{% for k, v in PROJECT_TYPES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
   <div><label class="field-label">Priority</label><select class="input" name="priority">{% for k, v in PRIORITIES.items() %}<option value="{{ k }}" {{ 'selected' if k == 'medium' }}>{{ v }}</option>{% endfor %}</select></div>
   <div class="sm:col-span-2"><label class="field-label">Repos: owner/repo, one per line (optional)</label><textarea class="input min-h-20!" name="repos" placeholder="8apps-co/pdfEddie"></textarea></div>

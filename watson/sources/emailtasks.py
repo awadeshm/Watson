@@ -82,6 +82,34 @@ def configure(conn, actor, source_id: int, start: str | None) -> dict:
     return projects.get_source(conn, source_id)
 
 
+def set_company(conn, actor, source_id: int, company: str | None) -> dict:
+    """The mailbox's company: emails no project fits become tasks in its general project
+    (else the account owner's Inbox)."""
+    from watson.core import activity, companies
+    src = projects.get_source(conn, source_id)
+    if src["kind"] != "google":
+        raise WatsonError("A default company is for Google accounts")
+    slug = companies.get_company(conn, company)["slug"] if company else None
+    projects.update_source(conn, source_id, config={**src["config"], "default_company": slug})
+    with transaction(conn):
+        activity.log(conn, actor, "source", source_id, "update",
+                     {"default_company": [src["config"].get("default_company"), slug]})
+    return projects.get_source(conn, source_id)
+
+
+def _fallback_project(conn, source: dict) -> int:
+    """Where an email task goes when no project fits: the mailbox company's general project,
+    else the account owner's Inbox."""
+    from watson.core import companies
+    slug = source["config"].get("default_company")
+    if slug:
+        try:
+            return companies.get_company(conn, slug)["general_project_id"]
+        except WatsonError:
+            pass
+    return projects.inbox(conn, ACTOR, source.get("owner"))["id"]
+
+
 # -- 1. collect -------------------------------------------------------------------
 
 def _ts(s: str) -> datetime:
@@ -321,7 +349,7 @@ def _process(conn, g, source: dict, row: dict, ctx: tuple[str, dict]) -> dict:
         status, task_id, summary = "done", target["id"], f"material for {target['ref']}"
     elif r["actionable"]:
         main = _part_of(r, related)  # material for a task from another source: its subtask
-        inbox = projects.inbox(conn, ACTOR, source.get("owner"))["id"]
+        inbox = _fallback_project(conn, source)
         due = r["due_date"] if r["due_date"] and re.fullmatch(r"\d{4}-\d{2}-\d{2}", r["due_date"]) else None
         item = SourceItem(ref=f"gmail:{row['thread_id']}", title=r["title"].strip()[:200], status="todo",
                           priority=r["priority"] if r["priority"] in PRIORITIES else None, due_date=due,

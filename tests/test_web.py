@@ -192,7 +192,7 @@ def test_sync_button_follows_the_picked_project(client, monkeypatch):
     assert """data-body='{"project": "pdfeddie"}'""" in html
     r = c.post("/api/sync", json={"project": "pdfeddie"}, headers=H).json()
     import time; time.sleep(0.1)
-    assert r["message"] == "Syncing pdfEddie" and synced == [t["project_id"]] and everything == [1]
+    assert r["message"] == "Syncing pdfEddie" and synced == [[t["project_id"]]] and everything == [1]
     projects.create_project(conn, me("t"), "Curate", "client")
     assert "no linked repos" in c.post("/api/sync", json={"project": "curate"}, headers=H).json()["message"]
 
@@ -290,3 +290,22 @@ def test_origin_filter_lists_the_sources_tasks_come_from(client):
     # The List shows a subtask on its own when its parent isn't listed (here: another origin).
     assert "Added by hand (2)" in html
     assert "Step one" in c.get("/list?project=&origin=manual").text
+
+
+def test_companies_group_projects_on_the_board_and_settings(client):
+    from watson.core import companies
+    c, conn, t = client
+    companies.create_company(conn, me("t"), "8apps", key="EAPP")
+    r = c.post("/api/companies/8apps/projects", json={"project": "pe"}, headers=H)
+    assert r.status_code == 200 and projects.get_project(conn, "pe")["company_name"] == "8apps"
+    tasks.add_task(conn, me("t"), "Pricing page", project="EAPP")
+    html = c.get("/board?project=@8apps&who=all").text
+    assert "Ship it" in html and "Pricing page" in html and 'value="@8apps" selected' in html
+    assert '<optgroup label="8apps">' in html
+    html = c.get("/projects").text
+    assert 'id="8apps"' in html and "8apps (general)" in html
+    assert c.get("/settings/companies").status_code == 200
+    assert c.post("/api/companies", json={"name": "Kreg", "team": "Rachit, Prantik"}, headers=H).status_code == 200
+    assert companies.get_company(conn, "kreg")["team"] == ["Rachit", "Prantik"]
+    assert c.post("/api/projects/pe", json={"company": ""}, headers=H).status_code == 200
+    assert projects.get_project(conn, "pe")["company_id"] is None

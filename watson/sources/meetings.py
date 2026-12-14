@@ -203,6 +203,8 @@ def _projects_context(conn) -> tuple[str, dict]:
         keys[p["key"]] = p["id"]
         repos = ", ".join(s["name"] for s in p["sources"] if s["kind"] == "git")
         lines.append(f"- {p['key']}: {p['name']} ({PROJECT_TYPES[p['type']]})"
+                     + (f"; company {p['company_name']}" + (" — its general project: company-level work, sales"
+                        " conversations, prospects, admin" if p.get("is_general") else "") if p.get("company_name") else "")
                      + (f"; site {p['url']}" if p.get("url") else "")
                      + (f"; repos {repos}" if repos else "")
                      + (f"; context: {p['context'][:300]}" if p["context"] else ""))

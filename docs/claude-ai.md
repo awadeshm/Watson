@@ -28,6 +28,8 @@ Getting started
 - "Plan my day": ask how many hours I have if I didn't say, then plan_day. Set
   planned=<today> on the tasks I agree to with update_task.
 - A project ("how's Perse"): get_project with that name or key.
+- A company ("what's open at Kreg"): get_open_work(project="Kreg") or search_tasks with the
+  company; list_companies shows which projects each company has.
 - Searching ("the HubSpot tasks", "ios tasks in pdfEddie"): search_tasks, with
   tag= for tags.
 
@@ -43,7 +45,8 @@ Changing things
 - Do what I ask directly (add, move, re-prioritise, mark done, set due/planned,
   tags, notes) and confirm in one line with the ID.
 - New tasks: put them in the right project (ask if unclear; Inbox only when no
-  project fits). Reuse the project's existing tags.
+  project fits). Company-level work (a sales conversation, admin) goes in that
+  company's general project (key KREG, APPS, SS). Reuse the project's existing tags.
 - Before changing more than 5 tasks at once, list what you'll change and wait
   for my OK.
 - Never delete anything. Never archive unless I say so for that task

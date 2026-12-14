@@ -1,9 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import page_header, icon, project_mark %}
 {% block title %}Projects{% endblock %}
-{% block content %}
-{% call page_header('Projects') %}<a class="btn btn-primary" href="/projects/new">{{ icon('plus', 'size-4') }}Project</a>{% endcall %}
-<div class="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
-  {% for p in projects %}
+{% macro card(p) %}
   <div class="surface group relative flex flex-col gap-4 p-5 transition hover:ring-zinc-300 dark:hover:ring-white/20 {{ 'opacity-60' if p.status != 'active' }}">
     <div class="flex items-center gap-3">
       {{ project_mark(p.icon, p.key) }}
@@ -36,6 +33,22 @@
     </details>
     {% endif %}
   </div>
-  {% else %}<div class="empty sm:col-span-2 lg:col-span-3">No projects yet</div>{% endfor %}
-</div>
+{% endmacro %}
+{% block content %}
+{% call page_header('Projects') %}<a class="btn btn-primary" href="/projects/new">{{ icon('plus', 'size-4') }}Project</a>{% endcall %}
+{% if not projects %}<div class="empty">No projects yet</div>{% endif %}
+{% for c in companies %}{% set ps = projects | selectattr('company_id', 'equalto', c.id) | list %}
+<section id="{{ c.slug }}" class="mb-8 scroll-mt-20">
+  <div class="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+    <h2 class="text-lg font-semibold"><a href="/tasks?project=@{{ c.slug }}" class="hover:text-indigo-600 dark:hover:text-indigo-400" title="All of {{ c.name }}'s tasks">{{ c.name }}</a></h2>
+    <span class="text-xs muted">{{ ps | rejectattr('is_general') | list | length }} project{{ 's' if (ps | rejectattr('is_general') | list | length) != 1 }}{% if c.member_names %} · {{ c.member_names | join(', ') }}{% endif %}{% if c.team %} · team: {{ c.team | join(', ') }}{% endif %}</span>
+  </div>
+  <div class="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">{% for p in ps | sort(attribute='is_general', reverse=true) %}{{ card(p) }}{% endfor %}</div>
+</section>
+{% endfor %}
+{% set loose = projects | rejectattr('company_id') | list %}
+{% if loose %}<section class="mb-8">
+  {% if companies %}<h2 class="mb-3 text-lg font-semibold">No company</h2>{% endif %}
+  <div class="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">{% for p in loose %}{{ card(p) }}{% endfor %}</div>
+</section>{% endif %}
 {% endblock %}

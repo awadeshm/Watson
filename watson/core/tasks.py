@@ -194,7 +194,7 @@ def list_tasks(conn: sqlite3.Connection, project: str | int | None = None,
     cond, args = users.project_visible("p")
     sql = _SELECT + f" WHERE {cond} AND t.deleted_at IS NULL"
     if project is not None:
-        sql, args = sql + " AND t.project_id = ?", [*args, get_project(conn, project)["id"]]
+        sql, args = _project_filter(conn, sql, args, project)
     if status:
         statuses = [normalize_status(s) for s in ([status] if isinstance(status, str) else status)]
         sql += f" AND t.status IN ({','.join('?' * len(statuses))})"
@@ -239,6 +239,14 @@ def mine_condition(conn: sqlite3.Connection) -> tuple[str, list]:
     return ("(t.assignee IS NULL OR t.assignee = '' OR lower(t.assignee) LIKE ?)", [f"%{first}%"])
 
 
+def _project_filter(conn, sql: str, args: list, project) -> tuple[str, list]:
+    """Narrow to one project (id / slug / name / key) or several (a list of ids: a company)."""
+    if isinstance(project, (list, tuple, set)):
+        ids = [int(i) for i in project] or [-1]
+        return sql + f" AND t.project_id IN ({','.join('?' * len(ids))})", [*args, *ids]
+    return sql + " AND t.project_id = ?", [*args, get_project(conn, project)["id"]]
+
+
 def tags_in_use(conn: sqlite3.Connection, project: str | int | None = None, open_only: bool = False) -> list[dict]:
     """[{tag, n}] over tasks I can see (not archived; open_only: not done either), most used
     first: for suggestions and filters."""
@@ -248,7 +256,7 @@ def tags_in_use(conn: sqlite3.Connection, project: str | int | None = None, open
     sql = ("SELECT j.value AS tag, COUNT(*) AS n FROM tasks t JOIN projects p ON p.id = t.project_id,"
            f" json_each(t.tags) j WHERE t.status NOT IN {closed} AND t.deleted_at IS NULL AND {cond}")
     if project is not None:
-        sql, args = sql + " AND t.project_id = ?", [*args, get_project(conn, project)["id"]]
+        sql, args = _project_filter(conn, sql, args, project)
     return [dict(r) for r in conn.execute(sql + " GROUP BY j.value ORDER BY n DESC, tag", args)]
 
 
