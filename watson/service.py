@@ -16,7 +16,7 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 
-from watson import db, logs
+from watson import db, heartbeat, logs
 from watson.core import WatsonError
 from watson.core import tasks
 from watson.sources import calendar, emailtasks, meetings, projectmeta, sync, whatsapp
@@ -48,9 +48,11 @@ def _scheduler() -> None:
         _wake.clear()
         try:
             # GitHub repos with a push webhook: re-checked hourly on schedule, at once on push
-            for r in sync.sync_all(conn, trigger, covered_every=GITHUB_POLL if trigger == "schedule" else 0):
+            results = sync.sync_all(conn, trigger, covered_every=GITHUB_POLL if trigger == "schedule" else 0)
+            for r in results:
                 if r["status"] != "skipped":
                     log.info("%s sync %s: %s %s", trigger, r["source"], r["status"], r["summary"])
+            heartbeat.ping(results)  # an outside monitor emails me when these stop
         except Exception:
             log.exception("scheduler pass failed")
         try:

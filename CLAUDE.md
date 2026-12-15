@@ -409,6 +409,9 @@ started, finished, blocked or dropped.
   `AssociatedBundleIdentifiers = com.watson`, so App Background Activity
   shows "Watson". Re-run `deploy/install-service.sh` after changing it.
 - Restart after code changes: `launchctl kickstart -k gui/$(id -u)/com.watson.service`.
+- Heartbeat (`watson/heartbeat.py`): after every scheduler pass Watson pings `WATSON_HEARTBEAT_URL`
+  (.env, e.g. a healthchecks.io check; unset = off), `<url>/fail` when every sync in the pass failed.
+  The monitor emails me when pings stop (Mac offline, as on 2026-12-14 when its Wi-Fi dropped for a day).
 - Logs: `data/logs/watson.log`, `data/logs/service.*.log`, `data/logs/cloudflared.*.log`.
 
 ## Public access (Cloudflare)
