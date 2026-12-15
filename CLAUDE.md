@@ -285,7 +285,9 @@ kept on its `email_threads` row (`result.material`, `task_id` = the main task) a
 "Supporting emails:" in the main task's details (label, one line, Gmail link; `_with_material`,
 kept when the main thread rewrites the details). If the main task is from another source, the
 material becomes its subtask instead. A thread whose related one isn't triaged yet waits once.
-Task pages make URLs in details clickable (`urlize`). Tasks are the account owner's. Read-only: nothing is sent or changed in Gmail.
+Task pages make URLs in details clickable (`urlize`). After a gap (Watson offline > 1 h since the last pass) the missed hours also list mail already archived
+without a user label (`{in:inbox has:nouserlabels}`, paged up to 500), so mail I read and archived meanwhile
+is still triaged. Tasks are the account owner's. Read-only: nothing is sent or changed in Gmail.
 
 ### Google Sheets (`sources/gsheet.py`)
 

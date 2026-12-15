@@ -165,3 +165,17 @@ def test_forwards_sent_as_material_go_into_the_related_tasks_details(env, monkey
     emailtasks.process_pending(conn)
     details = tasks.get_task(conn, main["ref"])["details"]
     assert details.count("Supporting emails:") == 1 and "#all/F1" in details and "#all/F2" in details
+
+
+def test_after_a_gap_archived_unlabelled_mail_is_read_too(env):
+    conn, src, gm, calls = env
+    src = emailtasks.configure(conn, me("t"), src["id"], SINCE)
+    emailtasks.collect(conn, gm, src)
+    assert gm.queries[-1].startswith("in:inbox")  # first pass: inbox only
+    src = projects.get_source(conn, src["id"])
+    emailtasks.collect(conn, gm, src)
+    assert gm.queries[-1].startswith("in:inbox")  # next pass soon after: inbox only
+    projects.update_source(conn, src["id"], state={"email_tasks_through": "2026-01-01T00:00:00Z"})
+    emailtasks.collect(conn, gm, projects.get_source(conn, src["id"]))
+    q = gm.queries[-1]  # Watson was offline: the missed hours include archived mail without a label
+    assert q.startswith("{in:inbox has:nouserlabels} -in:sent") and "-category:promotions" in q

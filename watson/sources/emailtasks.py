@@ -5,7 +5,9 @@ Turned on per account in Settings → Google with a start date
 
 1. collect() (from GoogleAdapter.check, every pass): inbox threads with a new
    message since the last pass become / go back to `pending` in `email_threads`.
-   Promotions and social mail are skipped by Gmail's own categories.
+   Promotions and social mail are skipped by Gmail's own categories. After a gap
+   (Watson offline > 1 h) the missed hours also include mail already archived with
+   no label (I may have read and archived it meanwhile; labelled mail was filtered).
 2. process_pending() (scheduler): one AI call per thread with the whole thread
    decides whether it needs work or a reply from us (bug report, feature request,
    account / billing / refund, a question waiting for an answer, a partner
@@ -37,6 +39,8 @@ log = logging.getLogger(__name__)
 
 ACTOR = watson("email")
 MAX_LIST = 100           # messages listed per pass
+MAX_CATCH_UP = 500       # after Watson was offline: messages listed for the missed hours
+CATCH_UP = timedelta(hours=1)  # a gap longer than this since the last pass = catch up
 MAX_THREAD_CHARS = 12000
 OVERLAP = timedelta(hours=2)
 
@@ -125,9 +129,17 @@ def collect(conn, g, source: dict) -> int:
     cursor = source["state"].get("email_tasks_through")
     after = max(floor, _ts(cursor) - OVERLAP) if cursor else floor
     started = datetime.now(UTC)
-    q = f"in:inbox -category:promotions -category:social after:{int(after.timestamp())}"
-    msgs = g.get("https://gmail.googleapis.com/gmail/v1/users/me/messages", q=q,
-                 maxResults=MAX_LIST).json().get("messages", [])
+    catch_up = bool(cursor) and started - _ts(cursor) > CATCH_UP
+    where = "{in:inbox has:nouserlabels} -in:sent -in:drafts -in:chats" if catch_up else "in:inbox"
+    q = f"{where} -category:promotions -category:social after:{int(after.timestamp())}"
+    msgs, page = [], None
+    while True:
+        r = g.get("https://gmail.googleapis.com/gmail/v1/users/me/messages", q=q, maxResults=MAX_LIST,
+                  **({"pageToken": page} if page else {})).json()
+        msgs += r.get("messages", [])
+        page = r.get("nextPageToken")
+        if not (catch_up and page and len(msgs) < MAX_CATCH_UP):
+            break
     latest: dict[str, str] = {}
     for m in msgs:  # newest first
         latest.setdefault(m["threadId"], m["id"])
