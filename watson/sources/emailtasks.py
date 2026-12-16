@@ -235,6 +235,9 @@ actionable: true if it needs work or a reply from us: a bug report, a feature re
 billing or refund issue, a customer or partner question waiting for our answer, a business request.
 false for newsletters, marketing, receipts, invoices sent to us for info, notifications, auto-replies,
 spam, thank-you-only mail, and threads where we already answered and nothing is pending.
+Also false for automated delivery and monitoring alerts (AWS / SES bounce, complaint or suppression
+notices, delivery failures, uptime or error alerts): they are alerts, not work. Only a person (a
+customer or partner) writing to us about the problem makes it actionable.
 reason: one short line why.
 title: short imperative task title naming the customer/sender and the issue, e.g. "Reply to Jane: PDF
 export fails on iPad". No email addresses.
