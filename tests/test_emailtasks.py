@@ -179,3 +179,17 @@ def test_after_a_gap_archived_unlabelled_mail_is_read_too(env):
     emailtasks.collect(conn, gm, projects.get_source(conn, src["id"]))
     q = gm.queries[-1]  # Watson was offline: the missed hours include archived mail without a label
     assert q.startswith("{in:inbox has:nouserlabels} -in:sent") and "-category:promotions" in q
+
+
+def test_new_mail_on_a_thread_whose_task_i_deleted_changes_nothing(env):
+    conn, src, gm, calls = env
+    src = emailtasks.configure(conn, me("t"), src["id"], SINCE)
+    emailtasks.collect(conn, gm, src)
+    emailtasks.process_pending(conn)
+    tasks.delete_task(conn, me("t"), "PE-1")
+    n = len(calls)
+    gm.threads["T1"].append(msg("A2", "Jane <jane@x.com>", "Re: Export broken", "Still failing."))
+    emailtasks.collect(conn, gm, projects.get_source(conn, src["id"]))
+    (r,) = emailtasks.process_pending(conn)
+    assert r["status"] == "ignored" and len(calls) == n  # no AI call, no error
+    assert not tasks.list_tasks(conn, project="PE")

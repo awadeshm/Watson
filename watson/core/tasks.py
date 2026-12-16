@@ -385,6 +385,12 @@ def update_task(conn: sqlite3.Connection, actor: Actor, ref: str | int, run_id: 
     return applied
 
 
+def is_deleted(conn: sqlite3.Connection, task_id: int) -> bool:
+    """A task I deleted (tombstone): sources leave it alone."""
+    r = conn.execute("SELECT deleted_at FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    return bool(r and r["deleted_at"])
+
+
 def delete_task(conn: sqlite3.Connection, actor: Actor, ref: str | int) -> dict:
     """I delete a task (and its subtasks): gone from every list and from Claude. The row
     stays hidden, linked to its source, so the next sync doesn't recreate it."""

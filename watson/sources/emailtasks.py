@@ -317,6 +317,11 @@ def _run_one(conn, row: dict, sessions: dict, out: list, deferred: list) -> None
 
 def _process(conn, g, source: dict, row: dict, ctx: tuple[str, dict]) -> dict:
     projects_text, keys = ctx
+    if row["task_id"] and tasks.is_deleted(conn, row["task_id"]):  # I deleted its task: new mail changes nothing
+        with transaction(conn):
+            conn.execute("UPDATE email_threads SET status = 'ignored', error = NULL, updated_at = ? WHERE id = ?",
+                         (now(), row["id"]))
+        return {"status": "ignored", "summary": "its task was deleted", "task_id": row["task_id"]}
     task = None
     if row["task_id"] and not _is_material(row):  # material is triaged afresh on new mail
         try:
@@ -376,8 +381,11 @@ def _process(conn, g, source: dict, row: dict, ctx: tuple[str, dict]) -> dict:
         link = conn.execute("SELECT task_id FROM task_links WHERE source_id = ? AND ref = ?",
                             (source["id"], item.ref)).fetchone()
         task_id = link["task_id"] if link else None
-        status = "done"
-        summary = f"task {tasks.get_task(conn, task_id)['ref']}" if task_id else "task"
+        if task_id and tasks.is_deleted(conn, task_id):  # matched a task I deleted: stays deleted
+            status, summary = "ignored", "matches a deleted task"
+        else:
+            status = "done"
+            summary = f"task {tasks.get_task(conn, task_id)['ref']}" if task_id else "task"
     else:
         summary = f"not actionable: {r['reason']}"
     with transaction(conn):

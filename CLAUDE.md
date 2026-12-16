@@ -287,7 +287,8 @@ kept when the main thread rewrites the details). If the main task is from anothe
 material becomes its subtask instead. A thread whose related one isn't triaged yet waits once.
 Task pages make URLs in details clickable (`urlize`). After a gap (Watson offline > 1 h since the last pass) the missed hours also list mail already archived
 without a user label (`{in:inbox has:nouserlabels}`, paged up to 500), so mail I read and archived meanwhile
-is still triaged. Tasks are the account owner's. Read-only: nothing is sent or changed in Gmail.
+is still triaged. Automated delivery / monitoring alerts (SES bounces, suppression notices, uptime alerts) are not tasks unless a
+person writes about the problem. New mail on a thread whose task I deleted is ignored (no AI call). Tasks are the account owner's. Read-only: nothing is sent or changed in Gmail.
 
 ### Google Sheets (`sources/gsheet.py`)
 
