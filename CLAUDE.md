@@ -111,7 +111,8 @@ data/              gitignored: watson.db, repos/ (mirrors), logs/
     (`project_visible` checks it next to `project_members`); `companies.team` = names tasks may be
     assigned to who have no board access. Each company has a **general project** (`<name> (general)`,
     key = company key, `general_project_id`) for company-level work: sales conversations, admin.
-    Settings → Companies (create, members, team, add/remove projects); project Edit has a Company
+    Settings → Companies (create, members, team, add/remove projects); Settings → People's access grid is grouped
+    by company, with an "All of <company>" switch per member (company membership: every project ticked, incl. future ones); project Edit has a Company
     select. Header picker: companies as groups with "All of X" (`?project=@<slug>`, scope `id` = list
     of project ids; `list_tasks`/`tags_in_use` take a list). Projects page grouped by company. A Google
     account's company (`config.default_company`, Settings → Google) receives its emails no project

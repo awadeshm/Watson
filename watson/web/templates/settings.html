@@ -31,7 +31,7 @@
     </section>
 
     <section>
-      {% call section_head('Project access', 'You see every project. Members see only the projects ticked here; new projects start hidden. Click a cell to switch it.') %}{% endcall %}
+      {% call section_head('Project access', 'You see every project. Members see only the projects ticked here; new projects start hidden. Click a cell to switch it, or "All of …" to share a whole company (its future projects too).') %}{% endcall %}
       {% if members %}
       <div class="surface overflow-x-auto">
         <table class="w-full text-sm">
@@ -40,19 +40,40 @@
             {% for u in members %}<th class="w-28 px-2 py-2 text-center font-medium">{{ u.name }}</th>{% endfor %}
           </tr></thead>
           <tbody class="divide-y divide-zinc-100 dark:divide-white/5">
-            {% for p in shared_projects %}
+            {% macro access_row(p, c, members) %}
             <tr>
               <td class="px-3.5 py-1.5"><a href="/projects/{{ p.slug }}" class="flex min-w-0 items-center gap-2 hover:text-indigo-600">
                 {{ project_mark(p.icon, p.key, 'size-5 rounded text-[8px]') }}<span class="truncate">{{ p.name }}</span>
                 <span class="text-[11px] muted">{{ p.key }}</span></a></td>
               {% for u in members %}{% set on = p.id in u.access %}
               <td class="px-2 py-1.5 text-center">
+                {% if c and u.email in c.members %}{# the whole company is shared: switch it in the company row #}
+                <span class="inline-grid size-7 place-items-center rounded-md bg-indigo-600/60 text-white ring-1 ring-indigo-600/60"
+                  title="{{ p.name }}: visible to {{ u.name }} through {{ c.name }}">{{ icon('check', 'size-4') }}</span>
+                {% else %}
                 <button type="button" class="inline-grid size-7 place-items-center rounded-md ring-1 transition
                     {{ 'bg-indigo-600 text-white ring-indigo-600' if on else 'text-transparent ring-zinc-200 hover:ring-zinc-400 dark:ring-white/15' }}"
                   data-post="/api/users/{{ u.email|urlencode }}/projects" data-body='{{ {"project": p.slug, "enabled": not on}|tojson }}'
                   title="{{ p.name }}: {{ 'visible to' if on else 'hidden from' }} {{ u.name }}" aria-pressed="{{ 'true' if on else 'false' }}">{{ icon('check', 'size-4') }}</button>
+                {% endif %}
               </td>{% endfor %}
             </tr>
+            {% endmacro %}
+            {% set groups = [] %}
+            {% for c in companies %}{% set ps = shared_projects | selectattr('company_id', 'equalto', c.id) | sort(attribute='is_general', reverse=true) | list %}{% if ps %}{% set _ = groups.append((c, ps)) %}{% endif %}{% endfor %}
+            {% set loose = shared_projects | rejectattr('company_id') | list %}
+            {% if loose %}{% set _ = groups.append((None, loose)) %}{% endif %}
+            {% for c, ps in groups %}
+            {% if companies %}<tr class="bg-zinc-50 dark:bg-white/[.03]">
+              <th class="px-3.5 pt-3 pb-1.5 text-left text-xs font-semibold tracking-wide text-zinc-500 uppercase">{{ c.name if c else 'No company' }}</th>
+              {% for u in members %}<td class="px-2 pt-3 pb-1.5 text-center">{% if c %}{% set all = u.email in c.members %}
+                <button type="button" class="rounded-md px-2 py-1 text-[11px] font-medium whitespace-nowrap ring-1 transition
+                    {{ 'bg-indigo-600 text-white ring-indigo-600' if all else 'text-zinc-500 ring-zinc-200 hover:ring-zinc-400 dark:ring-white/15' }}"
+                  data-post="/api/companies/{{ c.slug }}/members" data-body='{{ {"email": u.email, "enabled": not all}|tojson }}'
+                  title="{{ 'Stop sharing all of ' ~ c.name ~ ' with ' ~ u.name ~ ' (single projects ticked below stay)' if all else 'Share all of ' ~ c.name ~ ' with ' ~ u.name ~ ', incl. its future projects' }}"
+                  aria-pressed="{{ 'true' if all else 'false' }}">All of {{ c.name }}</button>{% endif %}</td>{% endfor %}
+            </tr>{% endif %}
+            {% for p in ps %}{{ access_row(p, c, members) }}{% endfor %}
             {% endfor %}
           </tbody>
         </table>

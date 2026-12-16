@@ -436,8 +436,10 @@ def settings_page(tab: str, request: Request, connected: str = "", error: str = 
         ctx.update(companies=companies.list_companies(conn), shared_projects=shared,
                    members=[u for u in people if u["role"] == "member"], names=names)
     if tab == "people":
+        from watson.core import companies
         ctx.update(people=people, members=[u for u in people if u["role"] == "member"],
-                   shared_projects=[p for p in projects.list_projects(conn) if not p["owner"]])
+                   shared_projects=[p for p in projects.list_projects(conn) if not p["owner"]],
+                   companies=companies.list_companies(conn))
     elif tab == "google":
         from watson.sources import emailtasks
         from watson.core import companies
