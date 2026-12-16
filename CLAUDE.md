@@ -422,7 +422,7 @@ started, finished, blocked or dropped.
   `watson/web/auth.py` routes by Host.
 - `watson.awade.sh` (board): Cloudflare Access app `watson`, team
   `simplifys.cloudflareaccess.com`, reusable policy "Watson users"
-  (awadesh@simplifys.com, sanchit@neo42.co, bhaskar@ / akash@ / sushma@ / abhishek@simplifys.com). A new person goes in both the
+  (awadesh@simplifys.com, sanchit@neo42.co). A new person goes in both the
   policy and Settings → People; they get the board and can connect their own
   Claude (MCP consent page). Removing someone in Settings also revokes their
   Claude connections. Session 1 week. Login: one-time PIN only (app Login methods: One-time PIN, instant
