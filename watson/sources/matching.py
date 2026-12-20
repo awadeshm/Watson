@@ -19,6 +19,7 @@ import json
 import logging
 import re
 from collections import defaultdict
+from datetime import UTC, datetime, timedelta
 
 from watson import ai
 from watson.core import activity, reviews, tasks
@@ -31,6 +32,8 @@ log = logging.getLogger(__name__)
 MATCH_CONFIDENT = 0.8
 MATCH_UNSURE = 0.5
 AI_BATCH = 60  # new items per AI matching call
+RECENT_DONE_DAYS = 30  # finished tasks this recent are matched too (no repeats of done work)
+MAX_ALL_CANDIDATES = 250  # items without a project: candidates from every project, newest first
 
 MATCH_SCHEMA = {
     "type": "object",
@@ -175,6 +178,9 @@ def _apply_match(conn, actor, source, item, task_id, link, run_id) -> bool:
     task = tasks.get_task(conn, task_id)
     primary = task["source_id"] in (None, source["id"])
     fields = _item_fields(item, primary)
+    if not link and task["status"] in ("done", "archived"):
+        # work already finished, raised again (another source / a new mention): it stays as it is
+        fields.pop("status", None)
     if task["source_id"] is None:
         fields["source_id"] = source["id"]
     applied = tasks.update_task(conn, actor, task_id, run_id=run_id,
@@ -250,11 +256,20 @@ def _ai_match(conn, source, pending, links, used_links, group=False):
                                            "status": link["task_status"], "link": link}
     # Cross-source dedup: open tasks of the source's project, or (cross-project
     # sources like meetings) of the projects the new items belong to.
+    # Recently finished tasks count too (Done in the last RECENT_DONE_DAYS), so work already
+    # done isn't raised again. Items with no project yet are checked against every project.
     project_ids = [source["project_id"]] if source["project_id"] else \
         sorted({it.project_id for it in pending if it.project_id})
+    if not source["project_id"] and any(not it.project_id for it in pending):
+        project_ids = [None]
     linked_here = {l["task_id"] for l in links}
+    since = (datetime.now(UTC) - timedelta(days=RECENT_DONE_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     for pid in project_ids:
-        for t in tasks.list_tasks(conn, project=pid):
+        pool = [t for t in tasks.list_tasks(conn, project=pid, include_closed=True)
+                if t["status"] not in ("done", "archived") or (t["completed_at"] or "") >= since]
+        if pid is None:  # everything: the most recently touched first, capped
+            pool = sorted(pool, key=lambda t: t["updated_at"] or "", reverse=True)[:MAX_ALL_CANDIDATES]
+        for t in pool:
             if t["id"] not in linked_here and t["id"] not in candidates:
                 candidates[t["id"]] = {"task_id": t["id"], "title": t["title"],
                                        "where": "added by hand" if not t["source_id"]
@@ -273,7 +288,9 @@ def _ai_match(conn, source, pending, links, used_links, group=False):
     prompt = (
         "Watson tracks tasks from several sources. Decide which NEW items are the same piece of "
         "work as an EXISTING task (reworded, re-scoped slightly, or moved between files/sections). "
-        "Different versions, platforms or deliverables are different tasks. Only return pairs "
+        "Different versions, platforms or deliverables are different tasks. An EXISTING task that is "
+        "[done] or [archived] still matches when the NEW item is the same work (it was already done; "
+        "it is not raised again). Only return pairs "
         "you believe match; each existing task and each new item at most once. confidence: "
         "1.0 certain, 0.8 very likely, 0.5 possible." + grouping + "\n\n"
         "NEW items:\n" + "\n".join(

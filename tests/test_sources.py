@@ -294,3 +294,28 @@ def test_steps_of_one_piece_of_work_become_subtasks(tmp_path, monkeypatch):
     # without group (task files) parts are ignored
     r = matching.reconcile(conn, ME, src, [item("Write docs")], None, removals=False)
     assert r["grouped"] == 0 and tasks.get_task(conn, tasks.list_tasks(conn, search="Write docs")[0]["id"])["parent_id"] is None
+
+
+def test_a_new_mention_of_done_work_matches_it_and_leaves_it_done(tmp_path, monkeypatch):
+    from watson import ai, db
+    from watson.core import projects, tasks
+    from watson.model import me, watson
+    from watson.sources import matching
+    from watson.sources.base import SourceItem
+    conn = db.connect(tmp_path / "w.db")
+    p = projects.create_project(conn, me("cli"), "Kreg", "client", "medium", key="kreg")
+    done = tasks.add_task(conn, me("cli"), "Send call log data to Rachit", project="kreg")
+    tasks.update_task(conn, me("cli"), done["ref"], status="done")
+    seen = {}
+
+    def fake(prompt, schema):
+        seen["prompt"] = prompt
+        return {"matches": [{"item": "n1", "task_id": done["id"], "confidence": 0.9, "reason": "same"}], "parts": []}
+    monkeypatch.setattr(ai, "ask_json", fake)
+    sid = conn.execute("INSERT INTO sources (kind, locator, name, config, created_at)"
+                       " VALUES ('meeting', 'm1', 'Meeting', '{}', '2026-12-20T00:00:00Z')").lastrowid
+    source = {"id": sid, "project_id": None, "kind": "meeting", "name": "Meeting"}
+    item = SourceItem(ref="meeting 1", title="Send call logs to Rachit", status="todo", project_id=None)
+    s = matching.reconcile(conn, watson("meeting"), source, [item], run_id=None, removals=False, group=True)
+    assert s["created"] == 0 and "[done]" in seen["prompt"]
+    assert tasks.get_task(conn, done["ref"])["status"] == "done"

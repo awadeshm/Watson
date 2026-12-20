@@ -223,6 +223,8 @@ A sync (`sync.sync_source`) is:
    same project from other sources/manual (cross-source dedup). Confidence
    >= 0.8 links; 0.5-0.8 creates the task plus a `possible_duplicate` review.
    Unmatched links -> `removed_from_source` review.
+   Tasks finished in the last 30 days are candidates too (`RECENT_DONE_DAYS`), so done work isn't raised
+   again; a new mention never reopens them. Items with no project are matched against every project.
    Free-text sources (WhatsApp, meetings, email: `reconcile(group=True)`) get "parts" from
    the same AI call: an item that is only a step of an open task or of another new item
    (confidence >= 0.8) becomes that task's subtask (`summary["grouped"]`), so one piece of
@@ -292,7 +294,8 @@ material becomes its subtask instead. A thread whose related one isn't triaged y
 Task pages make URLs in details clickable (`urlize`). After a gap (Watson offline > 1 h since the last pass) the missed hours also list mail already archived
 without a user label (`{in:inbox has:nouserlabels}`, paged up to 500), so mail I read and archived meanwhile
 is still triaged. Automated delivery / monitoring alerts (SES bounces, suppression notices, uptime alerts) are not tasks unless a
-person writes about the problem. New mail on a thread whose task I deleted is ignored (no AI call). Tasks are the account owner's. Read-only: nothing is sent or changed in Gmail.
+person writes about the problem. New mail on a thread whose task I deleted is ignored (no AI call). Meeting-notes emails (Gemini's, or a thread the meeting pipeline took as notes) are never
+triaged here: the meeting pipeline makes one task per action item, each in its own project. Tasks are the account owner's. Read-only: nothing is sent or changed in Gmail.
 
 ### Google Sheets (`sources/gsheet.py`)
 

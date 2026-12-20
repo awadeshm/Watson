@@ -315,8 +315,28 @@ def _run_one(conn, row: dict, sessions: dict, out: list, deferred: list) -> None
             out.append({"thread": row["subject"], "status": "error", "error": err})
 
 
+GEMINI_NOTES = "gemini-notes@google.com"
+
+
+def _is_meeting_notes(conn, row: dict) -> bool:
+    """Meeting notes go to the meeting pipeline (one task per action item, each in its own
+    project), never to email triage, which would club them into one task."""
+    if (row.get("sender") or "").lower() == GEMINI_NOTES:
+        return True
+    r = conn.execute("SELECT 1 FROM meeting_notes WHERE external_id LIKE ? AND status = 'done'"
+                     " AND json_extract(result, '$.is_meeting_notes') = 1 LIMIT 1",
+                     (f"gmail:{row['thread_id']}:%",)).fetchone()
+    return bool(r)
+
+
 def _process(conn, g, source: dict, row: dict, ctx: tuple[str, dict]) -> dict:
     projects_text, keys = ctx
+    if not row["task_id"] and _is_meeting_notes(conn, dict(row)):
+        with transaction(conn):
+            conn.execute("UPDATE email_threads SET status = 'ignored', error = NULL, updated_at = ? WHERE id = ?",
+                         (now(), row["id"]))
+        return {"status": "ignored", "summary": "meeting notes: the meeting pipeline makes its tasks",
+                "task_id": None}
     if row["task_id"] and tasks.is_deleted(conn, row["task_id"]):  # I deleted its task: new mail changes nothing
         with transaction(conn):
             conn.execute("UPDATE email_threads SET status = 'ignored', error = NULL, updated_at = ? WHERE id = ?",
