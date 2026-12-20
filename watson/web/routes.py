@@ -366,8 +366,21 @@ def task_page(ref: str, request: Request, conn=Depends(get_conn)):
     subtasks = sorted((s for s in subtasks if s["status"] != "archived"), key=lambda s: s["number"])
     return page(request, conn, "task", active="tasks", task=task, links=links, subtasks=subtasks,
                 tag_suggestions=tasks.tags_in_use(conn, task["project_id"]) or tasks.tags_in_use(conn),
-                projects=projects.list_projects(conn),
+                projects=projects.list_projects(conn), people=_assignees(conn, task),
                 log=activity.recent(conn, "task", task["id"], limit=30))
+
+
+def _assignees(conn, task: dict) -> list[str]:
+    """Names to offer for Assigned to: people with board access, the task's company team,
+    then names already used on the project's tasks."""
+    from watson.core import companies, users
+    names = [u["name"] or u["email"].split("@")[0] for u in users.list_users(conn)]
+    co = conn.execute("SELECT company_id FROM projects WHERE id = ?", (task["project_id"],)).fetchone()
+    names += next((c["team"] for c in companies.list_companies(conn) if co and c["id"] == co["company_id"]), [])
+    names += [r["assignee"] for r in conn.execute(
+        "SELECT assignee, COUNT(*) n FROM tasks WHERE project_id = ? AND assignee IS NOT NULL AND assignee != ''"
+        " AND deleted_at IS NULL GROUP BY assignee ORDER BY n DESC", (task["project_id"],))]
+    return list(dict.fromkeys(n.strip() for n in names if n and n.strip()))
 
 
 @router.get("/review", include_in_schema=False)

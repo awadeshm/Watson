@@ -329,7 +329,7 @@ to that source, the rest are deleted (tombstoned). Linking it again re-enables i
 source doesn't say). "Mine" = unassigned or the assignee names me by first name
 (`tasks.mine_condition`, "Awadesh/Sushma" counts). Board header switch Mine | All
 (`?who=`, cookie `watson_who`, default mine) on Today, Board, List and project pages;
-cards show `@assignee`. MCP get_open_work / plan_day are mine only; search_tasks(who=).
+cards show `@assignee`; the task page has an "Assigned to" field (suggestions: people, the company team, names used in the project; empty = mine). MCP get_open_work / plan_day are mine only; search_tasks(who=).
 
 ### WhatsApp (`sources/whatsapp.py`, migration 014)
 
