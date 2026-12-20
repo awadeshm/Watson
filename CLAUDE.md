@@ -152,7 +152,10 @@ data/              gitignored: watson.db, repos/ (mirrors), logs/
   `list_tasks`, refs, counts), open reviews resolved. The row and its `task_links`
   stay as a tombstone: reconcile keeps matching the source item to it and does
   nothing (no update, no "removed" review), so a sheet / repo / chat can't bring it
-  back. Restore = clear `deleted_at` (CLI/SQL). A task missing from its source gets
+  back. Undo: every board delete shows a toast with **Undo** for 8 s (Gmail-style; after the task page's redirect too,
+  via sessionStorage) -> `/api/tasks/<ref>/restore` (`tasks.restore_task`: the task, the subtasks deleted with it
+  (same `deleted_at`), and the reviews that delete closed); Inbox bulk delete also un-skips meeting / WhatsApp
+  items (`reviews.unskip`). Later restores: `tasks.restore_task` from the CLI / Python. A task missing from its source gets
   `removed_from_source = 1` and a `removed_from_source` review: I choose Mark
   done, Keep open or Archive. Closing the task myself anywhere (done/archived)
   clears the review. A task already Done is only flagged. If it reappears in

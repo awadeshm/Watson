@@ -606,7 +606,7 @@ async def api_link_repo(ref: str, request: Request, conn=Depends(get_conn)):
 async def api_delete_task(ref: str, request: Request, conn=Depends(get_conn)):
     t = _call(tasks.delete_task, conn, ME, ref)
     on_task_page = f"/tasks/{t['ref']}" in (request.headers.get("referer") or "")
-    return {"message": f"Deleted {t['ref']}", "remove": "[data-ref]",
+    return {"message": f"Deleted {t['ref']}", "remove": "[data-ref]", "undo": f"/api/tasks/{t['ref']}/restore",
             **({"redirect": f"/projects/{t['project_slug']}"} if on_task_page else {})}
 
 
@@ -624,6 +624,18 @@ def api_inbox_suggest(conn=Depends(get_conn)):
         return {"suggestions": inbox.suggest(conn)}
     except ai.AIError as e:
         raise HTTPException(502, f"AI suggestion failed: {e}") from None
+
+
+@api.post("/tasks/{ref}/restore")
+def api_restore_task(ref: str, conn=Depends(get_conn)):
+    t = _call(tasks.restore_task, conn, ME, ref)
+    return {"message": f"Restored {t['ref']}", "ref": t["ref"]}
+
+
+@api.post("/reviews/{review_id}/unskip")
+def api_unskip(review_id: int, conn=Depends(get_conn)):
+    _call(reviews.unskip, conn, ME, review_id)
+    return {"message": "Back in the Inbox"}
 
 
 @api.post("/reviews/{review_id}")

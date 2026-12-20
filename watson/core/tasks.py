@@ -410,6 +410,41 @@ def delete_task(conn: sqlite3.Connection, actor: Actor, ref: str | int) -> dict:
     return task
 
 
+def restore_task(conn: sqlite3.Connection, actor: Actor, ref: str | int) -> dict:
+    """Undo my delete: the task comes back with the subtasks deleted together with it (same
+    moment), and the reviews that delete closed open again. Only a person may restore."""
+    if not actor.is_me:
+        raise WatsonError("Only a person can restore tasks")
+    from watson.core import users
+    if isinstance(ref, int):
+        task_id = ref
+    else:
+        m = re.fullmatch(r"([A-Z][A-Z0-9]*)-(\d+)", str(ref).strip().upper())
+        if not m:
+            raise WatsonError(f"{ref!r} isn't a task ID like PE-12")
+        row = conn.execute("SELECT t.id FROM tasks t JOIN projects p ON p.id = t.project_id"
+                           " WHERE p.key = ? AND t.number = ? AND t.deleted_at IS NOT NULL"
+                           " ORDER BY t.deleted_at DESC", (m[1], int(m[2]))).fetchone()
+        if not row:
+            raise WatsonError(f"No deleted task {ref}")
+        task_id = row["id"]
+    task = get_task(conn, task_id, include_deleted=True)  # visibility check
+    at = conn.execute("SELECT deleted_at FROM tasks WHERE id = ?", (task_id,)).fetchone()["deleted_at"]
+    if not at:
+        raise WatsonError(f"{task['ref']} isn't deleted")
+    ids = [task_id, *(r["id"] for r in conn.execute(
+        "SELECT id FROM tasks WHERE parent_id = ? AND deleted_at = ?", (task_id, at)))]
+    ts = now()
+    with transaction(conn):
+        for tid in ids:
+            conn.execute("UPDATE tasks SET deleted_at = NULL, updated_at = ? WHERE id = ?", (ts, tid))
+            conn.execute("UPDATE reviews SET status = 'open', resolution = NULL, resolved_at = NULL"
+                         " WHERE task_id = ? AND resolution = 'deleted' AND resolved_at = ?", (tid, at))
+            activity.log(conn, actor, "task", tid, "restore", {"deleted": [True, None]},
+                         note="undo delete" if tid == task_id else f"subtask of {task['ref']}")
+    return get_task(conn, task_id)
+
+
 def merge_tasks(conn: sqlite3.Connection, actor: Actor, keep: str | int, dup: str | int) -> dict:
     """Fold `dup` into `keep` (the same work, recorded twice): dup's source links move to
     keep (where keep has none for that source yet), so sources keep matching their item

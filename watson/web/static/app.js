@@ -12,15 +12,41 @@ async function api(path, body) {
   return data;
 }
 
-function toast(msg, isErr) {
+function toast(msg, isErr, undo) {
   let el = document.querySelector(".toast");
   if (!el) { el = document.createElement("div"); el.className = "toast"; document.body.appendChild(el); }
   el.textContent = msg;
   el.classList.toggle("err", !!isErr);
+  el.classList.toggle("has-undo", !!undo);
+  if (undo) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "toast-undo"; b.textContent = "Undo";
+    b.onclick = () => { el.classList.remove("show", "has-undo"); runUndo(undo); };
+    el.appendChild(b);
+  }
   el.classList.add("show");
   clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.remove("show"), isErr ? 4000 : 1800);
+  el._t = setTimeout(() => el.classList.remove("show", "has-undo"), undo ? 8000 : isErr ? 4000 : 1800);
 }
+
+// Undo a delete (Gmail-style): `undo` is a list of POST paths that put things back.
+async function runUndo(paths) {
+  try {
+    for (const p of paths) await api(p, {});
+    toast(paths.length === 1 ? "Restored" : `Restored ${paths.length}`);
+  } catch (err) {
+    toast(err.message, true);
+    return;
+  }
+  setTimeout(() => location.reload(), 500);
+}
+
+// A delete that navigated away (task page) offers its Undo on the next page.
+document.addEventListener("DOMContentLoaded", () => {
+  let pending = null;
+  try { pending = JSON.parse(sessionStorage.getItem("watson_undo") || "null"); sessionStorage.removeItem("watson_undo"); } catch (_) {}
+  if (pending && Date.now() - pending.at < 10000) toast(pending.msg, false, pending.undo);
+});
 
 // -- Kanban ------------------------------------------------------------------
 // Mouse: drag the whole card, title included (a plain click still opens the task).
@@ -233,8 +259,13 @@ document.addEventListener("click", async e => {
   btn.disabled = true;
   try {
     const r = await api(btn.dataset.post, JSON.parse(btn.dataset.body || "{}"));
-    toast(r.message || "Done");
-    if (r.redirect) { setTimeout(() => (location.href = r.redirect), 400); return; }
+    const undo = r.undo ? [r.undo] : null;
+    toast(r.message || "Done", false, undo);
+    if (r.redirect) {
+      if (undo) try { sessionStorage.setItem("watson_undo", JSON.stringify({ msg: r.message, undo, at: Date.now() })); } catch (_) {}
+      setTimeout(() => (location.href = r.redirect), undo ? 0 : 400);
+      return;
+    }
     if (r.remove) {
       const col = btn.closest(".col");
       btn.closest(r.remove)?.remove();
@@ -314,21 +345,24 @@ async function decideRows(rows, choice) {
 // Delete ticked rows: unsorted / flagged tasks are deleted (tombstoned), meeting / WhatsApp items skipped.
 async function deleteRows(rows) {
   let n = 0;
+  const undo = [];
   for (const row of rows) {
     const review = row.dataset.review, kind = row.dataset.kind;
     try {
-      if (review && ["meeting_item", "whatsapp_item"].includes(kind)) await api(`/api/reviews/${review}`, { decision: "skip" });
-      else if (review && row.dataset.task) await api(`/api/tasks/${row.dataset.task}/delete`, {});
-      else if (!review) await api(`/api/tasks/${row.dataset.ref}/delete`, {});
-      else continue;
+      if (review && ["meeting_item", "whatsapp_item"].includes(kind)) {
+        await api(`/api/reviews/${review}`, { decision: "skip" });
+        undo.push(`/api/reviews/${review}/unskip`);
+      } else if (review && row.dataset.task || !review) {
+        const r = await api(`/api/tasks/${review ? row.dataset.task : row.dataset.ref}/delete`, {});
+        if (r.undo) undo.push(r.undo);
+      } else continue;
       row.remove();
       n++;
     } catch (err) {
       toast(err.message, true);
     }
   }
-  toast(`Deleted ${n} of ${rows.length}`);
-  setTimeout(() => { if (!document.querySelector(".inbox-row")) location.reload(); }, 400);
+  toast(n === rows.length ? `Deleted ${n}` : `Deleted ${n} of ${rows.length}`, false, undo.length ? undo : null);
 }
 
 // Unsorted tasks that belong to no project: change their status here; closed ones leave the list.

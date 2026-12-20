@@ -161,6 +161,18 @@ def resolve(conn: sqlite3.Connection, actor: Actor, review_id: int, decision: st
     return get_review(conn, review_id)
 
 
+def unskip(conn: sqlite3.Connection, actor: Actor, review_id: int) -> dict:
+    """Undo a Skip on a meeting / WhatsApp item (it had no other effect): it waits again."""
+    review = get_review(conn, review_id)
+    if review["kind"] not in ("meeting_item", "whatsapp_item") or review["resolution"] != "skip":
+        raise WatsonError(f"Review item {review_id} wasn't skipped")
+    with transaction(conn):
+        conn.execute("UPDATE reviews SET status = 'open', resolution = NULL, resolved_at = NULL WHERE id = ?",
+                     (review_id,))
+        activity.log(conn, actor, "review", review_id, "reopen", {"resolution": ["skip", None]}, note="undo")
+    return get_review(conn, review_id)
+
+
 def approve_archive(conn: sqlite3.Connection, actor: Actor, task_ref_or_id: str | int) -> dict:
     """Archive a task that's waiting in Needs review (the MCP approve_archive tool)."""
     from watson.core import tasks

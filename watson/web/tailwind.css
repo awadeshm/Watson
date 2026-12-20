@@ -157,4 +157,6 @@
                   md:bottom-8 dark:bg-white dark:text-zinc-900; }
   .toast.show { @apply translate-y-0 opacity-100; }
   .toast.err { @apply bg-red-600 text-white; }
+  .toast.has-undo.show { @apply pointer-events-auto flex items-center gap-3; }
+  .toast-undo { @apply -my-1 rounded-full px-2 py-1 font-semibold text-indigo-300 hover:bg-white/10 dark:text-indigo-600 dark:hover:bg-zinc-900/10; }
 }

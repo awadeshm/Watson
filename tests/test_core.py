@@ -283,3 +283,25 @@ def test_every_task_gets_a_logged_date_that_i_can_change(conn, project):
     assert t["logged_on"] == "2026-11-30"
     tasks.update_task(conn, ME, t["id"], logged_on="")
     assert tasks.get_task(conn, t["id"])["logged_on"] is None  # optional: clearing it is fine
+
+
+def test_undo_delete_brings_back_the_task_its_subtasks_and_reviews(conn, project):
+    t = tasks.add_task(conn, me("board"), "Parent", project="pe")
+    sub = tasks.add_task(conn, me("board"), "Step", parent=t["ref"])
+    earlier = tasks.add_task(conn, me("board"), "Old step", parent=t["ref"])
+    tasks.delete_task(conn, me("board"), earlier["ref"])
+    conn.execute("UPDATE tasks SET deleted_at = '2026-01-01T00:00:00Z' WHERE id = ?", (earlier["id"],))
+    rid = reviews.open_review(conn, "removed_from_source", task_id=t["id"])
+    tasks.delete_task(conn, me("board"), t["ref"])
+    with pytest.raises(WatsonError):
+        tasks.get_task(conn, t["ref"])
+    with pytest.raises(WatsonError):
+        tasks.restore_task(conn, watson("git"), t["ref"])
+    back = tasks.restore_task(conn, me("board"), t["ref"])
+    assert back["ref"] == t["ref"]
+    assert tasks.get_task(conn, sub["ref"])
+    with pytest.raises(WatsonError):  # deleted on its own earlier: stays deleted
+        tasks.get_task(conn, earlier["ref"])
+    assert reviews.get_review(conn, rid)["status"] == "open"
+    with pytest.raises(WatsonError):
+        tasks.restore_task(conn, me("board"), t["ref"])
