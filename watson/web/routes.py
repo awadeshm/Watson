@@ -158,10 +158,14 @@ def today_page(request: Request, conn=Depends(get_conn)):
                 missing_notes=[] if scope else calendar.missing_notes(conn))
 
 
-def _tag_pills(conn, pid, closed_view: bool, current: str | None) -> list[dict]:
-    """Tags with open tasks and their open counts (all non-archived on a closed view);
-    the selected tag stays visible even with none open, so it can be cleared."""
-    pills = tasks.tags_in_use(conn, pid, open_only=not closed_view)
+def _tag_pills(rows: list[dict], shown, current: str | None) -> list[dict]:
+    """Tags of the tasks the other filters leave (status, priority, origin, search, project,
+    Mine / All), each with how many the page would show when it's picked, most used first;
+    the selected tag stays visible even with none, so it can be cleared."""
+    from collections import Counter
+    n = Counter(g for t in rows for g in t["tags"])
+    pills = [{"tag": g, "n": len(shown([t for t in rows if g in t["tags"]]))} for g in n]
+    pills = sorted((p for p in pills if p["n"]), key=lambda p: (-p["n"], p["tag"]))
     if current and all(p["tag"] != current for p in pills):
         pills.append({"tag": current, "n": 0})
     return pills
@@ -279,8 +283,7 @@ def _tasks_view(request: Request, conn, view: str) -> HTMLResponse:
                     "review": None}.get(status, [status] if status in STATUSES else None)
         include_closed = status in ("all", "closed")
     rows = tasks.list_tasks(conn, project=pid, status=statuses, removed_only=status == "review",
-                            search=f["q"] or None, include_closed=include_closed, tag=f["tag"] or None,
-                            who=_who(request))
+                            search=f["q"] or None, include_closed=include_closed, who=_who(request))
     if f["priority"]:
         rows = [t for t in rows if (t["priority"] or "none") == f["priority"]]
     board_from = (date.fromisoformat(db.today()) - timedelta(days=14)).isoformat()
@@ -302,10 +305,15 @@ def _tasks_view(request: Request, conn, view: str) -> HTMLResponse:
             return [t for t in rows if t["source_kind"] is not None]
         return [t for t in rows if origin(t) == key]
 
-    # The origin menu counts what each choice would show here (and lists only those with any).
-    origins = Counter({k: len(visible(of_origin(rows, k))) for k in ORIGINS})
+    def tagged(rows, tag):
+        return [t for t in rows if tag in t["tags"]] if tag else rows
+
+    # The origin menu and the tag pills count what each choice would show with the other filters.
+    origins = Counter({k: len(visible(of_origin(tagged(rows, f["tag"]), k))) for k in ORIGINS})
     if f["origin"]:
         rows = of_origin(rows, f["origin"])
+    tag_pills = _tag_pills(rows, visible, f["tag"])
+    rows = tagged(rows, f["tag"])
     if f["sort"] in SORTS:
         rows.sort(key=SORTS[f["sort"]], reverse=f["dir"] == "desc")
     shown_tasks = visible(rows)
@@ -323,7 +331,7 @@ def _tasks_view(request: Request, conn, view: str) -> HTMLResponse:
     filters = {k: v for k, v in f.items() if v and not (k == "status" and v == "open")
                and not (k == "dir" and v == "asc")}
     response = page(request, conn, "tasks", active="tasks", view=view, rows=rows, count=count, project=scope,
-                    subs=_subtasks(conn, scope), tags=_tag_pills(conn, pid, closed_view, f.get("tag")), f=f, filters=filters,
+                    subs=_subtasks(conn, scope), tags=tag_pills, f=f, filters=filters,
                     count_label="closed" if closed_view else "open",
                     origins=[(k, v, origins[k]) for k, v in ORIGINS.items() if origins[k] or f["origin"] == k], **ctx)
     response.set_cookie(VIEW_COOKIE, view, max_age=365 * 86400, httponly=True, samesite="lax",
