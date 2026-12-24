@@ -561,3 +561,36 @@ document.addEventListener("click", e => {
   input.value = tags.join(", ");
   btn.classList.toggle("chip-tag-on", i < 0);
 });
+
+// -- Task page: Assigned to (pick several people; stored as "A/B") -------------
+
+function syncAssignees(box) {
+  box.querySelector("input[name=assignee]").value =
+    [...box.querySelectorAll("[data-person].chip-tag-on")].map(b => b.dataset.person).join("/");
+}
+
+document.addEventListener("click", e => {
+  const btn = e.target.closest("[data-assignees] [data-person]");
+  if (!btn) return;
+  e.preventDefault();
+  btn.classList.toggle("chip-tag-on");
+  syncAssignees(btn.closest("[data-assignees]"));
+});
+
+document.addEventListener("keydown", e => {
+  const input = e.target.closest?.("[data-person-new]");
+  if (!input || e.key !== "Enter") return;
+  e.preventDefault();
+  const box = input.closest("[data-assignees]");
+  for (const name of input.value.split(/[\/,&]/).map(n => n.trim()).filter(Boolean)) {
+    let btn = [...box.querySelectorAll("[data-person]")].find(b => b.dataset.person.toLowerCase() === name.toLowerCase());
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.type = "button"; btn.className = "chip chip-pick"; btn.dataset.person = name; btn.textContent = name;
+      input.before(btn);
+    }
+    btn.classList.add("chip-tag-on");
+  }
+  input.value = "";
+  syncAssignees(box);
+});

@@ -59,12 +59,26 @@ def _normalize(conn: sqlite3.Connection, changes: dict) -> dict:
                 raise WatsonError("Task title can't be empty")
         elif field in ("notes", "details"):
             value = value or ""
-        elif field in ("blocked_reason", "assignee"):
+        elif field == "assignee":
+            value = "/".join(split_assignees(value)) or None
+        elif field == "blocked_reason":
             value = value or None
         elif field == "tags":
             value = normalize_tags(value)
         out[field] = value
     return out
+
+
+def split_assignees(value) -> list[str]:
+    """'Sushma/ Bhaskar', 'Akash, Dutta', ['A', 'B'] -> individual names (deduped, order kept).
+    Stored joined with '/', so "mine" (assignee names me) keeps working."""
+    parts = value if isinstance(value, list) else re.split(r"\s*(?:/|,|&|\band\b)\s*", str(value or ""))
+    out: dict[str, str] = {}
+    for n in parts:
+        n = str(n).strip()
+        if n and n.lower() not in out:
+            out[n.lower()] = n
+    return list(out.values())
 
 
 TAG_MAX = 12

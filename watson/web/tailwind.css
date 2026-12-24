@@ -113,6 +113,7 @@
   @media (hover: none) { .kcard select { @apply block; } .kcard { @apply cursor-default; } .kcard .kdel { @apply flex; } }
   /* tags */
   .chip.chip-tag { @apply bg-sky-50 text-sky-700 hover:bg-sky-100 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20; }
+  .chip.chip-pick { @apply cursor-pointer px-2.5 py-1 text-xs hover:bg-zinc-200 dark:hover:bg-white/10; }
   .chip.chip-tag-on { @apply bg-sky-600 text-white hover:bg-sky-700 dark:bg-sky-500 dark:text-white; }
   /* inline subtasks (Board cards, List rows): [data-subs-host] [data-subs-toggle] .subs */
   .subs { @apply mt-1.5 flex flex-col gap-0.5 border-t border-zinc-100 pt-1.5 dark:border-white/5; }
