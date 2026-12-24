@@ -181,7 +181,7 @@ data/              gitignored: watson.db, repos/ (mirrors), logs/
 - `sources`: one row per source instance: `kind` (adapter), `locator`,
   `project_id` (NULL for cross-project sources like a mailbox), `config` (JSON,
   incl. my confirmed task-file list), `state` (JSON cursor), health fields.
-- `tasks`: statuses `todo|in_progress|blocked|deferred|done|archived`.
+- `tasks`: statuses `todo|in_progress|to_deploy|blocked|deferred|done|archived` (to_deploy, migration 020: built, waiting to be deployed; a Board column; TASKS.md `## To deploy`; rank between in_progress and done).
   `tags` (migration 012): JSON array of lower-case labels (`ios`, `web`, ...),
   free-form per task; `tasks.normalize_tags` cleans input ("iOS, #Web" ->
   `["ios", "web"]`). A user-owned field: TASKS.md `· tags:` sets them until a

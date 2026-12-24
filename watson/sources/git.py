@@ -41,7 +41,7 @@ CANDIDATE = re.compile(r"(?i)(^|/)[^/]*(todo|task|roadmap|backlog|plan|milestone
 MAX_FILE_BYTES = 60_000
 MAX_CANDIDATES = 25
 
-STATUS_ENUM = ["todo", "in_progress", "blocked", "deferred", "done"]
+STATUS_ENUM = ["todo", "in_progress", "to_deploy", "blocked", "deferred", "done"]
 AI_TASK_SCHEMA = {
     "type": "object",
     "properties": {
@@ -204,7 +204,7 @@ class GitAdapter(SourceAdapter):
             f"Repository {source['locator']} has no TASKS.md. Extract its open and finished "
             f"work items.\n{ask}\n\n"
             "For each task give: file, line number (from the left margin), a concise title "
-            "using the file's own wording, status (todo / in_progress / blocked / deferred / "
+            "using the file's own wording, status (todo / in_progress / to_deploy / blocked / deferred / "
             "done, from checkboxes, headings, labels or words like WIP, blocked, later, done), "
             "priority if stated, due_date (YYYY-MM-DD) if stated, blocked_reason if blocked or "
             "deferred, and details (sub-points, or empty). Don't invent tasks from prose that "

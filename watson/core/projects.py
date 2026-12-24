@@ -138,7 +138,7 @@ def list_projects(conn: sqlite3.Connection, include_archived: bool = False) -> l
         " SUM(t.status = 'todo') AS n_todo, SUM(t.status = 'in_progress') AS n_in_progress,"
         " SUM(t.status = 'blocked') AS n_blocked, SUM(t.status = 'deferred') AS n_deferred,"
         " SUM(t.status = 'done') AS n_done,"
-        " SUM(t.status IN ('todo','in_progress','blocked') AND t.due_date < ?)"
+        " SUM(t.status IN ('todo','in_progress','to_deploy','blocked') AND t.due_date < ?)"
         "   AS n_overdue,"
         " SUM(t.removed_from_source = 1 AND t.status != 'archived') AS n_removed"
         f" FROM projects p LEFT JOIN tasks t ON t.project_id = p.id AND t.deleted_at IS NULL WHERE {cond}"

@@ -26,7 +26,9 @@ WATSON_UPDATABLE = USER_OWNED_FIELDS | {"title", "details", "source_id", "source
 
 _STATUS_ALIASES = {"to_do": "todo", "inprogress": "in_progress", "doing": "in_progress",
                    "wip": "in_progress", "complete": "done", "completed": "done",
-                   "finished": "done", "later": "deferred", "on_hold": "deferred"}
+                   "finished": "done", "later": "deferred", "on_hold": "deferred",
+                   "todeploy": "to_deploy", "ready_to_deploy": "to_deploy", "deploy": "to_deploy",
+                   "ready_for_release": "to_deploy", "pending_release": "to_deploy", "to_release": "to_deploy"}
 
 
 def normalize_status(value: str) -> str:

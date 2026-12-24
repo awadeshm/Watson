@@ -240,7 +240,7 @@ def _subtasks(conn, scope) -> dict[int, list[dict]]:
 
 
 VIEW_COOKIE = "watson_view"
-BOARD_COLUMNS = ("todo", "in_progress", "blocked", "deferred", "done")
+BOARD_COLUMNS = ("todo", "in_progress", "to_deploy", "blocked", "deferred", "done")
 
 SORTS = {
     "id": lambda t: (t["project_key"], t["number"]),

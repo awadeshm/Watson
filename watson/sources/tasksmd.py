@@ -17,6 +17,8 @@ from watson.sources.base import SourceItem
 
 SECTION_STATUS = {
     "in progress": "in_progress", "doing": "in_progress",
+    "to deploy": "to_deploy", "ready to deploy": "to_deploy", "deploy": "to_deploy",
+    "ready for release": "to_deploy", "to release": "to_deploy",
     "to do": "todo", "todo": "todo", "backlog": "todo", "next": "todo",
     "blocked": "blocked", "waiting": "blocked",
     "deferred": "deferred", "later": "deferred", "someday": "deferred",

@@ -327,7 +327,7 @@ def add_task(title: str, project: str | None = None, priority: str | None = None
     """Add a task. parent: a task ID (e.g. PE-12) to add this as its subtask (same
     project; one level deep). project: name, slug or key (omit for Inbox). priority:
     urgent/high/medium/low. due/planned: YYYY-MM-DD. status: todo, in_progress,
-    blocked, deferred or done. tags: labels like ["ios", "web"] (reuse the project's
+    to_deploy (built, waiting to be deployed), blocked, deferred or done. tags: labels like ["ios", "web"] (reuse the project's
     existing tags). logged: YYYY-MM-DD the day it was raised (e.g. the meeting's or
     message's date; default today). Returns the new task with its ID."""
     with _conn() as conn:
@@ -347,8 +347,8 @@ def update_task(task: str, status: str | None = None, priority: str | None = Non
                 parent: str | None = None, logged: str | None = None) -> dict:
     """Change a task by ID (e.g. PE-12). Only pass fields to change; pass "" to
     clear due/planned/priority/blocked_reason/logged. logged: the day it was raised. tags replaces the task's tags ([]
-    clears them); add_tags / remove_tags change just those. status: todo, in_progress, blocked,
-    deferred, done or archived. append_note adds a dated line to the notes;
+    clears them); add_tags / remove_tags change just those. status: todo, in_progress, to_deploy
+    (built, waiting to be deployed), blocked, deferred, done or archived. append_note adds a dated line to the notes;
     notes replaces them. Moving to another project gives the task a new ID (the
     old one keeps working). parent: a task ID makes this task its subtask (a step of
     that work; it moves to that project), "" makes it top-level again.

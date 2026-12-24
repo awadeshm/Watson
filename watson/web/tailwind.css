@@ -68,6 +68,7 @@
   .dot-in_progress { @apply bg-indigo-500; }
   .dot-blocked { @apply bg-red-500; }
   .dot-deferred { @apply bg-amber-400; }
+  .dot-to_deploy { @apply bg-teal-500; }
   .dot-done { @apply bg-emerald-500; }
   .dot-archived { @apply bg-zinc-400; }
 

@@ -20,7 +20,7 @@ def agenda(conn: sqlite3.Connection, days: int = 7, project_id: int | None = Non
             buckets["overdue"].append(task)
         elif due == t or (planned and planned <= t):
             buckets["due_today"].append(task)
-        elif task["status"] == "in_progress":
+        elif task["status"] in ("in_progress", "to_deploy"):
             buckets["in_progress"].append(task)
         elif (due and due <= week_end) or (planned and planned <= week_end):
             buckets["this_week"].append(task)

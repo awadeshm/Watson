@@ -305,3 +305,13 @@ def test_undo_delete_brings_back_the_task_its_subtasks_and_reviews(conn, project
     assert reviews.get_review(conn, rid)["status"] == "open"
     with pytest.raises(WatsonError):
         tasks.restore_task(conn, me("board"), t["ref"])
+
+
+def test_to_deploy_status(conn, project):
+    t = tasks.add_task(conn, me("board"), "Ship the fix", project="pe")
+    tasks.update_task(conn, me("board"), t["ref"], status="ready to deploy")
+    assert tasks.get_task(conn, t["ref"])["status"] == "to_deploy"
+    assert tasks.watson_may_set(tasks.get_task(conn, t["ref"]), "status", "done")
+    assert not tasks.watson_may_set(tasks.get_task(conn, t["ref"]), "status", "in_progress")
+    items = tasksmd.parse_file("TASKS.md", "## To deploy\n- [ ] Ship the fix\n")
+    assert items[0].status == "to_deploy"

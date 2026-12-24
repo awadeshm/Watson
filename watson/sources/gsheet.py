@@ -63,7 +63,7 @@ MAP_SCHEMA = {
                 "description": "columns with the date the task is due, the one that wins first"},
         "statuses": {"type": "array", "items": {"type": "object", "properties": {
             "value": {"type": "string"},
-            "watson": {"type": "string", "enum": ["todo", "in_progress", "blocked", "deferred", DONE, CANCELLED]}},
+            "watson": {"type": "string", "enum": ["todo", "in_progress", "to_deploy", "blocked", "deferred", DONE, CANCELLED]}},
             "required": ["value", "watson"]}},
     },
     "required": ["title", "details", "id", "status", "assignee", "priority", "end_date", "due", "statuses"],
@@ -244,8 +244,8 @@ Status values: {json.dumps(statuses)}"""
 
 DUE_RULE = ("due: the columns holding the date each task is due (due, deadline, target, agreed / proposed due),"
             " the one to trust first (agreed before proposed); [] if none. Not start, end or completion dates.")
-STATUS_RULES = ("todo (not started, TBD, blank), in_progress (being worked on, in review, ready to verify,"
-                " pending release), blocked (waiting for info or the client), deferred (on hold), done (done,"
+STATUS_RULES = ("todo (not started, TBD, blank), in_progress (being worked on, in review, ready to verify),"
+                " to_deploy (built and waiting to be deployed / released: ready to deploy, pending release), blocked (waiting for info or the client), deferred (on hold), done (done,"
                 " completed, closed, released), cancelled.")
 
 

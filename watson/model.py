@@ -4,16 +4,17 @@ from dataclasses import dataclass
 STATUSES = {
     "todo": "To do",
     "in_progress": "In progress",
+    "to_deploy": "To deploy",
     "blocked": "Blocked",
     "deferred": "Deferred",
     "done": "Done",
     "archived": "Archived",
 }
-OPEN_STATUSES = ("todo", "in_progress", "blocked", "deferred")
+OPEN_STATUSES = ("todo", "in_progress", "to_deploy", "blocked", "deferred")
 
 # Watson may move a status I set only "forward" along this ranking, on source
 # evidence. Archived is never set or left by Watson.
-STATUS_RANK = {"todo": 0, "deferred": 0, "blocked": 0, "in_progress": 1, "done": 2}
+STATUS_RANK = {"todo": 0, "deferred": 0, "blocked": 0, "in_progress": 1, "to_deploy": 2, "done": 3}
 
 PROJECT_TYPES = {
     "client": "Client",

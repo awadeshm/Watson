@@ -53,6 +53,8 @@ this order; leave out empty ones:
 ```markdown
 ## In progress
 - [ ] Short task title · priority: high · due: 2026-12-05
+## To deploy
+- [ ] Short task title (built and merged, waiting to be deployed / released)
 ## To do
 - [ ] Short task title · priority: medium · tags: ios, android
   - Optional notes as indented bullets (Watson keeps them as the task's details)
@@ -84,6 +86,8 @@ this order; leave out empty ones:
 - Indented bullets under a task are notes, not separate tasks. A piece of work
   that needs its own status gets its own line.
 - Status change = move the line to the right section, in the same file.
+- Code finished but not yet deployed or released: move it to To deploy (not Done);
+  move it to Done once it is live.
 - Finished: tick the box, move to Done, add `· done: <today>`. Cancelled: move
   to Done with `· reason: cancelled`.
 - Keep titles stable when editing; change them only if the meaning changes
