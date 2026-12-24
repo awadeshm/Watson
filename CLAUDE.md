@@ -295,7 +295,7 @@ Task pages make URLs in details clickable (`urlize`). After a gap (Watson offlin
 without a user label (`{in:inbox has:nouserlabels}`, paged up to 500), so mail I read and archived meanwhile
 is still triaged. Automated delivery / monitoring alerts (SES bounces, suppression notices, uptime alerts) are not tasks unless a
 person writes about the problem. New mail on a thread whose task I deleted is ignored (no AI call). Meeting-notes emails (Gemini's, or a thread the meeting pipeline took as notes) are never
-triaged here: the meeting pipeline makes one task per action item, each in its own project. Tasks are the account owner's. Read-only: nothing is sent or changed in Gmail.
+triaged here: the meeting pipeline makes one task per action item, each in its own project. Tasks are the account owner's. Read-only: nothing is sent or changed in Gmail. Gmail's per-user quota (15,000 units / min) is shared by every app of the email-eddie Cloud project (EmailEddie too): a quota 403 / 429 raises `SourceBusy`, the run is skipped and retried next pass, and only becomes a source error after 2 h without a good sync (`sync.BUSY_GRACE`).
 
 ### Google Sheets (`sources/gsheet.py`)
 

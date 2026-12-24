@@ -95,3 +95,18 @@ def test_connect_requires_both_scopes(conn, monkeypatch):
         google.finish_connect(conn, None, "code", state)
     with pytest.raises(WatsonError, match="expired"):
         google.finish_connect(conn, None, "code", "forged-state")
+
+
+def test_gmail_quota_is_a_retry_not_an_error(monkeypatch, tmp_path):
+    import httpx
+    from watson.core import SourceBusy
+    from watson.sources import google
+
+    class Http:
+        def get(self, url, params=None):
+            return httpx.Response(403, text='{"error": {"message": "Quota exceeded for quota metric"}}')
+    g = google.GoogleSession.__new__(google.GoogleSession)
+    g.http = Http()
+    import pytest
+    with pytest.raises(SourceBusy):
+        g.get("https://gmail.googleapis.com/gmail/v1/users/me/messages")

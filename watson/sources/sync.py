@@ -11,13 +11,14 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
 from watson import config
-from watson.core import runs
+from watson.core import SourceBusy, runs
 from watson.core.projects import get_source, list_sources, update_source
 from watson.db import now, transaction
 from watson.model import watson
 from watson.sources import ghhooks, matching, registry
 
 log = logging.getLogger(__name__)
+BUSY_GRACE = timedelta(hours=2)  # a source refusing for now (quota) is an error only after this
 
 
 @contextmanager
@@ -69,6 +70,15 @@ def sync_source(conn, source_id: int, trigger: str = "manual", force: bool = Fal
             runs.finish(conn, run_id, "ok", text)
             log.info("sync %s: %s", source["name"], text)
             return {"source": source["name"], "status": "ok", "summary": text, **summary}
+        except SourceBusy as e:
+            if conn.in_transaction:
+                conn.rollback()
+            last_ok = get_source(conn, source_id)["last_success_at"] or ""
+            lasting = last_ok < (datetime.now(UTC) - BUSY_GRACE).strftime("%Y-%m-%dT%H:%M:%SZ")
+            log.warning("sync %s: %s%s", source["name"], e, " (for over 2 h)" if lasting else "")
+            update_source(conn, source_id, last_error=f"{e} (no good sync for over 2 h)" if lasting else None)
+            runs.finish(conn, run_id, "error" if lasting else "skipped", str(e)[:500])
+            return {"source": source["name"], "status": "busy", "summary": str(e)}
         except Exception as e:
             log.exception("sync %s failed", source["name"])
             if conn.in_transaction:

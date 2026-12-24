@@ -35,7 +35,7 @@ from urllib.parse import urlencode
 import httpx
 
 from watson import config
-from watson.core import WatsonError, activity, projects, users
+from watson.core import SourceBusy, WatsonError, activity, projects, users
 from watson.db import now, transaction
 from watson.sources import meetings
 from watson.sources.base import SourceAdapter
@@ -177,6 +177,10 @@ class GoogleSession:
 
     def get(self, url: str, **params) -> httpx.Response:
         r = self.http.get(url, params=params)
+        if r.status_code == 429 or (r.status_code == 403 and any(
+                k in r.text for k in ("Quota exceeded", "rateLimitExceeded", "userRateLimitExceeded"))):
+            raise SourceBusy(f"Google API quota reached for {url.split('/v')[0]} (shared per user across"
+                             " the Cloud project's apps); retrying on the next pass")
         if r.status_code >= 400:
             raise WatsonError(f"Google API {r.status_code} for {url.split('/v')[0]}: {r.text[:200]}")
         return r
