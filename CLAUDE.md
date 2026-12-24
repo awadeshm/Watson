@@ -187,7 +187,7 @@ data/              gitignored: watson.db, repos/ (mirrors), logs/
   `["ios", "web"]`). A user-owned field: TASKS.md `· tags:` sets them until a
   person edits them (only a source that states tags may set or clear them).
   `list_tasks(tag=)` filters, `tags_in_use()` lists tags with counts (filters
-  and suggestions). Board: tag pills (`/board?tag=`, counted over the tasks the other filters and Mine / All leave: what picking the tag would show); List: tag filter; chips
+  and suggestions). Board: tag pills (`/board?tag=`, counted over the tasks the other filters and Mine / All leave: the open tasks picking the tag would show; closed ones only on a closed view); List: tag filter; chips
   `#tag` link to the filter; task and new-task forms have a tags input with
   one-click suggestions from the project's tags. MCP: add_task(tags),
   update_task(tags / add_tags / remove_tags), search_tasks(tag), get_project

@@ -158,13 +158,17 @@ def today_page(request: Request, conn=Depends(get_conn)):
                 missing_notes=[] if scope else calendar.missing_notes(conn))
 
 
-def _tag_pills(rows: list[dict], shown, current: str | None) -> list[dict]:
+def _tag_pills(rows: list[dict], shown, current: str | None, closed_view: bool) -> list[dict]:
     """Tags of the tasks the other filters leave (status, priority, origin, search, project,
-    Mine / All), each with how many the page would show when it's picked, most used first;
-    the selected tag stays visible even with none, so it can be cleared."""
+    Mine / All), each counting the open tasks picking it would show (closed ones only on a
+    closed view, like the header count), most used first; the selected tag stays visible
+    even with none, so it can be cleared."""
     from collections import Counter
+
+    def counted(t):
+        return closed_view or t["status"] not in ("done", "archived")
     n = Counter(g for t in rows for g in t["tags"])
-    pills = [{"tag": g, "n": len(shown([t for t in rows if g in t["tags"]]))} for g in n]
+    pills = [{"tag": g, "n": sum(map(counted, shown([t for t in rows if g in t["tags"]])))} for g in n]
     pills = sorted((p for p in pills if p["n"]), key=lambda p: (-p["n"], p["tag"]))
     if current and all(p["tag"] != current for p in pills):
         pills.append({"tag": current, "n": 0})
@@ -312,7 +316,7 @@ def _tasks_view(request: Request, conn, view: str) -> HTMLResponse:
     origins = Counter({k: len(visible(of_origin(tagged(rows, f["tag"]), k))) for k in ORIGINS})
     if f["origin"]:
         rows = of_origin(rows, f["origin"])
-    tag_pills = _tag_pills(rows, visible, f["tag"])
+    tag_pills = _tag_pills(rows, visible, f["tag"], status in ("closed", "done", "archived"))
     rows = tagged(rows, f["tag"])
     if f["sort"] in SORTS:
         rows.sort(key=SORTS[f["sort"]], reverse=f["dir"] == "desc")
