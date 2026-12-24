@@ -496,7 +496,7 @@ don't show the source link; the task page does. Priority is shown as a coloured
 left edge (`data-pri` + `pri_attr` macro: red urgent, orange high, indigo
 medium, grey low), with a legend on Board and List; overdue is the chip only. Done/archived tasks
 never show due/overdue chips, only "Done <date>" (app.js hides them on drag to Done). Pages are up to 1600px wide;
-the Board uses the full window (`{% block width %}`).
+the Board uses the full window (`{% block width %}`); its columns stay in one row (min 17rem each, sharing the width) and scroll sideways when they don't fit.
 
 Header project picker (all pages): scopes Today, Board and List to one project;
 `?project=<slug>` sets it and a cookie (`watson_project`) remembers it; on other

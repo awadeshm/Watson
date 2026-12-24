@@ -97,8 +97,8 @@
 
   /* kanban (hooks used by app.js: .kanban .col .col-body .kcard .count) */
   .kanban { @apply -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:px-6
-                   lg:mx-0 lg:grid lg:snap-none lg:grid-cols-5 lg:overflow-visible lg:px-0; }
-  .col { @apply w-[85vw] max-w-sm shrink-0 snap-start rounded-xl bg-zinc-100/70 p-1.5 transition lg:w-auto lg:max-w-none dark:bg-white/[.03]; }
+                   lg:mx-0 lg:snap-none lg:px-0; }
+  .col { @apply w-[85vw] max-w-sm shrink-0 snap-start rounded-xl bg-zinc-100/70 p-1.5 transition lg:w-auto lg:max-w-none lg:min-w-68 lg:flex-1 dark:bg-white/[.03]; }
   .col.drop { @apply bg-indigo-50 ring-2 ring-indigo-400 ring-inset dark:bg-indigo-500/10; }
   .col-body { @apply flex min-h-24 flex-col gap-1.5; }
   .kcard { @apply cursor-grab rounded-lg bg-white px-2.5 py-2 ring-1 ring-zinc-200/80 shadow-[0_1px_2px_rgba(0,0,0,.04)] transition select-none hover:ring-zinc-300
