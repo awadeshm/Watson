@@ -1,6 +1,6 @@
 ---
 name: watson-docs
-description: Keep a repo's documentation in docs/ in Awadesh's docs format (read by Watson). Use at the start of work in any repo (read the docs index), whenever a change affects something documented (setup, deploy, APIs, architecture, config), when a decision is made, when Awadesh asks to document or write something up, and when a repo has no docs/ yet or keeps its docs scattered or in another shape.
+description: Keep a repo's documentation (knowledge: how things are set up, run, called and why, still true after the work is done) in docs/ in Awadesh's docs format (read by Watson). Work still to be done is not a doc; it belongs to watson-tasks. Use at the start of work in any repo (read the docs index), whenever a change affects something documented (setup, deploy, APIs, architecture, config), when a decision is made, when Awadesh asks to document or write something up, and when a repo has no docs/ yet or keeps its docs scattered or in another shape.
 ---
 
 # Repo docs (Watson format)
@@ -38,6 +38,43 @@ teammate (Sanchit), a client, and Claude sessions in other repos or on claude.ai
 
 Not every change needs a doc. Bug fixes, refactors and small features that
 don't change how anything is set up, run, called or decided need none.
+
+## Docs or tasks?
+
+Two skills, two kinds of content, and they never overlap. `watson-tasks` is for
+**work to be done**: it has a status and one day it's finished. `watson-docs` is
+for **knowledge**: how things are and why, still true after the work is done.
+
+Ask two questions:
+- **Will this be finished one day?** Then it's a task.
+- **Will someone need to know or look this up after the work is done?** Then
+  it's a doc.
+
+If the answer to both is yes, it's both: the work goes in a task and the
+knowledge in a doc, each in its own place.
+
+| Situation | Task (`watson-tasks`) | Doc (`watson-docs`) |
+|---|---|---|
+| A feature to build | One task per piece of work, moved through the sections | A `spec` with what it must do (if it needs one), and later an `overview` / `reference` of how it works |
+| A bug | A task to fix it | Nothing, unless the cause teaches something (a `notes` doc, or a line in the relevant doc) |
+| A decision made with Awadesh | Follow-up work it creates | A `decision` record (or a "Why:" line in the relevant doc) |
+| Something done again and again (deploy, release, key rotation) | Never a recurring task | A `runbook` |
+| A one-off checklist (this launch, this migration) | Tasks (or one task with notes) | Nothing; a `runbook` only if it will be repeated |
+| A meeting or a client call | Its action items | What was learned or agreed that stays true (`notes`, `spec`, `decision`) |
+| Research or an investigation | A task while it's under way | The findings (`notes`) |
+| Waiting on someone | A task in Blocked (`blocked-by`) | Nothing |
+| An idea for later | A task in To do or Deferred | Nothing until it's worked out; then a `spec` |
+
+Rules that follow from this:
+- **Tasks don't hold knowledge.** The indented notes under a task are short
+  context for that task only (a few lines). Anything longer, or anything useful
+  after the task is done, goes in a doc, and the task's note points to it
+  (`- details: docs/billing.md`).
+- **Docs don't hold work.** No todo lists, open checkboxes or "next steps" in
+  docs. A spec may say what isn't built yet; the work itself is tasks.
+- **Finishing a task can mean updating a doc.** When the work changes how
+  something is set up, run, called or decided, update the doc in the same
+  change, before the task moves to To deploy or Done.
 
 ## What is and isn't a doc
 
@@ -84,9 +121,16 @@ docs/
   `deploy-firebase.md`, not `DEPLOY_FIREBASE.md`, `Deploy Firebase.md`,
   `deploy.markdown` or `doc1.md`. No numbering prefixes (`01-setup.md`). No
   dates, except decision records.
-- Subfolders group docs by area (`api/`, `ops/`, one per app or service in a
-  monorepo, `decisions/`). One level is normal; two at most. Don't create a
-  folder for one file.
+- Subfolders, one level normally, two at most. Two kinds:
+  - **Area folders** mirror the repo's own structure: one per app, service or
+    package in a monorepo (`docs/addons/`, `docs/ios/`, `docs/server/`). Create
+    one as soon as an area has a doc, even if it's the only file, so every
+    area's docs live in the same place: `docs/addons/mail-my-sheets.md`.
+  - **Topic folders** group docs by kind across the repo (`api/`, `ops/`).
+    Create one only once it would hold 2 or more docs; until then the doc sits
+    at the top of `docs/` (`docs/hmac.md`, moved into `docs/api/` when a second
+    API doc arrives; fix links then).
+  - `decisions/` is always a folder, from the first record.
 - Images and diagrams: `docs/images/` (or next to the doc in its area folder),
   referenced with relative paths. Prefer Mermaid code blocks or text diagrams
   over images when they're enough; they stay editable and searchable.
@@ -103,6 +147,13 @@ If such a file genuinely is the documentation and moving it would hurt, list it
 under `include` in the index frontmatter (below) so Watson reads it too. Files
 listed in `include` need no frontmatter; Watson takes the first `# heading` as
 the title.
+
+**Boilerplate READMEs** (the text a template or generator left behind: "This
+template provides a minimal setup to get React working in Vite…", the
+create-react-app or Xcode defaults) aren't documentation. Replace them with a
+short front page: what this part is (one or two sentences), how to run or build
+it (the real commands), and a link to its doc in `docs/`. Never list them under
+`include`. Replacing generated boilerplate doesn't count as deleting content.
 
 ## The index: docs/README.md
 
@@ -255,6 +306,9 @@ What this makes easier or harder; what must now be true; follow-up work (as task
 - Small decisions that only affect one doc's subject can live in that doc
   ("Why: …"). Write a record when the choice spans areas or is likely to be
   questioned.
+- During setup, don't pull decisions out of existing docs on your own. List
+  the candidates in the setup plan (step 3) and write records only for the
+  ones Awadesh picks; the rest stay as "Why:" lines where they are.
 
 ## Writing rules
 
@@ -310,10 +364,22 @@ What this makes easier or harder; what must now be true; follow-up work (as task
   architecture sections in a README move to `docs/` with a link left behind.
 - **CLAUDE.md** tells Claude how to work in the repo: conventions, commands,
   rules, gotchas. It links to docs for detail rather than repeating them
-  ("Deploy: see docs/deploy.md"). When CLAUDE.md carries reference material a
-  human would also want (architecture, data model, API, ops), move that material
-  to `docs/` and leave a one-line pointer, unless Claude needs it on every
-  session start (then keep a short summary in CLAUDE.md and the detail in docs).
+  ("Deploy: see docs/deploy.md").
+- **The rule: facts live in docs, instructions live in CLAUDE.md.** This holds
+  for the root CLAUDE.md and for area CLAUDE.md files (`addons/<name>/CLAUDE.md`)
+  alike.
+  - A fact is true whoever reads it: module maps, architecture, data model, API
+    shapes, agreed behaviour ("Decided: an empty sheet sends no mail"), limits,
+    URLs. Move facts to `docs/` (area facts to that area's doc, e.g.
+    `docs/addons/<name>.md`; agreed behaviour is a `spec`).
+  - An instruction only makes sense to Claude: "run `npm test` before
+    committing", "never edit generated files in `dist/`", "use the
+    `8apps-gws-deploy` skill to deploy". Keep instructions in CLAUDE.md.
+  - "Claude needs it every session" is not a reason to keep facts in CLAUDE.md:
+    the area CLAUDE.md says which docs to read before working there ("Before
+    changing this add-on, read docs/addons/<name>.md"), and this skill already
+    has Claude read the area's docs at the start of work. A one-line summary
+    next to the pointer is fine; the detail lives only in the doc.
 
 ## How Watson uses these files
 
@@ -351,6 +417,8 @@ Do this as one piece of work, and show Awadesh the plan before moving files.
    | `addons/*/README.md` | stay; listed under `include` | – | |
    | CLAUDE.md "Architecture" section | `docs/architecture.md` | overview | pointer left in CLAUDE.md |
 
+   Under the table, list: decision-record candidates (see "Decisions"),
+   boilerplate READMEs you'll replace, and pointer-only files you'll delete.
    Wait for his OK; moving files can break scripts, links and tooling.
 4. **Move with history**: `git mv` (on case-insensitive macOS, rename `Docs/` →
    `docs/` in two steps: `git mv Docs docs-tmp && git mv docs-tmp docs`).
@@ -363,7 +431,11 @@ Do this as one piece of work, and show Awadesh the plan before moving files.
    several topics; merge two that cover the same one (keep all content).
 7. **Move todo lists into tasks** (`watson-tasks` skill): every open item from
    `TODO.md`, checklists in docs or README sections becomes a task; leave a
-   one-line pointer to TASKS.md where the list was. Don't drop any.
+   one-line pointer to TASKS.md where the list was (a section of a README or
+   doc). Don't drop any. A file that ends up as nothing but a pointer
+   (a `TODO.md` saying "moved to TASKS.md"), or already is one, is deleted:
+   it holds no content, and TASKS.md is where every session looks. List these
+   deletions in the move table.
 8. **Fix links**: search the repo for every old path (`grep -rn
    "Docs/\|HMAC.md"` etc.), including code comments, scripts, CLAUDE.md,
    READMEs, package.json, CI config, and update them.

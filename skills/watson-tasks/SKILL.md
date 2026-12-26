@@ -1,6 +1,6 @@
 ---
 name: watson-tasks
-description: Keep a repo's TASKS.md and tasks/*.md up to date in Awadesh's task format (read by Watson). Use at the start of work in any repo, and whenever work is planned, started, finished, blocked or dropped, when Awadesh mentions a new task, or when a repo has no TASKS.md yet or keeps its todos in another format.
+description: Keep a repo's TASKS.md and tasks/*.md (work to be done: it has a status and gets finished) up to date in Awadesh's task format (read by Watson). Knowledge that stays true after the work (how things work, setup, decisions) is not a task; it belongs to watson-docs. Use at the start of work in any repo, and whenever work is planned, started, finished, blocked or dropped, when Awadesh mentions a new task, or when a repo has no TASKS.md yet or keeps its todos in another format.
 ---
 
 # Repo tasks (Watson format)
@@ -20,6 +20,43 @@ exact format, contain no IDs, and never lose tasks.
 - **No TASKS.md yet**: create one (see Setup). If the repo already tracks todos
   elsewhere (TODO.md, ROADMAP.md, a list in README), move them into this format
   and leave a one-line pointer to TASKS.md in the old place; don't drop any.
+
+## Docs or tasks?
+
+Two skills, two kinds of content, and they never overlap. `watson-tasks` is for
+**work to be done**: it has a status and one day it's finished. `watson-docs` is
+for **knowledge**: how things are and why, still true after the work is done.
+
+Ask two questions:
+- **Will this be finished one day?** Then it's a task.
+- **Will someone need to know or look this up after the work is done?** Then
+  it's a doc.
+
+If the answer to both is yes, it's both: the work goes in a task and the
+knowledge in a doc, each in its own place.
+
+| Situation | Task (`watson-tasks`) | Doc (`watson-docs`) |
+|---|---|---|
+| A feature to build | One task per piece of work, moved through the sections | A `spec` with what it must do (if it needs one), and later an `overview` / `reference` of how it works |
+| A bug | A task to fix it | Nothing, unless the cause teaches something (a `notes` doc, or a line in the relevant doc) |
+| A decision made with Awadesh | Follow-up work it creates | A `decision` record (or a "Why:" line in the relevant doc) |
+| Something done again and again (deploy, release, key rotation) | Never a recurring task | A `runbook` |
+| A one-off checklist (this launch, this migration) | Tasks (or one task with notes) | Nothing; a `runbook` only if it will be repeated |
+| A meeting or a client call | Its action items | What was learned or agreed that stays true (`notes`, `spec`, `decision`) |
+| Research or an investigation | A task while it's under way | The findings (`notes`) |
+| Waiting on someone | A task in Blocked (`blocked-by`) | Nothing |
+| An idea for later | A task in To do or Deferred | Nothing until it's worked out; then a `spec` |
+
+Rules that follow from this:
+- **Tasks don't hold knowledge.** The indented notes under a task are short
+  context for that task only (a few lines). Anything longer, or anything useful
+  after the task is done, goes in a doc, and the task's note points to it
+  (`- details: docs/billing.md`).
+- **Docs don't hold work.** No todo lists, open checkboxes or "next steps" in
+  docs. A spec may say what isn't built yet; the work itself is tasks.
+- **Finishing a task can mean updating a doc.** When the work changes how
+  something is set up, run, called or decided, update the doc in the same
+  change, before the task moves to To deploy or Done.
 
 ## Structure
 
@@ -84,7 +121,9 @@ this order; leave out empty ones:
   (`ios`, not `iOS-app` / `iphone`). Leave tags off when none fit.
 - No task IDs, numbers, ticket links or references to other systems in titles.
 - Indented bullets under a task are notes, not separate tasks. A piece of work
-  that needs its own status gets its own line.
+  that needs its own status gets its own line. Keep notes to a few lines of
+  context; longer material or anything useful after the task is done goes in a
+  doc (`watson-docs`), with a note pointing to it (`- details: docs/billing.md`).
 - Status change = move the line to the right section, in the same file.
 - Code finished but not yet deployed or released: move it to To deploy (not Done);
   move it to Done once it is live.
