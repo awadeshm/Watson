@@ -72,6 +72,7 @@ watson/
     templates/     base.html, _macros.html, one template per view
     tailwind.css   Tailwind v4 source (components: .surface .btn .input .chip ...)
     static/        app.css (built from tailwind.css, committed), app.js (vanilla: drag, forms)
+  core/docs.py     docs: pages per project (repo docs/ folders + pages written in Watson), search
   ai.py            claude -p wrapper: ask_json(prompt, schema), no tools
   mcp_server.py    remote MCP server (MCP SDK 2.x MCPServer): tools -> watson.core as me('mcp')
   service.py       always-on process: scheduler thread + FastAPI app (127.0.0.1:8766)
@@ -323,6 +324,45 @@ Unlink (project page → Repos & sheets → Unlink, `projects.unlink_source`): t
 is disabled (hidden, no syncs); its tasks that another enabled source also lists move
 to that source, the rest are deleted (tombstoned). Linking it again re-enables it.
 
+### Docs (`core/docs.py`, `sources/gitdocs.py`, migration 021)
+
+Pages per project, a very basic Notion. Two kinds, one `docs` table:
+- **From a repo** (`source_id` + `path`): the repo's `docs/` folder in the
+  `watson-docs` skill format (`dev-docs/` when the repo has `dev-docs/README.md`),
+  its root README.md (front page) and files the index lists under `include`.
+  Switched on per repo (`sources.config.docs`: project page → Repos & sheets →
+  Docs on/off, or `watson source docs <id> on|off`; piloted one repo at a time).
+  `gitdocs.sync` runs inside the git source's check() after the fetch, default
+  branch only, no AI: a hash of the files' blob ids (`state.docs_hash`) is the
+  cheap check, then only changed blobs are read. Frontmatter -> title, type,
+  summary, tags, status, updated (invalid YAML, e.g. an unquoted colon in a summary,
+  falls back to line-by-line `key: value`); the leading `# title` is dropped from
+  the body. Files gone from the repo leave Watson. Read-only in Watson.
+- **Written in Watson** (`source_id` NULL): created and edited by people (board,
+  MCP add_doc / update_doc), nestable (`parent_id`, any depth, same project),
+  versions in `doc_versions` (saves by one person within 10 min are one version;
+  restore), tombstone delete with subpages (`deleted_at`, Undo toast). A page in a
+  private Inbox project is private.
+- Visibility = the project's (`users.project_visible`). Search: FTS5 `docs_fts`
+  (title > summary / tags > body, prefix matching, outdated / superseded last).
+  Activity entity `doc`.
+- Board (`web/docs_routes.py`, `doc.html`, `docs.html`, `_docs.html`), Notion-like:
+  `/docs` follows the header project picker (the one filter; `/docs?project=<slug>`,
+  old `/docs/p/<slug>` redirects): recently edited cards, then each project's pages
+  and repo docs; New page goes where the picker points (project, company's general
+  project, else private). Sidebar: Search (quick search dialog, ⌘K anywhere,
+  `/api/docs/search`, scope or all projects) and a fold per project in scope with
+  its page tree (carets for subpages, + on hover adds a page inside; repo docs in
+  their own fold with folders). `/docs/<id>`: breadcrumb bar, "Edited …", ··· menu
+  (add a page inside, summary / tags / status / move, versions, delete); repo pages
+  show "Edit on GitHub". Pages written in Watson are edited in place: the title is
+  always editable; clicking the text (or E) swaps the rendered Markdown for its
+  source with a formatting toolbar, Esc / clicking away renders it again; autosave
+  (`[data-doc-page]` in app.js). Markdown: `web/markdown.py` (markdown-it-py; raw
+  HTML shown as text; relative links between a repo's pages open in Watson, images
+  come from the mirror via `/docs/<id>/file`).
+- MCP: search_docs, list_docs, get_doc, add_doc, update_doc.
+
 ### Assignee and Mine / All (migration 016)
 
 `tasks.assignee` (user-owned field; sources set it via `SourceItem.assignee`, None =
@@ -448,6 +488,7 @@ started, finished, blocked or dropped.
 `https://watson-mcp.awade.sh/mcp`, streamable HTTP (stateless, JSON responses),
 served by the Watson service. Tools: get_open_work, list_projects,
 get_project, list_companies, get_task, search_tasks, review_queue, plan_day, add_task,
+search_docs, list_docs, get_doc, add_doc, update_doc,
 update_task (incl. parent: file as a subtask), onboard_project, set_project_priority, approve_archive,
 resolve_review, sync_now, add_meeting_notes, new_meeting_ids, list_meetings,
 get_meeting. The claude.ai side (Project instructions, 8:00 overview, Claude
@@ -467,6 +508,12 @@ Auth (OAuth 2.1, `watson/core/oauth.py`):
   `WWW-Authenticate: Bearer resource_metadata=...`. Localhost needs no token.
 
 ## Board
+
+Layout: on desktop (lg+) a left sidebar (Notion-like) holds Search (⌘K), the navigation, the
+docs page tree on docs pages (`{% block sidebar %}`, scrolls on its own) and Settings;
+the top bar keeps the project picker, Mine / All and Sync. Below lg the top bar has
+the navigation (md) and phones the bottom tab bar (Today, Inbox, Tasks, Docs,
+Projects, Meetings).
 
 Views: Today (overdue / due or planned today / in progress / this week /
 blocked), Inbox (everything waiting for me, in two parts: **To decide** = the review queue

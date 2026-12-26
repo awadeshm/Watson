@@ -125,6 +125,10 @@ class GitAdapter(SourceAdapter):
         branch = source["config"].get("branch") or _git(
             "symbolic-ref", "--short", "HEAD", cwd=repo).strip()
         rev = _git("rev-parse", f"refs/heads/{branch}", cwd=repo).strip()
+        if source["config"].get("docs"):  # docs/ pages, whatever happens with tasks (own cheap check)
+            from watson.sources import gitdocs
+            gitdocs.sync(conn, source, repo, rev, branch, _git, force=force)
+            source = get_source(conn, source["id"])
         mode, files = self._task_files(repo, rev, source)
         if mode == "off":  # I said this repo's files aren't task lists: nothing to read
             update_source(conn, source["id"], state={**source["state"], "revision": rev, "branch": branch})

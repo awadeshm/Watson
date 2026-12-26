@@ -19,7 +19,8 @@ ACTIONS = {"create": "added", "update": "changed", "archive": "archived", "link"
            "resolve": "decided a review", "authorize": "connected", "revoke": "disconnected",
            "task_files_confirm": "confirmed task files", "task_files_reject": "rejected task files",
            "task_files_set": "set task files",
-           "share": "shared", "unshare": "unshared"}
+           "share": "shared", "unshare": "unshared", "docs_on": "turned docs on", "docs_off": "turned docs off",
+           "restore_version": "restored an older version of", "delete": "deleted", "restore": "restored"}
 
 
 def _local(ts: str) -> datetime:
@@ -90,6 +91,11 @@ def entries(conn: sqlite3.Connection, show_minor: bool = False, limit: int = 120
             row = conn.execute("SELECT title FROM meetings WHERE id = ?", (a["entity_id"],)).fetchone()
             e["title"], e["kind"], e["href"] = (row["title"] if row else "a meeting"), "meeting", f"/meetings/{a['entity_id']}"
             e["ref"] = ""
+        elif a["entity"] == "doc":
+            row = conn.execute("SELECT title, deleted_at FROM docs WHERE id = ?", (a["entity_id"],)).fetchone()
+            e["title"], e["kind"], e["ref"] = (row["title"] if row else "a page"), "page", ""
+            if row and not row["deleted_at"]:
+                e["href"] = f"/docs/{a['entity_id']}"
         elif a["entity"] == "oauth_client":
             e["title"] = (a["changes"] or {}).get("client") or "Claude"
             e["kind"] = "connector"

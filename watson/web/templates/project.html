@@ -10,6 +10,7 @@
       {% if project.url %}<a class="inline-flex items-center gap-1 text-indigo-600 hover:underline dark:text-indigo-400" href="{{ project.url }}" target="_blank" rel="noopener">{{ project.url.split('//')[1] }}{{ icon('external', 'size-3.5') }}</a>{% endif %}</div>
   </div>
   <span class="flex-1"></span>
+  <a class="btn" href="/docs?project={{ project.slug }}">{{ icon('doc', 'size-4') }}Docs{% if n_docs %} <span class="text-xs muted tabular-nums">{{ n_docs }}</span>{% endif %}</a>
   <a class="btn" href="/board?project={{ project.slug }}">Board</a>
   <a class="btn" href="/list?project={{ project.slug }}">List</a>
   {{ new_task_btn(project.slug) }}
@@ -44,6 +45,8 @@
             <a class="font-medium hover:text-indigo-600" href="{{ s.config.url if s.kind == 'gsheet' else 'https://' ~ s.locator }}" target="_blank" rel="noopener">{{ s.name }}</a>{% if s.kind == 'gsheet' %}<span class="chip">Sheet</span>{% endif %}
             {% if s.last_error %}<span class="chip chip-overdue" title="{{ s.last_error }}">Error</span>{% endif %}
             <span class="ml-auto text-xs muted">checked {{ s.last_run_at | ago or 'never' }}</span>
+            {% if s.kind == 'git' %}<button class="btn btn-ghost h-7 text-xs {{ 'text-emerald-700! dark:text-emerald-400!' if s.config.docs }}" data-post="/api/sources/{{ s.id }}/docs" data-body='{{ {"on": not s.config.docs} | tojson }}'
+              title="{{ 'Watson reads this repo\'s docs/ folder (watson-docs format) into Docs. Click to stop.' if s.config.docs else 'Read this repo\'s docs/ folder (watson-docs format) into Docs' }}">{{ icon('doc', 'size-3.5') }}Docs {{ 'on' if s.config.docs else 'off' }}</button>{% endif %}
             <button class="btn btn-ghost h-7 text-xs" data-post="/api/sources/{{ s.id }}/unlink" data-confirm="Tap again: unlink, delete tasks only it has" title="Stop reading this source; its tasks that no other source lists are deleted">Unlink</button>
           </div>
           {% set st = s.config.task_files_status %}

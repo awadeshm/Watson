@@ -154,6 +154,74 @@
   .who-watson { @apply font-semibold text-emerald-600 dark:text-emerald-400; }
   .who-other { @apply font-semibold text-amber-600 dark:text-amber-400; }
 
+  /* sidebar (desktop): navigation + the docs page tree */
+  .sidebar { @apply sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-zinc-200/70 bg-zinc-100/40 px-2 pb-3
+                     lg:flex dark:border-white/5 dark:bg-white/[.015]; }
+  .side-link { @apply flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-zinc-600 transition hover:bg-zinc-200/60 hover:text-zinc-900
+                      dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-100; }
+  .side-link.on { @apply bg-zinc-200/70 text-zinc-900 dark:bg-white/10 dark:text-white; }
+  .tree-head { @apply flex items-center gap-1.5 px-2.5 pt-3 pb-1 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase dark:text-zinc-400; }
+  .tree-head .tree-act { @apply ml-auto; }
+  /* Notion-like tree rows: --d = depth; ▸ caret for folds; + on hover */
+  .tnode > summary { @apply list-none; }
+  .tnode > summary::-webkit-details-marker { display: none; }
+  .tree-row { @apply relative flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md pr-1 text-[13.5px] text-zinc-600 select-none hover:bg-zinc-200/60
+                     dark:text-zinc-400 dark:hover:bg-white/5;
+              padding-left: calc(var(--d, 0) * 0.85rem + 0.25rem); }
+  .tree-row.on { @apply bg-zinc-200/80 font-medium text-zinc-900 dark:bg-white/10 dark:text-white; }
+  .tree-ico { @apply grid size-5 shrink-0 place-items-center rounded text-zinc-400 hover:bg-zinc-300/50 dark:hover:bg-white/10; }
+  .tree-caret svg { @apply transition-transform; }
+  .tnode[open] > summary .tree-caret svg { @apply rotate-90; }
+  .tree-label { @apply min-w-0 flex-1 truncate py-1 hover:text-zinc-900 dark:hover:text-white; }
+  .tree-count { @apply px-1 text-[11px] text-zinc-400; }
+  .tree-act { @apply grid size-5 shrink-0 cursor-pointer place-items-center rounded text-zinc-400 opacity-0 transition-opacity hover:bg-zinc-300/60 hover:text-zinc-700
+                     focus-visible:opacity-100 dark:hover:bg-white/10; }
+  .tree-row:hover .tree-act, .tree-head:hover .tree-act { @apply opacity-100; }
+  @media (hover: none) { .tree-act { @apply opacity-100; } }
+
+  /* docs */
+  .doc-list { @apply -mx-1 flex flex-col; }
+  .doc-row { @apply flex items-start gap-2.5 rounded-lg px-2 py-2 transition hover:bg-zinc-100 dark:hover:bg-white/5; }
+  .recent-card { @apply block w-40 shrink-0 overflow-hidden rounded-xl bg-white ring-1 ring-zinc-200/80 transition hover:shadow-md hover:ring-zinc-300
+                        dark:bg-zinc-900 dark:ring-white/10 dark:hover:ring-white/20; }
+  .recent-top { @apply flex h-12 items-end bg-zinc-100 px-3 pb-1 text-zinc-400 dark:bg-white/5; }
+  .crumb { @apply inline-flex max-w-56 items-center gap-1.5 truncate rounded-md px-1.5 py-0.5 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-white/5 dark:hover:text-white; }
+  .kbd { @apply rounded border border-zinc-200 bg-white px-1 font-sans text-[10px] font-medium text-zinc-400 dark:border-white/10 dark:bg-white/5; }
+  /* ··· menu: <details class="menu"><summary>…</summary><div class="menu-panel">…</div></details> */
+  .menu { @apply relative; }
+  .menu > summary { @apply list-none; }
+  .menu > summary::-webkit-details-marker { display: none; }
+  .menu-panel { @apply absolute right-0 z-40 mt-1 w-80 overflow-hidden rounded-xl bg-white text-sm shadow-xl ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-white/10; }
+  .menu-item { @apply flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left hover:bg-zinc-50 dark:hover:bg-white/5; }
+  /* quick search dialog */
+  .qs { @apply m-auto mt-[12vh] w-[min(640px,calc(100vw-2rem))] max-w-none bg-transparent p-0 text-inherit backdrop:bg-zinc-900/30 backdrop:backdrop-blur-[2px]; }
+  .qs-box { @apply overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-white/10; }
+  .qs-item { @apply flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-sm; }
+  .qs-item.on { @apply bg-zinc-100 dark:bg-white/10; }
+  .qs-snippet { @apply mt-0.5 line-clamp-2 block text-xs leading-snug text-zinc-600 dark:text-zinc-300; }
+  .qs-snippet mark { @apply rounded bg-amber-100 px-0.5 text-inherit dark:bg-amber-500/25; }
+  .doc-title { @apply text-[2rem] leading-tight font-bold tracking-tight text-balance sm:text-[2.4rem]; }
+  .doc-title-input { @apply mb-2 block w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-[2rem] leading-tight font-bold tracking-tight outline-none
+                            placeholder:text-zinc-300 sm:text-[2.4rem] dark:placeholder:text-zinc-700; }
+  .chip.doc-type-runbook { @apply bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300; }
+  .chip.doc-type-reference { @apply bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300; }
+  .chip.doc-type-spec { @apply bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300; }
+  .chip.doc-type-decision { @apply bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300; }
+  .chip.doc-type-guide { @apply bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300; }
+  .chip.doc-type-overview { @apply bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300; }
+
+  /* in-place editing: [data-doc-view] (rendered) <-> .doc-source (Markdown) */
+  .doc-view { @apply -mx-3 min-h-24 cursor-text rounded-lg px-3 py-1 transition hover:bg-zinc-100/60 dark:hover:bg-white/[.03]; }
+  .doc-placeholder { @apply text-zinc-400 dark:text-zinc-500; }
+  .doc-source { @apply -mx-3 block min-h-[50vh] w-[calc(100%+1.5rem)] resize-none overflow-hidden rounded-lg border-0 bg-white px-3 py-2 text-[15px] leading-[1.75] text-zinc-800
+                       ring-1 ring-zinc-200 outline-none focus:ring-2 focus:ring-indigo-400 dark:bg-zinc-900 dark:text-zinc-200 dark:ring-white/10;
+                font-family: var(--font-mono); font-size: 14px; tab-size: 2; }
+  .doc-toolbar { @apply sticky top-14 z-20 -mx-3 mb-2 flex flex-wrap items-center gap-0.5 rounded-lg bg-zinc-50/95 px-2 py-1 ring-1 ring-zinc-200/70 backdrop-blur
+                        dark:bg-zinc-950/90 dark:ring-white/10; }
+  .doc-toolbar[hidden] { display: none; }
+  .fmt-btn { @apply grid h-7 min-w-7 cursor-pointer place-items-center rounded-md px-1.5 text-xs text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900
+                    dark:text-zinc-300 dark:hover:bg-white/10; }
+
   /* toast (app.js) */
   .toast { @apply pointer-events-none fixed bottom-24 left-1/2 z-50 -translate-x-1/2 translate-y-2 rounded-full bg-zinc-900 px-4 py-2 text-sm font-medium text-white opacity-0 shadow-lg transition duration-200
                   md:bottom-8 dark:bg-white dark:text-zinc-900; }
@@ -161,4 +229,34 @@
   .toast.err { @apply bg-red-600 text-white; }
   .toast.has-undo.show { @apply pointer-events-auto flex items-center gap-3; }
   .toast-undo { @apply -my-1 rounded-full px-2 py-1 font-semibold text-indigo-300 hover:bg-white/10 dark:text-indigo-600 dark:hover:bg-zinc-900/10; }
+}
+
+/* Rendered Markdown on doc pages (and the editor preview). */
+@layer components {
+  .doc-prose { @apply text-[15.5px] leading-[1.75] text-zinc-800 dark:text-zinc-200; overflow-wrap: break-word; }
+  .doc-prose > * + * { @apply mt-4; }
+  .doc-prose h1 { @apply mt-10 text-2xl font-bold tracking-tight; }
+  .doc-prose h2 { @apply mt-10 border-b border-zinc-200/70 pb-1.5 text-xl font-semibold tracking-tight dark:border-white/10; }
+  .doc-prose h3 { @apply mt-7 text-[17px] font-semibold; }
+  .doc-prose h4 { @apply mt-6 font-semibold; }
+  .doc-prose :is(h1, h2, h3, h4) { scroll-margin-top: 5rem; }
+  .doc-prose > :first-child { @apply mt-0; }
+  .doc-prose a { @apply font-medium text-indigo-600 underline decoration-indigo-300 underline-offset-2 hover:decoration-indigo-600 dark:text-indigo-400 dark:decoration-indigo-500/50; }
+  .doc-prose strong { @apply font-semibold text-zinc-900 dark:text-white; }
+  .doc-prose ul { @apply list-disc pl-6; }
+  .doc-prose ol { @apply list-decimal pl-6; }
+  .doc-prose li + li, .doc-prose li > ul, .doc-prose li > ol { @apply mt-1; }
+  .doc-prose li::marker { @apply text-zinc-400; }
+  .doc-prose ul.contains-task-list { @apply list-none pl-1; }
+  .doc-prose .task-list-item-checkbox { @apply mr-1.5 size-3.5 translate-y-0.5 accent-emerald-600; }
+  .doc-prose blockquote { @apply border-l-[3px] border-zinc-300 pl-4 text-zinc-600 dark:border-zinc-600 dark:text-zinc-400; }
+  .doc-prose code { @apply rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-[0.86em] text-zinc-800 dark:bg-white/10 dark:text-zinc-200; }
+  .doc-prose pre { @apply overflow-x-auto rounded-xl bg-zinc-900 px-4 py-3.5 text-[13px] leading-relaxed text-zinc-100 ring-1 ring-zinc-900/5 dark:bg-black/40 dark:ring-white/10; }
+  .doc-prose pre code { @apply bg-transparent p-0 text-inherit; }
+  .doc-prose hr { @apply my-8 border-zinc-200 dark:border-white/10; }
+  .doc-prose img { @apply max-w-full rounded-lg ring-1 ring-zinc-200 dark:ring-white/10; }
+  .doc-prose .table-wrap { @apply overflow-x-auto rounded-xl ring-1 ring-zinc-200/80 dark:ring-white/10; }
+  .doc-prose table { @apply w-full border-collapse text-[14px] leading-snug; }
+  .doc-prose th { @apply bg-zinc-50 px-3 py-2 text-left font-semibold dark:bg-white/5; }
+  .doc-prose td { @apply border-t border-zinc-200/80 px-3 py-2 align-top dark:border-white/10; }
 }

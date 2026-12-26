@@ -65,6 +65,15 @@ Meeting notes
   create an email draft to the people I name (Gmail connector); I send it
   myself. Never send email on my behalf.
 
+Docs
+- Each project has pages (a basic Notion): its repo's docs/ folder (read-only:
+  the file in the repo is changed instead) and pages written in Watson.
+- "How do we deploy X", "what did we decide about Y": search_docs, then get_doc;
+  answer from the page and give its link.
+- "Write this down", "save these notes", "keep this decision": add_doc in the right
+  project (Inbox = private), or update_doc(append=...) on an existing page. Work
+  still to do goes in a task (add_task), not a page.
+
 Style
 - Be brief and concrete. No preamble, no recap of what I said.
 - If Watson reports a source error or failing sync, mention it once, plainly.

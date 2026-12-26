@@ -36,6 +36,8 @@ def recent(conn: sqlite3.Connection, entity: str | None = None, entity_id: int |
         sql += (f" AND NOT (entity = 'task' AND entity_id IN (SELECT t.id FROM tasks t JOIN projects p"
                 f"   ON p.id = t.project_id WHERE NOT {pv}))"
                 f" AND NOT (entity = 'project' AND entity_id IN (SELECT p.id FROM projects p WHERE NOT {pv}))"
+                f" AND NOT (entity = 'doc' AND entity_id IN (SELECT d.id FROM docs d JOIN projects p"
+                f"   ON p.id = d.project_id WHERE NOT {pv}))"
                 f" AND NOT (entity = 'source' AND entity_id IN (SELECT s.id FROM sources s JOIN projects p"
                 f"   ON p.id = s.project_id WHERE NOT {pv}))"
                 " AND NOT (entity = 'source' AND entity_id IN (SELECT id FROM sources"
@@ -46,7 +48,7 @@ def recent(conn: sqlite3.Connection, entity: str | None = None, entity_id: int |
                 "   LEFT JOIN tasks t ON t.id = r.task_id LEFT JOIN projects p ON p.id = COALESCE(t.project_id,"
                 "     (SELECT project_id FROM sources WHERE id = r.source_id))"
                 f"   WHERE (r.user IS NOT NULL AND r.user != ?) OR (p.id IS NOT NULL AND NOT {pv})))")
-        args += [*pargs, *pargs, *pargs, who, who, who, *pargs]
+        args += [*pargs, *pargs, *pargs, *pargs, who, who, who, *pargs]
         if not users.is_owner(who):  # people admin and others' connectors are the owner's business
             sql, args = sql + " AND NOT (entity IN ('user', 'oauth_client') AND COALESCE(user, '') != ?)", [*args, who]
     sql += " ORDER BY id DESC LIMIT ?"

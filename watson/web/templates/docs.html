@@ -1,0 +1,65 @@
+{% extends "base.html" %}{% from "_macros.html" import icon, project_mark %}{% from "_docs.html" import docs_sidebar, doc_row, type_chip, add_btn %}
+{% block title %}{{ (scope.name ~ ' docs') if scope else 'Docs' }}{% endblock %}
+{% block sidebar %}{{ docs_sidebar(docnav) }}{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-[860px] pt-4">
+  <div class="mb-8 flex flex-wrap items-end gap-3">
+    {% if project %}{{ project_mark(project.icon, project.key, 'size-11 rounded-xl text-xs') }}{% endif %}
+    <div class="min-w-0 flex-1">
+      <h1 class="doc-title text-[2rem]!">{{ ('Private pages' if project.is_inbox else project.name) if project else ((company.name ~ ' docs') if company else 'Docs') }}</h1>
+      <p class="mt-1 text-sm muted">{% if q %}Search results{% elif project and project.is_inbox %}Only you see these{% else %}Pages written in Watson and docs read from {{ 'its' if project else 'the' }} repos{% endif %}
+        · <button type="button" class="underline decoration-zinc-300 underline-offset-2 hover:text-zinc-900 dark:hover:text-white" data-quick-search>Search <kbd class="kbd">⌘K</kbd></button></p>
+    </div>
+    <button class="btn btn-primary" data-post="/api/docs" data-body='{{ {"project": docnav.new_target} | tojson }}' title="New page in {{ docnav.new_target_name }} (follows the project picked at the top)">{{ icon('plus', 'size-4') }}New page</button>
+  </div>
+
+  {% if q %}
+    <h2 class="section-title mt-0!">{{ results|length }} result{{ '' if results|length == 1 else 's' }} for “{{ q }}”{% if scope %} in {{ scope.name }}{% endif %}</h2>
+    <div class="doc-list">{% for d in results %}{{ doc_row(d, show_project=true, snippet=d.snippet) }}{% else %}<p class="px-3 py-6 text-center text-sm muted">Nothing matches. Try fewer or shorter words{% if scope %}, or pick All projects at the top{% endif %}.</p>{% endfor %}</div>
+  {% else %}
+    {% if recent %}
+    <h2 class="section-title mt-0!">{{ icon('clock', 'size-3.5 self-center') }}Recently edited</h2>
+    <div class="-mx-1 mb-8 flex snap-x gap-3 overflow-x-auto px-1 pb-2">
+      {% for d in recent %}
+      <a class="recent-card snap-start" href="/docs/{{ d.id }}">
+        <span class="recent-top">{{ icon('doc', 'size-6') }}</span>
+        <span class="block p-3">
+          <span class="line-clamp-2 text-sm font-medium leading-snug">{{ d.title }}</span>
+          <span class="mt-1.5 block truncate text-[11px] muted">{{ 'Private' if d.project_owner else d.project_name }} · {{ d.updated_on | relday if d.updated_on }}</span>
+        </span>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% for p in groups %}
+    <section class="mb-8">
+      <h2 class="mb-2 flex items-center gap-2 text-sm font-semibold">{{ project_mark(p.icon, p.key, 'size-5 rounded text-[8px]') }}
+        {% if project %}Pages{% else %}<a class="hover:underline" href="/docs?project={{ p.slug }}">{{ 'Private' if p.is_inbox else p.name }}</a>{% endif %}
+        <span class="font-normal muted">{{ p.n_docs }}</span></h2>
+      {% for g in p.tree %}
+        {% if g.kind == 'pages' %}
+        <div class="doc-list mb-3">{% for n in g['items'] %}{{ doc_row(n) }}{% endfor %}</div>
+        {% else %}
+        <div class="mt-4 mb-1 flex items-center gap-1.5 px-1 text-xs font-medium muted">{{ icon('code', 'size-3.5') }}{{ g.title }} · from the repo, read-only</div>
+        <div class="doc-list mb-3">
+          {% if g.front %}{{ doc_row(g.front) }}{% endif %}
+          {% for d in g['items'] %}{{ doc_row(d) }}{% endfor %}
+        </div>
+        {% for name, items in g.folders %}
+        <div class="mt-3 mb-1 px-1 text-xs font-medium muted">{{ name | folder_label(full=true) }}</div>
+        <div class="doc-list mb-3">{% for d in items %}{{ doc_row(d) }}{% endfor %}</div>
+        {% endfor %}
+        {% endif %}
+      {% endfor %}
+    </section>
+    {% else %}
+    <div class="empty py-12! text-sm!">
+      <p class="mb-2">No pages {{ 'here' if scope else '' }} yet.</p>
+      <p class="mb-4">Click <b>New page</b>, or switch on <b>Docs</b> for a repo on its project page (Repos &amp; sheets) to read its <code>docs/</code> folder.</p>
+    </div>
+    {% endfor %}
+    {% if no_docs and not project %}<p class="text-xs muted">No pages yet: {% for p in no_docs %}<a class="hover:underline" href="/docs?project={{ p.slug }}">{{ p.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+  {% endif %}
+</div>
+{% endblock %}

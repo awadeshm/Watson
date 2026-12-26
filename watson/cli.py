@@ -96,6 +96,9 @@ def main(argv: list[str] | None = None) -> int:
     s = ssub.add_parser("files", help="set a repo's task files (no TASKS.md)")
     s.add_argument("source_id", type=int)
     s.add_argument("paths", nargs="+")
+    s = ssub.add_parser("docs", help="read a repo's docs/ folder into Docs (on) or not (off)")
+    s.add_argument("source_id", type=int)
+    s.add_argument("state", choices=["on", "off"])
 
     s = sub.add_parser("runs", help="recent sync runs")
     s.add_argument("--limit", type=int, default=15)
@@ -179,6 +182,11 @@ def _run(conn, args) -> int:
                 print(f"{s['id']:>3} {s['kind']:<4} {s['locator']:<36} last ok {s['last_success_at'] or '-'}"
                       f"  {('ERROR ' + s['last_error']) if s['last_error'] else ''}")
                 print(f"      config {json.dumps(s['config'])}  state {json.dumps(s['state'])[:100]}")
+        elif args.sub == "docs":
+            from watson.core import docs
+            r = docs.set_source_docs(conn, ME, args.source_id, args.state == "on")
+            print(f"Docs of {r['source']}: {args.state}" + (f" ({r['removed']} pages removed)" if r["removed"] else "")
+                  + (" - read on the next sync (watson sync)" if args.state == "on" else ""))
         else:
             from watson.sources import registry
             src = projects.get_source(conn, args.source_id)

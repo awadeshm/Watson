@@ -10,9 +10,10 @@ task_files:
 
 ## In progress
 
-- [ ] Docs in Watson: per-project documentation from repo docs/ (default branch, read-only), Docs view, search, MCP search_docs / get_doc · priority: high · tags: docs
-  - Format: watson-docs skill (skills/watson-docs/SKILL.md); pilot repo 8apps/gws-addons, enabled per source, one repo at a time
-  - Later: manual pages (editor, history, nesting, private space), doc <-> task links, Drive docs, meeting minutes as docs
+- [ ] Docs in Watson: pilot on 8apps/gws-addons, then switch docs on for the next repos one at a time · priority: high · tags: docs
+  - Built: repo docs/ pages (default branch, read-only), pages written in Watson (editor with autosave, nesting, versions, private pages), search, sidebar layout, MCP search_docs / list_docs / get_doc / add_doc / update_doc
+- [ ] Docs: links between pages and tasks (a page mentioning a task ID shows on the task) · tags: docs
+- [ ] Docs: Google Drive docs and meeting minutes as pages · tags: docs
 
 ## To do
 

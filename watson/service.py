@@ -23,7 +23,7 @@ from watson.sources import calendar, emailtasks, meetings, projectmeta, sync, wh
 from starlette.routing import Route
 
 from watson import mcp_server
-from watson.web import auth, oauth, routes
+from watson.web import auth, docs_routes, oauth, routes
 
 log = logging.getLogger("watson.service")
 
@@ -126,6 +126,7 @@ app = FastAPI(title="Watson", lifespan=lifespan, docs_url=None, redoc_url=None, 
 app.middleware("http")(auth.board_guard)
 app.mount("/static", StaticFiles(directory=routes.HERE / "static"), name="static")
 app.include_router(routes.router)
+app.include_router(docs_routes.router)
 app.include_router(oauth.router)
 app.router.routes.append(Route("/mcp", endpoint=_mcp))
 

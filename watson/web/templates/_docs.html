@@ -1,0 +1,94 @@
+{# Docs: Notion-like sidebar tree, page rows and chips. #}
+{% from "_macros.html" import icon, project_mark %}
+
+{% macro type_chip(d) -%}
+{% if d.type and d.type != 'index' %}<span class="chip doc-type-{{ d.type }}">{{ DOC_TYPES[d.type] }}</span>{% endif %}
+{%- if d.status in ('outdated', 'superseded', 'draft') %} <span class="chip {{ 'chip-warn' if d.status != 'draft' }}">{{ d.status | capitalize }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro add_btn(body, title) -%}
+<button type="button" class="tree-act" data-post="/api/docs" data-body='{{ body | tojson }}' title="{{ title }}" aria-label="{{ title }}">{{ icon('plus', 'size-3.5') }}</button>
+{%- endmacro %}
+
+{# One row: caret (when it has children) or page icon, title, hover actions. #}
+{% macro row(d, nav, caret=false, add=none, label=none, muted=false) -%}
+<span class="tree-ico">{% if caret %}<span class="tree-caret">{{ icon('chevron', 'size-3') }}</span>{% else %}{{ icon('doc', 'size-3.5') }}{% endif %}</span>
+<a class="tree-label {{ 'opacity-60' if muted }}" href="/docs/{{ d.id }}" title="{{ d.summary or d.title }}">{{ label or d.title }}</a>
+{% if add %}{{ add_btn(add, 'Add a page inside') }}{% endif %}
+{%- endmacro %}
+
+{# Pages written in Watson, nested any depth; the caret opens subpages. #}
+{% macro page_nodes(nodes, nav, depth=0) -%}
+{% for n in nodes %}
+{% if n.children %}
+<details class="tnode" {{ 'open' if n.id in nav.open_ids }}>
+  <summary class="tree-row {{ 'on' if n.id == nav.doc_id }}" style="--d: {{ depth }}">{{ row(n, nav, caret=true, add={'parent': n.id}) }}</summary>
+  {{ page_nodes(n.children, nav, depth + 1) }}
+</details>
+{% else %}
+<div class="tree-row {{ 'on' if n.id == nav.doc_id }}" style="--d: {{ depth }}">{{ row(n, nav, add={'parent': n.id}) }}</div>
+{% endif %}
+{% endfor %}
+{%- endmacro %}
+
+{# A repo's pages (read-only): README, top docs, then folders. #}
+{% macro repo_group(g, nav, depth, open) -%}
+{% set ns = namespace(ids=([g.front.id] if g.front else []) + (g['items'] | map(attribute='id') | list)) %}
+{% for name, items in g.folders %}{% set ns.ids = ns.ids + (items | map(attribute='id') | list) %}{% endfor %}
+<details class="tnode" {{ 'open' if open or nav.doc_id in ns.ids }}>
+  <summary class="tree-row" style="--d: {{ depth }}" title="{{ g.title }}: read from the repo's docs/ folder (change the files in the repo)">
+    <span class="tree-ico"><span class="tree-caret">{{ icon('chevron', 'size-3') }}</span></span>
+    <span class="tree-label flex items-center gap-1.5">{{ icon('code', 'size-3.5 shrink-0 text-zinc-400') }}<span class="truncate">{{ g.title.split('/')[-1] }}</span></span>
+  </summary>
+  {% if g.front %}<div class="tree-row {{ 'on' if g.front.id == nav.doc_id }}" style="--d: {{ depth + 1 }}">{{ row(g.front, nav, label='README') }}</div>{% endif %}
+  {% for d in g['items'] %}<div class="tree-row {{ 'on' if d.id == nav.doc_id }}" style="--d: {{ depth + 1 }}">{{ row(d, nav, muted=d.status in ('outdated', 'superseded')) }}</div>{% endfor %}
+  {% for name, items in g.folders %}
+  <details class="tnode" {{ 'open' if nav.doc_id in (items | map(attribute='id') | list) }}>
+    <summary class="tree-row" style="--d: {{ depth + 1 }}"><span class="tree-ico"><span class="tree-caret">{{ icon('chevron', 'size-3') }}</span></span>
+      <span class="tree-label">{{ name | folder_label }}</span><span class="tree-count">{{ items|length }}</span></summary>
+    {% for d in items %}<div class="tree-row {{ 'on' if d.id == nav.doc_id }}" style="--d: {{ depth + 2 }}">{{ row(d, nav, muted=d.status in ('outdated', 'superseded')) }}</div>{% endfor %}
+  </details>
+  {% endfor %}
+</details>
+{%- endmacro %}
+
+{# A project's groups (docs.tree): its pages, then each repo. #}
+{% macro project_tree(groups, nav, depth=0) -%}
+{% set only_repo = groups|length == 1 and groups[0].kind == 'repo' %}
+{% for g in groups %}
+  {% if g.kind == 'pages' %}{{ page_nodes(g['items'], nav, depth) }}
+  {% else %}{{ repo_group(g, nav, depth, only_repo) }}{% endif %}
+{% endfor %}
+{%- endmacro %}
+
+{# The docs part of the sidebar: one fold per project in the header picker's scope. #}
+{% macro docs_sidebar(nav) -%}
+<div class="mt-3 pb-2">
+  <div class="tree-head">Docs{{ add_btn({'project': nav.new_target}, 'New page in ' ~ nav.new_target_name) }}</div>
+  {% for p in nav.projects %}
+  <details class="tnode" {{ 'open' if p.open }}>
+    <summary class="tree-row font-medium {{ 'on' if p.id == nav.project_id and not nav.doc_id }}" style="--d: 0">
+      <span class="tree-ico"><span class="tree-caret">{{ icon('chevron', 'size-3') }}</span></span>
+      <a class="tree-label flex items-center gap-1.5" href="/docs?project={{ p.slug }}">{{ project_mark(p.icon, p.key, 'size-4 rounded text-[7px]') }}<span class="truncate">{{ 'Private' if p.is_inbox else p.name }}</span></a>
+      {{ add_btn({'project': p.slug}, 'New page in ' ~ ('your private pages' if p.is_inbox else p.name)) }}
+    </summary>
+    {{ project_tree(p.tree, nav, 1) }}
+  </details>
+  {% else %}
+  <p class="px-2.5 py-1 text-xs muted">No pages here yet.</p>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{# A page as a list row (docs home, subpages, search results). #}
+{% macro doc_row(d, show_project=false, snippet=none) -%}
+<a class="doc-row {{ 'opacity-60' if d.status in ('outdated', 'superseded') }}" href="/docs/{{ d.id }}">
+  <span class="mt-0.5 text-zinc-400">{{ icon('doc', 'size-4') }}</span>
+  <span class="min-w-0 flex-1">
+    <span class="flex flex-wrap items-center gap-x-2 gap-y-0.5"><span class="font-medium">{{ d.title }}</span>{{ type_chip(d) }}</span>
+    {% if snippet %}<span class="mt-0.5 block line-clamp-2 text-[13px] leading-snug text-zinc-600 dark:text-zinc-300 [&_mark]:rounded [&_mark]:bg-amber-100 [&_mark]:px-0.5 [&_mark]:text-inherit dark:[&_mark]:bg-amber-500/25">{{ snippet | snippet | safe }}</span>
+    {% elif d.summary %}<span class="mt-0.5 block truncate text-[13px] muted">{{ d.summary }}</span>{% endif %}
+  </span>
+  <span class="hidden shrink-0 text-right text-xs muted sm:block">{% if show_project %}{{ 'Private' if d.project_owner else d.project_name }}<br>{% endif %}{{ d.updated_on | relday if d.updated_on }}</span>
+</a>
+{%- endmacro %}

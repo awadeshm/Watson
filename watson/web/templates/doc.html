@@ -1,0 +1,90 @@
+{% extends "base.html" %}{% from "_macros.html" import icon, project_mark, who %}{% from "_docs.html" import docs_sidebar, doc_row, type_chip %}
+{% block title %}{{ doc.title }}{% endblock %}
+{% block sidebar %}{{ docs_sidebar(docnav) }}{% endblock %}
+{% block content %}
+{% set host = 'GitLab' if doc.url and '/-/blob/' in doc.url else 'GitHub' %}
+{# Notion-like page bar: where the page is, when it was edited, its menu #}
+<div class="-mt-1 mb-6 flex min-h-9 flex-wrap items-center gap-x-1 gap-y-1 text-sm">
+  <nav class="flex min-w-0 flex-1 flex-wrap items-center gap-1 muted" aria-label="Breadcrumbs">
+    <a class="crumb" href="/docs?project={{ doc.project_slug }}">{{ project_mark(doc.project_icon, doc.project_key, 'size-4 rounded text-[7px]') }}{{ 'Private' if doc.project_owner else doc.project_name }}</a>
+    {% if not doc.editable %}<span class="text-zinc-300 dark:text-zinc-600">/</span><span class="crumb">{{ icon('code', 'size-3.5') }}{{ doc.source_name.split('/')[-1] }}</span>{% endif %}
+    {% for p in doc.parents %}<span class="text-zinc-300 dark:text-zinc-600">/</span><a class="crumb" href="/docs/{{ p.id }}">{{ p.title }}</a>{% endfor %}
+    <span class="text-zinc-300 dark:text-zinc-600">/</span><span class="crumb text-zinc-900! dark:text-white!" data-crumb-title>{{ doc.title }}</span>
+  </nav>
+  <span class="px-1 text-xs muted" data-save-state>{% if doc.editable %}Edited {{ doc.updated_on | relday }}{% if author %} by {{ author }}{% endif %}{% elif doc.updated_on %}Updated {{ doc.updated_on | relday }}{% endif %}</span>
+  {% if doc.editable %}
+  <details class="menu">
+    <summary class="btn btn-ghost size-8 px-0" title="Page settings, versions, delete" aria-label="Page menu">···</summary>
+    <div class="menu-panel">
+      <button class="menu-item" data-post="/api/docs" data-body='{{ {"parent": doc.id} | tojson }}'>{{ icon('plus', 'size-4') }}Add a page inside</button>
+      <form class="space-y-2.5 border-t border-zinc-100 p-3 dark:border-white/5" data-edit data-endpoint="/api/docs/{{ doc.id }}">
+        <div><label class="field-label">Summary (lists and search)</label><input class="input h-8!" name="summary" value="{{ doc.summary }}" maxlength="300"></div>
+        <div><label class="field-label">Tags</label><input class="input h-8!" name="tags" value="{{ doc.tags | join(', ') }}" placeholder="deploy, ios"></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="field-label">Status</label><select class="input h-8!" name="status">{% for s in ['current', 'draft', 'outdated'] %}<option value="{{ s }}" {{ 'selected' if s == doc.status }}>{{ s | capitalize }}</option>{% endfor %}</select></div>
+          <div><label class="field-label">Move to</label><select class="input h-8!" name="project">{% for p in pickable %}<option value="{{ p.slug }}" {{ 'selected' if p.id == doc.project_id }}>{{ 'Private' if p.is_inbox else p.name }}</option>{% endfor %}</select></div>
+        </div>
+        <button class="btn btn-primary h-8 w-full" type="submit">Save</button>
+      </form>
+      {% if versions|length > 1 %}
+      <div class="border-t border-zinc-100 p-1.5 dark:border-white/5">
+        <div class="px-2 py-1 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase">Versions</div>
+        {% for v in versions[:8] %}<div class="flex items-center gap-2 rounded-lg px-2 py-1 text-xs">
+          <span class="min-w-0 flex-1 truncate">{{ v.at | ago }} · {{ user_names.get(v.user, (v.user or '').split('@')[0]) }}</span>
+          {% if loop.first %}<span class="muted">current</span>{% else %}<button class="font-medium text-indigo-600 hover:underline dark:text-indigo-400" data-post="/api/docs/{{ doc.id }}/versions/{{ v.id }}/restore" data-confirm="Restore?">Restore</button>{% endif %}
+        </div>{% endfor %}
+      </div>
+      {% endif %}
+      <button class="menu-item border-t border-zinc-100 text-red-600! dark:border-white/5" data-post="/api/docs/{{ doc.id }}/delete" data-confirm="Click again to delete{{ ' with its subpages' if doc.children }}">{{ icon('trash', 'size-4') }}Delete</button>
+    </div>
+  </details>
+  {% elif doc.url %}
+  <a class="btn btn-ghost h-8 text-sm" href="{{ doc.url }}" target="_blank" rel="noopener" title="This page comes from the repo: change the file there">{{ icon('pencil', 'size-4') }}Edit on {{ host }}</a>
+  {% endif %}
+</div>
+
+<div class="mx-auto flex max-w-[1100px] gap-12">
+<article class="mx-auto w-full max-w-[720px] min-w-0 pb-24">
+  {% if doc.editable %}
+  <div data-doc-page data-doc="{{ doc.id }}" {% if editing %}data-start-editing{% endif %}>
+    <textarea class="doc-title-input" name="title" rows="1" placeholder="Untitled" aria-label="Title" spellcheck="true">{{ '' if doc.title == 'Untitled' else doc.title }}</textarea>
+    <div class="mb-6 flex flex-wrap items-center gap-1.5 text-sm muted">{{ type_chip(doc) }}{% for t in doc.tags %}<span class="chip chip-tag">#{{ t }}</span>{% endfor %}</div>
+    <div class="doc-toolbar" data-doc-toolbar hidden role="toolbar" aria-label="Formatting">
+      {% for cmd, label, tip in [('h2', 'H2', 'Heading'), ('h3', 'H3', 'Subheading'), ('bold', 'B', 'Bold (⌘B)'), ('italic', 'I', 'Italic (⌘I)'), ('code', '</>', 'Code'), ('link', 'Link', 'Link (⌘K)'), ('ul', '• List', 'Bulleted list'), ('ol', '1. List', 'Numbered list'), ('todo', '☐ To-do', 'Checklist'), ('quote', '❝', 'Quote'), ('table', 'Table', 'Table')] %}
+      <button type="button" class="fmt-btn {{ 'font-bold' if cmd == 'bold' }} {{ 'italic' if cmd == 'italic' }}" data-fmt="{{ cmd }}" title="{{ tip }}" tabindex="-1">{{ label }}</button>
+      {% endfor %}
+      <span class="ml-auto hidden px-1 text-[11px] muted sm:block">Markdown · Esc to finish</span>
+    </div>
+    <div class="doc-prose doc-view" data-doc-view title="Click to edit">{% if doc.body.strip() %}{{ html | safe }}{% else %}<p class="doc-placeholder">Click here and start writing. Markdown works: # heading, - list, - [ ] to-do, **bold**.</p>{% endif %}</div>
+    <textarea class="doc-source" name="body" hidden aria-label="Page text" spellcheck="true">{{ doc.body }}</textarea>
+  </div>
+  {% else %}
+  <h1 class="doc-title">{{ doc.title }}</h1>
+  <div class="mt-3 mb-6 flex flex-wrap items-center gap-1.5 text-sm muted">{{ type_chip(doc) }}{% for t in doc.tags %}<span class="chip chip-tag">#{{ t }}</span>{% endfor %}<span class="font-mono text-xs">{{ doc.path }}</span></div>
+  {% if doc.status in ('outdated', 'superseded') %}<div class="mb-6 rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/20">This page is marked <b>{{ doc.status }}</b>: it may no longer be true.</div>{% endif %}
+  {% if doc.summary %}<p class="mb-6 text-[17px] leading-relaxed text-zinc-600 dark:text-zinc-300">{{ doc.summary }}</p>{% endif %}
+  <div class="doc-prose">{{ html | safe }}</div>
+  {% endif %}
+
+  {% if doc.children %}
+  <div class="mt-10 doc-list">{% for c in doc.children %}{{ doc_row(c) }}{% endfor %}</div>
+  {% endif %}
+  {% if log %}
+  <details class="fold mt-12"><summary>History <span class="fold-meta">· {{ log|length }} changes</span></summary>
+    <ul class="fold-body surface">{% for a in log %}<li class="log-item">{{ who(a, viewer, user_names, owner_email) }} {{ a.action | replace('_', ' ') }} <span class="text-xs muted">· {{ a.at | ago }}</span></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+</article>
+
+{% if outline|length > 1 %}
+<aside class="hidden w-52 shrink-0 xl:block" data-outline>
+  <div class="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto">
+    <div class="mb-2 text-xs font-semibold tracking-wider text-zinc-500 uppercase">On this page</div>
+    <nav class="space-y-0.5 border-l border-zinc-200 text-[13px] dark:border-white/10">
+      {% for h in outline %}<a class="-ml-px block border-l border-transparent py-0.5 text-zinc-500 hover:border-zinc-400 hover:text-zinc-900 dark:hover:text-white {{ 'pl-6' if h.level == 3 else 'pl-3' }}" href="#{{ h.id }}">{{ h.text }}</a>{% endfor %}
+    </nav>
+  </div>
+</aside>
+{% endif %}
+</div>
+{% endblock %}

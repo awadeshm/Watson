@@ -12,8 +12,8 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 
-from watson import db
-from watson.core import WatsonError, agenda, projects, reviews, tasks
+from watson import config, db
+from watson.core import WatsonError, agenda, docs, projects, reviews, tasks
 from watson.model import PRIORITIES, PROJECT_TYPES, STATUSES, me
 from watson.sources import meetings, sync
 
@@ -40,7 +40,13 @@ meeting notes, and tasks people add by hand.
   Tasks that disappear from their repo wait in the review queue: mark done,
   keep open or archive, only after the user says which (resolve_review /
   approve_archive). Marking such a task done with update_task also clears it.
-- Start with get_open_work for "what's on my plate"; use plan_day for a day plan."""
+- Start with get_open_work for "what's on my plate"; use plan_day for a day plan.
+- Docs: each project also has pages (a basic Notion). Pages from a repo's docs/
+  folder are read-only (change the file in the repo); pages written in Watson can be
+  added and edited (add_doc / update_doc). Look things up with search_docs, then
+  get_doc for the full text; cite the page link. When the user asks to write
+  something down, save notes or keep a decision, use add_doc (or update_doc with
+  append), in the right project ("Inbox" = private to them). Work to do is a task, not a doc."""
 
 server = MCPServer("Watson", instructions=INSTRUCTIONS, version="1.0")
 
@@ -539,6 +545,78 @@ def get_meeting(meeting_id: int) -> dict:
     what they ask) and draft the email for them to send; never send it yourself."""
     with _conn() as conn:
         return _meeting(_call(meetings.get_meeting, conn, meeting_id), detail=True)
+
+
+# -- docs --------------------------------------------------------------------
+
+def _doc(d: dict, body: bool = False) -> dict:
+    out = {"id": d["id"], "title": d["title"], "project": "Private (Inbox)" if d.get("project_owner") else d["project_name"],
+           "link": f"{config.BOARD_URL}/docs/{d['id']}", "editable": d["editable"]}
+    if not d["editable"]:
+        out.update(repo=d["source_name"], path=d["path"], file=d["url"])
+    for k in ("type", "summary", "status", "updated_on"):
+        if d.get(k) and not (k == "status" and d[k] == "current"):
+            out[k] = d[k]
+    if d.get("tags"):
+        out["tags"] = d["tags"]
+    if d.get("snippet"):
+        out["snippet"] = d["snippet"].replace("[[", "").replace("]]", "")
+    if body:
+        out["body"] = d["body"]
+        if d.get("parents"):
+            out["parents"] = [p["title"] for p in d["parents"]]
+        if d.get("children"):
+            out["subpages"] = [{"id": c["id"], "title": c["title"]} for c in d["children"]]
+    return out
+
+
+@server.tool(annotations=READ)
+def search_docs(query: str, project: str | None = None) -> list[dict]:
+    """Search docs (pages per project: repo docs/ folders and pages written in Watson)
+    by words in the title, summary, tags or text; prefixes count ("depl" finds deploy).
+    Optionally within a project or company (name or key). Best matches first, each
+    with a snippet; use get_doc for the full page."""
+    with _conn() as conn:
+        return [_doc(d) for d in docs.search(conn, query, project=_scope_ids(conn, project), limit=20)]
+
+
+@server.tool(annotations=READ)
+def list_docs(project: str) -> list[dict]:
+    """Every page of a project or company (name or key): title, type, summary, repo path
+    for repo pages. No page text; use get_doc for that."""
+    with _conn() as conn:
+        return [_doc(d) for d in docs.list_docs(conn, _scope_ids(conn, project))]
+
+
+@server.tool(annotations=READ)
+def get_doc(doc: str) -> dict:
+    """One page by id (e.g. "12") or its Watson link: full Markdown text, type, tags,
+    where it comes from (repo file, or written in Watson: `editable`), its parent pages
+    and subpages."""
+    with _conn() as conn:
+        return _doc(_call(docs.get_doc, conn, doc), body=True)
+
+
+@server.tool(annotations=WRITE)
+def add_doc(title: str, body: str = "", project: str | None = None, parent: str | None = None,
+            tags: list[str] | None = None) -> dict:
+    """Write a new page in Watson (Markdown). project: name or key ("Inbox" or none =
+    private to the user); parent: a page id to nest it under (it then lives in that
+    page's project). Returns the page with its link."""
+    with _conn() as conn:
+        return _doc(_call(docs.create_doc, conn, ME, project, title, body, parent=parent, tags=tags))
+
+
+@server.tool(annotations=WRITE)
+def update_doc(doc: str, title: str | None = None, body: str | None = None, append: str | None = None,
+               tags: list[str] | None = None, status: str | None = None, project: str | None = None) -> dict:
+    """Change a page written in Watson (repo pages are read-only: say which file to
+    change instead). body replaces the whole text; append adds a paragraph at the end
+    (prefer it for adding notes). status: current, draft or outdated. project: move the
+    page (and its subpages) to another project."""
+    with _conn() as conn:
+        return _doc(_call(docs.update_doc, conn, ME, doc, title=title, body=body, append=append, tags=tags,
+                          status=status, project=project))
 
 
 def http_app():

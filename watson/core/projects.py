@@ -306,6 +306,8 @@ def unlink_source(conn: sqlite3.Connection, actor: Actor, source_id: int) -> dic
         else:
             tasks.delete_task(conn, actor, r["id"])
             deleted += 1
+    from watson.core import docs
+    docs.remove_source_docs(conn, source_id)
     with transaction(conn):
         conn.execute("UPDATE sources SET enabled = 0 WHERE id = ?", (source_id,))
         conn.execute("UPDATE reviews SET status = 'resolved', resolution = 'unlinked', resolved_at = ?"

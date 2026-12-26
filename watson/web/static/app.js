@@ -209,7 +209,9 @@ function setupCreateForm(form) {
     btn.disabled = true;
     try {
       const r = await api(form.dataset.endpoint, body);
-      location.href = form.dataset.redirect.replace("{ref}", r.ref || "").replace("{slug}", r.slug || "");
+      location.href = form.dataset.redirect
+        ? form.dataset.redirect.replace("{ref}", r.ref || "").replace("{slug}", r.slug || "")
+        : r.redirect || location.href;
     } catch (err) {
       toast(err.message, true);
       btn.disabled = false;
@@ -593,4 +595,254 @@ document.addEventListener("keydown", e => {
   }
   input.value = "";
   syncAssignees(box);
+});
+
+// -- Docs: pages edited in place (Notion-like) --------------------------------
+// [data-doc-page data-doc=id]: textarea[name=title] (always editable), [data-doc-view] (rendered
+// Markdown; click to edit), textarea[name=body] (the Markdown, shown while editing), [data-doc-toolbar].
+// Saves as you type; Esc or clicking elsewhere shows the rendered page again.
+
+function autosize(el) { el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; }
+
+function setupDocPage(root) {
+  const id = root.dataset.doc;
+  const title = root.querySelector("[name=title]");
+  const body = root.querySelector("[name=body]");
+  const view = root.querySelector("[data-doc-view]");
+  const bar = root.querySelector("[data-doc-toolbar]");
+  const state = document.querySelector("[data-save-state]");
+  const crumb = document.querySelector("[data-crumb-title]");
+  let last = { title: title.value, body: body.value };
+  let timer = null, inflight = null, editing = false;
+
+  const pending = () => title.value !== last.title || body.value !== last.body;
+  const show = text => { if (state) state.textContent = text; };
+
+  async function save() {
+    clearTimeout(timer);
+    if (inflight) await inflight;
+    const now = { title: title.value, body: body.value };
+    const changes = {};
+    for (const k of ["title", "body"]) if (now[k] !== last[k]) changes[k] = now[k];
+    if (!Object.keys(changes).length) return;
+    show("Saving…");
+    inflight = api(`/api/docs/${id}`, changes)
+      .then(() => { last = now; show(pending() ? "Editing…" : "Saved"); })
+      .catch(err => { show("Not saved"); toast(err.message, true); })
+      .finally(() => { inflight = null; });
+    await inflight;
+  }
+  function changed() {
+    show("Editing…");
+    clearTimeout(timer);
+    timer = setTimeout(save, 800);
+  }
+
+  async function render() {
+    if (!body.value.trim()) {
+      view.innerHTML = '<p class="doc-placeholder">Click here and start writing. Markdown works: # heading, - list, - [ ] to-do, **bold**.</p>';
+      return;
+    }
+    try { view.innerHTML = (await api("/api/docs/preview", { body: body.value, doc: id })).html; } catch (_) {}
+  }
+
+  function startEditing(caretAtEnd = true) {
+    if (editing) return;
+    editing = true;
+    view.hidden = true;
+    body.hidden = false;
+    bar.hidden = false;
+    autosize(body);
+    body.focus();
+    if (caretAtEnd) body.setSelectionRange(body.value.length, body.value.length);
+  }
+  async function stopEditing() {
+    if (!editing) return;
+    editing = false;
+    body.hidden = true;
+    bar.hidden = true;
+    view.hidden = false;
+    await Promise.all([save(), render()]);
+  }
+
+  // Formatting: wrap the selection, or prefix the selected lines.
+  function wrap(before, after = before, placeholder = "text") {
+    const { selectionStart: a, selectionEnd: b, value } = body;
+    const sel = value.slice(a, b) || placeholder;
+    body.setRangeText(before + sel + after, a, b, "end");
+    body.setSelectionRange(a + before.length, a + before.length + sel.length);
+  }
+  function prefix(make) {
+    const { selectionStart: a, selectionEnd: b, value } = body;
+    const start = value.lastIndexOf("\n", a - 1) + 1;
+    const endIdx = value.indexOf("\n", b);
+    const end = endIdx === -1 ? value.length : endIdx;
+    const lines = value.slice(start, end).split("\n").map((l, i) => make(l, i));
+    body.setRangeText(lines.join("\n"), start, end, "end");
+  }
+  const strip = l => l.replace(/^(\s*)([-*]( \[[ x]\])?|\d+\.|>)\s+/, "$1");
+  const FMT = {
+    h2: () => prefix(l => "## " + l.replace(/^#+\s*/, "")),
+    h3: () => prefix(l => "### " + l.replace(/^#+\s*/, "")),
+    bold: () => wrap("**"),
+    italic: () => wrap("_"),
+    code: () => body.value.slice(body.selectionStart, body.selectionEnd).includes("\n")
+      ? wrap("```\n", "\n```", "code") : wrap("`", "`", "code"),
+    link: () => {
+      const a = body.selectionStart, b = body.selectionEnd, sel = body.value.slice(a, b) || "link";
+      body.setRangeText(`[${sel}](https://)`, a, b, "end");
+      body.setSelectionRange(a + sel.length + 3, a + sel.length + 11);
+    },
+    ul: () => prefix(l => "- " + strip(l)),
+    ol: () => prefix((l, i) => `${i + 1}. ` + strip(l)),
+    todo: () => prefix(l => "- [ ] " + strip(l)),
+    quote: () => prefix(l => "> " + strip(l)),
+    table: () => wrap("\n| Column | Column |\n|---|---|\n| ", " | |\n", "Cell"),
+  };
+  bar.addEventListener("mousedown", e => e.preventDefault());  // keep the text focused
+  bar.querySelectorAll("[data-fmt]").forEach(btn => btn.addEventListener("click", () => {
+    FMT[btn.dataset.fmt]();
+    autosize(body);
+    changed();
+  }));
+
+  body.addEventListener("keydown", e => {
+    const mod = e.metaKey || e.ctrlKey;
+    if (e.key === "Escape") { e.preventDefault(); body.blur(); return; }
+    if (mod && e.key === "s") { e.preventDefault(); save(); return; }
+    if (mod && ["b", "i", "k"].includes(e.key)) {
+      e.preventDefault();
+      ({ b: FMT.bold, i: FMT.italic, k: FMT.link })[e.key]();
+      changed();
+      return;
+    }
+    if (e.key === "Tab") {  // indent / outdent
+      e.preventDefault();
+      prefix(l => e.shiftKey ? l.replace(/^ {1,2}/, "") : "  " + l);
+      changed();
+      return;
+    }
+    if (e.key === "Enter" && !e.shiftKey && !mod) {  // continue a list; an empty item ends it
+      const { selectionStart: a, value } = body;
+      const lineStart = value.lastIndexOf("\n", a - 1) + 1;
+      const line = value.slice(lineStart, a);
+      const m = line.match(/^(\s*)([-*] \[[ x]\] |[-*] |(\d+)\. |> )/);
+      if (!m) return;
+      e.preventDefault();
+      if (line.trim() === m[2].trim()) body.setRangeText("", lineStart, a, "end");
+      else body.setRangeText("\n" + m[1] + (m[3] ? `${Number(m[3]) + 1}. ` : m[2].replace("[x]", "[ ]")), a, body.selectionEnd, "end");
+      autosize(body);
+      changed();
+    }
+  });
+  body.addEventListener("input", () => { autosize(body); changed(); });
+  body.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== body) stopEditing(); }, 120));
+
+  title.addEventListener("input", () => {
+    autosize(title);
+    if (crumb) crumb.textContent = title.value || "Untitled";
+    changed();
+  });
+  title.addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); startEditing(false); body.setSelectionRange(0, 0); }
+    if ((e.metaKey || e.ctrlKey) && e.key === "s") { e.preventDefault(); save(); }
+  });
+  title.addEventListener("blur", save);
+
+  view.addEventListener("click", e => {
+    if (e.target.closest("a, input")) return;  // links and checkboxes keep working
+    if (window.getSelection().toString()) return;  // selecting text to copy
+    startEditing();
+  });
+
+  // Leaving with unsaved text: send it on the way out.
+  window.addEventListener("pagehide", () => {
+    if (!pending()) return;
+    const changes = {};
+    if (title.value !== last.title) changes.title = title.value;
+    if (body.value !== last.body) changes.body = body.value;
+    fetch(`/api/docs/${id}`, { method: "POST", keepalive: true, body: JSON.stringify(changes),
+                               headers: { "Content-Type": "application/json", "X-Watson": "1" } });
+  });
+
+  autosize(title);
+  if (root.hasAttribute("data-start-editing")) {
+    if (!title.value) title.focus(); else startEditing();
+    history.replaceState(null, "", location.pathname);
+  }
+  document.addEventListener("keydown", e => {  // E edits, as in the page view
+    if (e.key === "e" && !editing && !e.metaKey && !e.ctrlKey && !e.altKey
+        && !e.target.closest("input, textarea, select, [contenteditable], dialog")) {
+      e.preventDefault();
+      startEditing();
+    }
+  });
+}
+
+// -- Quick search (⌘K): docs in the header picker's scope, or all projects -------
+
+function setupQuickSearch(dialog) {
+  const input = dialog.querySelector("[data-qs-input]");
+  const list = dialog.querySelector("[data-qs-results]");
+  const all = dialog.querySelector("[data-qs-all]");
+  const more = dialog.querySelector("[data-qs-more]");
+  let sel = 0, timer = null, seq = 0;
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+  async function run() {
+    const q = input.value.trim(), mine = ++seq;
+    more.href = q ? `/docs?q=${encodeURIComponent(q)}` + (all && all.checked ? "&project=" : "") : "/docs";
+    let r;
+    try { r = await api("/api/docs/search", { q, all: !!(all && all.checked) }); } catch (_) { return; }
+    if (mine !== seq) return;
+    sel = 0;
+    const head = `<div class="px-2.5 pt-1.5 pb-1 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase">${r.recent ? "Recently edited" : "Pages"}</div>`;
+    list.innerHTML = r.results.length ? head + r.results.map((d, i) => `
+      <a class="qs-item" href="/docs/${d.id}" data-i="${i}">
+        <span class="mt-0.5 text-zinc-400"><svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="1.6" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"/></svg></span>
+        <span class="min-w-0 flex-1"><span class="block truncate font-medium">${esc(d.title)}</span>
+          <span class="block truncate text-xs muted">${esc(d.project)}${d.type ? " · " + esc(d.type) : ""}${d.path ? " · " + esc(d.path) : ""}</span>
+          ${d.snippet ? `<span class="qs-snippet">${d.snippet}</span>` : ""}</span>
+      </a>`).join("") : `<p class="px-3 py-8 text-center text-sm muted">${q ? "Nothing matches." : "No pages yet."}</p>`;
+    mark();
+  }
+  function mark() {
+    list.querySelectorAll(".qs-item").forEach((a, i) => {
+      a.classList.toggle("on", i === sel);
+      if (i === sel) a.scrollIntoView({ block: "nearest" });
+    });
+  }
+  function open() {
+    if (dialog.open) return;
+    dialog.showModal();
+    input.select();
+    run();
+  }
+
+  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 120); });
+  if (all) all.addEventListener("change", run);
+  input.addEventListener("keydown", e => {
+    const items = list.querySelectorAll(".qs-item");
+    if (e.key === "ArrowDown") { e.preventDefault(); sel = Math.min(sel + 1, items.length - 1); mark(); }
+    if (e.key === "ArrowUp") { e.preventDefault(); sel = Math.max(sel - 1, 0); mark(); }
+    if (e.key === "Enter" && items[sel]) { e.preventDefault(); location.href = items[sel].href; }
+  });
+  list.addEventListener("mousemove", e => {
+    const a = e.target.closest(".qs-item");
+    if (a && Number(a.dataset.i) !== sel) { sel = Number(a.dataset.i); mark(); }
+  });
+  dialog.addEventListener("click", e => { if (e.target === dialog) dialog.close(); });  // click outside
+  document.addEventListener("click", e => { if (e.target.closest("[data-quick-search]")) { e.preventDefault(); open(); } });
+  document.addEventListener("keydown", e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !e.target.closest("[data-doc-page] textarea[name=body]")) {
+      e.preventDefault();
+      open();
+    }
+  });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll("[data-doc-page]").forEach(setupDocPage);
+  const qs = document.querySelector("[data-qs]");
+  if (qs) setupQuickSearch(qs);
 });

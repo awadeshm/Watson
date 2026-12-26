@@ -123,7 +123,7 @@ def page(request: Request, conn: sqlite3.Connection, name: str, **ctx) -> HTMLRe
     scope = _scope(request, conn)
     from watson.core import companies
     ctx.update(scope=scope, scope_projects=projects.list_projects(conn), scope_companies=companies.list_companies(conn),
-               scoped=name in ("today", "tasks", "inbox"))
+               scoped=name in ("today", "tasks", "inbox", "docs"))
     ctx.update(claude_token=agenda.claude_token() if ctx["is_owner"] else None,
                who=_who(request), who_switch=name in ("today", "tasks", "project"))
     ctx.update(request=request, health=agenda.health(conn),
@@ -223,7 +223,9 @@ def project_page(ref: str, request: Request, conn=Depends(get_conn)):
     project = _or_404(projects.get_project, conn, ref)
     members = [{**u, "on": project["id"] in users.project_access(conn, u["email"])}
                for u in users.list_users(conn) if u["role"] == "member"] if not project["owner"] else []
+    from watson.core import docs
     return page(request, conn, "project", active="projects", project=project, members=members,
+                n_docs=docs.counts(conn).get(project["id"], 0),
                 tasks=tasks.list_tasks(conn, project=project["id"], who=_who(request)),
                 log=activity.recent(conn, "project", project["id"], limit=15))
 
