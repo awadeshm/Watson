@@ -315,6 +315,20 @@ What this makes easier or harder; what must now be true; follow-up work (as task
 - **Write the present state.** Docs say how things are now, not how they got
   here. History lives in git and in decision records. Remove "we used to…",
   "new:", "as of last week" when you edit.
+- **Wrong, history, or obsolete: three different cases.**
+  - **Wrong** (says something that isn't true now): fix it if you can verify
+    the truth from the code, config or command output. If you can't, keep the
+    text and add `Unverified: …` saying what doesn't add up, or set
+    `status: draft`. Never silently delete a fact you merely doubt.
+  - **History that no longer matters** (dated change logs, "2026-11-03: moved
+    to v2", retired IDs nothing refers to any more, finished rollout or
+    migration plans, old workarounds for problems that are gone): remove it.
+    It's in git. If the *reason* behind it still matters, keep one "Why:" line
+    or write a decision record instead. Still-used mappings (a legacy-ID table
+    the code reads) are current facts, not history: keep them.
+  - **A whole doc that's obsolete** (the feature or service is gone): set
+    `status: outdated` and add a line at the top saying what replaced it. Don't
+    delete the file without Awadesh's OK.
 - **Be concrete.** Exact commands in fenced code blocks (with the language),
   real paths, real file names, real URLs, real env var names, expected output
   when it helps. A reader should be able to follow a runbook without reading
@@ -346,10 +360,10 @@ What this makes easier or harder; what must now be true; follow-up work (as task
   makes docs searchable to everyone with access to the project. Write *where* a
   secret lives instead: "`STRIPE_KEY` in `.env`", "Keychain item
   `watson-gitlab`", "1Password: 8apps / Firebase admin".
-- **Never delete a doc or remove its content** unless Awadesh agrees, or its
-  content moved into another doc in the same change (say where in the commit
-  message). An obsolete doc gets `status: outdated` and a line at the top
-  saying what replaced it.
+- **Never delete a doc file or remove current content** unless Awadesh agrees,
+  or the content moved into another doc in the same change (say where in the
+  commit message). Removing history that no longer matters, and fixing wrong
+  facts, is editing, not deleting (see "Wrong, history, or obsolete").
 - **Never rename or move docs casually** (Watson tracks them by path; links
   break). When you must, fix every link to it in the same change (`grep -rn
   "old-name.md"` across the repo, including CLAUDE.md, READMEs and code
@@ -420,9 +434,15 @@ Do this as one piece of work, and show Awadesh the plan before moving files.
    Under the table, list: decision-record candidates (see "Decisions"),
    boilerplate READMEs you'll replace, and pointer-only files you'll delete.
    Wait for his OK; moving files can break scripts, links and tooling.
-4. **Move with history**: `git mv` (on case-insensitive macOS, rename `Docs/` →
-   `docs/` in two steps: `git mv Docs docs-tmp && git mv docs-tmp docs`).
-   Rename files to kebab-case.
+4. **Move with history, in a commit of its own**: `git mv` only, no content
+   edits, then commit ("Docs: move to docs/ (renames only)"). Git detects a
+   rename by similarity, so a file that is moved *and* heavily rewritten in one
+   commit shows as deleted + added and `git log --follow` loses its past.
+   Steps 5–12 (frontmatter, rewrites, links, index) go in a second commit.
+   On case-insensitive macOS, rename `Docs/` → `docs/` in two steps:
+   `git mv Docs docs-tmp && git mv docs-tmp docs`. Rename files to kebab-case
+   in the same first commit. Links are broken between the two commits; that's
+   fine as long as both are pushed together.
 5. **Add frontmatter** to every doc (title, type, summary, tags, status,
    updated = today) and make the body start with the matching `# title`. Read
    each doc while doing it: mark wrong or obsolete parts (`status: outdated`, or
@@ -438,11 +458,27 @@ Do this as one piece of work, and show Awadesh the plan before moving files.
    deletions in the move table.
 8. **Fix links**: search the repo for every old path (`grep -rn
    "Docs/\|HMAC.md"` etc.), including code comments, scripts, CLAUDE.md,
-   READMEs, package.json, CI config, and update them.
-9. **Write `docs/README.md`** (the index) with every doc in it.
-10. **Trim README.md and CLAUDE.md**: move long reference sections to docs,
+   READMEs, package.json, CI config and task files, and update them. Update
+   paths in the notes of Done tasks too: fixing a link doesn't change the task,
+   and Watson shows those notes.
+9. **Repoint instructions that send knowledge to the old places.** Skills,
+   CLAUDE.md files and Claude's memory often say where to write things ("record
+   decisions in the add-on's CLAUDE.md", "add notes to Docs/"). Find them:
+   ```sh
+   grep -rn -i -E "claude\.md|docs?/|readme|todo\.md|record (the )?decision|document" \
+     .claude/ skills/ CLAUDE.md */CLAUDE.md */*/CLAUDE.md 2>/dev/null
+   ```
+   - In the repo (`.claude/skills/`, `skills/`, CLAUDE.md files): update them
+     to this skill's places (facts → `docs/`, decisions → `docs/decisions/`,
+     work → TASKS.md).
+   - Claude's own memory for this repo (`~/.claude/projects/<repo>/memory/`):
+     update the entries that point at old places.
+   - Anything else outside the repo (global skills, other repos): don't edit;
+     list it for Awadesh in the final report.
+10. **Write `docs/README.md`** (the index) with every doc in it.
+11. **Trim README.md and CLAUDE.md**: move long reference sections to docs,
     leave pointers (see "Relation to README.md and CLAUDE.md").
-11. **Add the Documentation section to the repo's CLAUDE.md** (create it if
+12. **Add the Documentation section to the repo's CLAUDE.md** (create it if
     missing) so every session picks the format up:
 
     ```markdown
@@ -452,11 +488,12 @@ Do this as one piece of work, and show Awadesh the plan before moving files.
     in the same change whenever setup, deploy, APIs, architecture or a decision
     changes.
     ```
-12. **Check before committing**: every file in `docs/` has valid frontmatter
-    with the required keys and is in the index; every relative link resolves:
+13. **Check before committing**: every doc has the required frontmatter keys
+    and is in the index, and every relative link in the repo's Markdown
+    resolves. Run all three and fix what they print:
     ```sh
-    # docs missing required frontmatter keys
-    for f in $(git ls-files 'docs/*.md'); do
+    # docs missing required frontmatter keys (the index has its own keys)
+    for f in $(git ls-files 'docs/*.md' | grep -v '^docs/README.md$'); do
       for k in title type summary updated; do
         awk 'NR==1&&$0!="---"{exit} NR>1&&$0=="---"{exit} NR>1' "$f" | grep -q "^$k:" || echo "$f: no $k"
       done
@@ -465,6 +502,24 @@ Do this as one piece of work, and show Awadesh the plan before moving files.
     for f in $(git ls-files 'docs/*.md' | grep -v '^docs/README.md$'); do
       grep -q "(${f#docs/})" docs/README.md || echo "not in index: $f"
     done
+    # broken relative links in any tracked Markdown file (code skipped)
+    python3 - <<'PY'
+    import pathlib, re, subprocess
+    files = subprocess.run(["git", "ls-files", "*.md"], capture_output=True, text=True).stdout.split()
+    for f in files:
+        if re.search(r"(^|/)(node_modules|vendor|dist|build|out)/", f):
+            continue
+        text = re.sub(r"```.*?```", "", pathlib.Path(f).read_text(errors="ignore"), flags=re.S)
+        text = re.sub(r"`[^`\n]*`", "", text)  # inline code: examples, not links
+        for m in re.finditer(r"\]\(<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\)", text):
+            target = m.group(1).split("#")[0]
+            if target and not re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", target) \
+                    and not (pathlib.Path(f).parent / target).exists():
+                print(f"{f}: broken link {m.group(1)}")
+    PY
     ```
-13. **Commit** as one change ("Docs: move to docs/ in the watson-docs format"),
-    with the move table in the commit message body.
+14. **Commit** the second change ("Docs: watson-docs format: frontmatter,
+    index, links"), with the move table in the commit message body. End with a
+    short report to Awadesh: what moved, what was marked unverified or
+    outdated, things outside the repo that still point at old places (step 9),
+    and anything in this skill that didn't fit the repo.
