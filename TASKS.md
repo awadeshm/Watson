@@ -1,7 +1,7 @@
 ---
 project: Watson
 repo: Watson
-updated: 2026-12-02
+updated: 2026-12-26
 task_files:
   - tasks/mcp.md: MCP server, claude.ai connector and morning overview
   - tasks/sources.md: New source adapters (Gmail, Drive, WhatsApp)
@@ -9,6 +9,10 @@ task_files:
 ---
 
 ## In progress
+
+- [ ] Docs in Watson: per-project documentation from repo docs/ (default branch, read-only), Docs view, search, MCP search_docs / get_doc · priority: high · tags: docs
+  - Format: watson-docs skill (skills/watson-docs/SKILL.md); pilot repo 8apps/gws-addons, enabled per source, one repo at a time
+  - Later: manual pages (editor, history, nesting, private space), doc <-> task links, Drive docs, meeting minutes as docs
 
 ## To do
 
@@ -18,6 +22,7 @@ task_files:
 
 ## Done
 
+- [x] watson-docs skill: one docs/ format for every repo (frontmatter, index, types, decisions, setup steps) · tags: docs · done: 2026-12-26
 - [x] Email catch-up after Watson was offline: the missed hours include archived, unlabelled mail · done: 2026-12-15
 - [x] Companies above projects (Kreg, 8apps, SimplifyS): access per company, general project for company-level work, header/Projects/Settings grouping, MCP · done: 2026-12-14
 - [x] Email: forwards sent as material for another thread from the same sender are listed in that task's details (not tasks); SF-664..667 folded into SF-663 · done: 2026-12-13

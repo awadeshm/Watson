@@ -6,6 +6,7 @@ This folder is the master copy: edit here, commit, push.
 | Skill | What it does |
 |---|---|
 | `watson-tasks` | The TASKS.md / `tasks/*.md` format Watson reads. Claude uses it at the start of work and whenever work is planned, started, finished, blocked or dropped. |
+| `watson-docs` | The `docs/` format Watson reads (one topic per file, frontmatter, `docs/README.md` index), and how to move a repo's scattered docs into it. Claude uses it at the start of work and whenever setup, deploy, APIs, architecture or a decision changes. |
 
 Claude Code looks for skills in `~/.claude/skills/<name>/SKILL.md`, and reads
 `~/.claude/CLAUDE.md` in every project.
@@ -19,8 +20,9 @@ git clone https://github.com/awadeshm/Watson.git ~/krankykoder/watson
 ~/krankykoder/watson/deploy/install-skills.sh
 ```
 
-The script symlinks each skill into `~/.claude/skills/` and adds a
-"Task management (all repos)" section to `~/.claude/CLAUDE.md` (once).
+The script symlinks each skill into `~/.claude/skills/` and adds
+"Task management (all repos)" and "Documentation (all repos)" sections to
+`~/.claude/CLAUDE.md` (once each).
 
 Refresh: `git -C ~/krankykoder/watson pull`. Nothing else is needed; the link
 points at the repo. Re-run the script only when a new skill is added here.
@@ -44,7 +46,19 @@ started, finished, blocked or dropped, or when I mention a new task.
 EOF
 ```
 
-Refresh: re-run only the `curl` line.
+For docs, the same with `watson-docs` in both paths, and this section once:
+
+```sh
+cat >> ~/.claude/CLAUDE.md <<'EOF'
+
+## Documentation (all repos)
+Every repo keeps its docs in docs/ (index: docs/README.md), read by Watson.
+Use the `watson-docs` skill at the start of work and whenever setup, deploy,
+APIs, architecture or a decision changes, or when I ask to document something.
+EOF
+```
+
+Refresh: re-run only the `curl` lines.
 
 Used on: MacBook (laptop).
 
@@ -75,4 +89,5 @@ claude -p "Is a skill named watson-tasks available to you? One line."
   `watson-tasks` skill. Use that skill whenever work is planned, started,
   finished, blocked or dropped.
   ```
-- Keep `watson-tasks` in step with Watson's parser (`watson/sources/tasksmd.py`).
+- Keep `watson-tasks` in step with Watson's parser (`watson/sources/tasksmd.py`),
+  and `watson-docs` in step with Watson's docs reader (once it exists).

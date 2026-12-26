@@ -1,0 +1,398 @@
+---
+name: watson-docs
+description: Keep a repo's documentation in docs/ in Awadesh's docs format (read by Watson). Use at the start of work in any repo (read the docs index), whenever a change affects something documented (setup, deploy, APIs, architecture, config), when a decision is made, when Awadesh asks to document or write something up, and when a repo has no docs/ yet or keeps its docs scattered or in another shape.
+---
+
+# Repo docs (Watson format)
+
+Every repo keeps its documentation in `docs/`, one topic per Markdown file, each
+with a small frontmatter block, plus an index at `docs/README.md`. Watson
+(Awadesh's work assistant) reads these files from GitHub/GitLab (default branch
+only), shows them per project next to the tasks, and makes them searchable on
+its board and from claude.ai. So every repo must use the same layout and
+frontmatter, and the docs must describe how things are *now*.
+
+Docs are for people who don't have the code open: Awadesh weeks later, a
+teammate (Sanchit), a client, and Claude sessions in other repos or on claude.ai.
+
+## When to act
+
+- **Start of work**: read `docs/README.md` (the index) and only the docs for the
+  area you're working on, not all of them. Treat them as the current truth; if
+  the code disagrees, the doc is out of date (fix it, see below).
+- **A change affects something documented** (setup steps, deploy, env vars,
+  API endpoints or payloads, architecture, data model, limits, URLs, accounts):
+  update the doc **in the same change** as the code. A merged change with a
+  stale doc is unfinished work.
+- **Something new and non-obvious is built** that someone will need to
+  understand, run or call later: write a doc for it.
+- **A decision is made** with Awadesh (an approach chosen, an option rejected, a
+  rule agreed): write a decision record (see "Decisions").
+- **Awadesh asks** to document, write up, note down or save something for later:
+  write it as a doc here (in this repo, if it belongs to this project).
+- **You explain the same non-obvious thing twice** (or spent real effort working
+  it out): offer to save it as a doc.
+- **A doc is wrong**: fix it right away, in the change you're making if possible.
+- **No `docs/` yet, or docs are scattered** (`Docs/`, root-level notes, docs
+  inside code folders, CAPS names, no frontmatter): see "Setup".
+
+Not every change needs a doc. Bug fixes, refactors and small features that
+don't change how anything is set up, run, called or decided need none.
+
+## What is and isn't a doc
+
+A doc is **internal knowledge about the project**: how it's built, run,
+deployed, tested and called, why it is the way it is, and reference facts.
+
+| Thing | Where it goes | Watson reads it as a doc? |
+|---|---|---|
+| Architecture, setup, deploy, runbooks, API references, specs, decisions, research notes | `docs/` | Yes |
+| Project front page (what it is, quick start, link to `docs/README.md`) | `README.md` at the repo root | Yes, as the project's front page |
+| Instructions for Claude sessions (conventions, commands, rules) | `CLAUDE.md` | No |
+| Tasks, todo lists, checklists of work still to do | `TASKS.md` / `tasks/*.md` (`watson-tasks` skill) | No |
+| Website / app content shown to users (blog posts, guides on the site, legal pages, product pages, content collections, store listings) | wherever the site needs it | No |
+| `CHANGELOG.md`, `LICENSE`, `CONTRIBUTING.md`, generated API docs, vendored or build output, `.claude/` memory | where they are | No |
+
+If the site itself already uses `docs/` for public content (Docusaurus, a
+content collection), put internal docs in `dev-docs/` instead and follow every
+rule below with `dev-docs/` in place of `docs/`. Never mix the two.
+
+## Layout
+
+```
+README.md                      project front page; links to docs/README.md
+docs/
+  README.md                    the index (required)
+  architecture.md
+  setup.md
+  deploy.md
+  testing.md
+  api/
+    events-batch.md
+    user-profile.md
+  addons/                      one folder per area / app / service in a monorepo
+    mail-my-sheets.md
+  decisions/
+    2026-12-20-one-repo-for-all-addons.md
+```
+
+- Folder: `docs/` at the repo root, lower case (never `Docs/`, `doc/`,
+  `documentation/`).
+- One topic per file. A reader looking for "how do we deploy" should land on
+  one file, not three.
+- File names: lower-case kebab-case, `.md`, short and descriptive:
+  `deploy-firebase.md`, not `DEPLOY_FIREBASE.md`, `Deploy Firebase.md`,
+  `deploy.markdown` or `doc1.md`. No numbering prefixes (`01-setup.md`). No
+  dates, except decision records.
+- Subfolders group docs by area (`api/`, `ops/`, one per app or service in a
+  monorepo, `decisions/`). One level is normal; two at most. Don't create a
+  folder for one file.
+- Images and diagrams: `docs/images/` (or next to the doc in its area folder),
+  referenced with relative paths. Prefer Mermaid code blocks or text diagrams
+  over images when they're enough; they stay editable and searchable.
+- Keep paths stable. Watson identifies a doc by its path, so a rename is a new
+  doc for Watson (the old one disappears). Rename only when the name is
+  actually misleading.
+
+### Docs that must stay next to the code
+
+Some files have to stay where tools expect them (a README in each package of a
+monorepo, shown by GitHub and npm). Keep those short (what it is, how to run
+it, a link to its doc in `docs/`) and put the real explanation in `docs/`.
+If such a file genuinely is the documentation and moving it would hurt, list it
+under `include` in the index frontmatter (below) so Watson reads it too. Files
+listed in `include` need no frontmatter; Watson takes the first `# heading` as
+the title.
+
+## The index: docs/README.md
+
+```markdown
+---
+project: 8apps Workspace add-ons
+type: index
+updated: 2026-12-26
+include:
+  - addons/*/README.md: one overview per add-on (kept next to its code)
+---
+
+# Docs
+
+Internal documentation for the 8apps Workspace add-ons. Tasks are in
+[TASKS.md](../TASKS.md); instructions for Claude are in [CLAUDE.md](../CLAUDE.md).
+
+## Start here
+| Doc | What it covers |
+|---|---|
+| [architecture.md](architecture.md) | How the add-ons, the shared code and the backend fit together. |
+| [setup.md](setup.md) | Getting a machine ready: accounts, tools, `npm install`, clasp login. |
+
+## Operations
+| Doc | What it covers |
+|---|---|
+| [deploy.md](deploy.md) | How a change reaches Marketplace users: versions, `deploy:prod`, the live deployment rule. |
+
+## API
+| Doc | What it covers |
+|---|---|
+| [api/events-batch.md](api/events-batch.md) | `POST /v1/events/batch`: body, idempotency, replies. |
+
+## Decisions
+| Date | Decision |
+|---|---|
+| 2026-12-20 | [All add-ons live in one repo](decisions/2026-12-20-one-repo-for-all-addons.md) |
+```
+
+- Frontmatter keys: `project` (the product or client name as Awadesh uses it,
+  same as TASKS.md), `type: index`, `updated`, optional `include` (paths or
+  globs relative to the repo root, each with a short note).
+- Body: one or two sentences on what the docs cover, then tables grouped by
+  section (Start here, Operations, API, one section per area, Decisions). Each
+  row: a relative link and one line on what the doc covers, specific enough
+  that a reader knows whether to open it.
+- Every doc in `docs/` appears in the index exactly once. Add the row when you
+  add the doc; update the line when the doc's scope changes.
+
+## Frontmatter of every doc
+
+```markdown
+---
+title: Deploying to the Marketplace
+type: runbook
+summary: How a change reaches Marketplace users, from npm run deploy:prod to a new Marketplace version.
+tags: deploy, marketplace
+status: current
+updated: 2026-12-26
+---
+
+# Deploying to the Marketplace
+```
+
+| Key | Required | Value |
+|---|---|---|
+| `title` | yes | Plain title, sentence case, no project name prefix ("Deploying to the Marketplace", not "8apps – DEPLOY"). |
+| `type` | yes | One of the types below. |
+| `summary` | yes | One sentence (under ~200 characters): what a reader learns or can do with this doc. Watson shows it in lists and search results. |
+| `tags` | no | Short lower-case labels, comma-separated (`deploy, firebase`). Reuse tags already used in this repo's docs and tasks; no near-duplicates (`ios`, not `iOS-app`). |
+| `status` | no (default `current`) | `current` · `draft` (being written, may be incomplete) · `outdated` (known to be wrong or obsolete, kept for history) · `superseded` (decisions only, with `superseded-by`). |
+| `updated` | yes | YYYY-MM-DD of the last change to the content (not typo fixes). |
+| `superseded-by` | decisions only | Path of the newer decision, relative to `docs/`. |
+
+- The body starts with `# <title>`, the same text as `title`.
+- No other keys. Watson ignores unknown keys, so they'd only drift.
+- Change `updated` whenever the content changes, and the index's `updated`
+  whenever a doc is added, removed or re-scoped.
+
+## Types
+
+Pick the one that matches what the reader wants to do. If a doc needs two
+types, it is probably two docs.
+
+| Type | The reader wants to… | Examples |
+|---|---|---|
+| `overview` | understand how the whole thing (or one area) fits together | architecture, data model, how the services talk |
+| `guide` | learn how to do something, with explanation | setup, adding a new add-on, writing tests |
+| `runbook` | carry out an operational procedure, step by step, often under pressure | deploy, release, rotate a key, restore a backup, renew a token |
+| `reference` | look up facts | API endpoints and payloads, env vars, config keys, service URLs, accounts and projects, limits and quotas |
+| `spec` | know what is being built or must be true | a feature's requirements, an API contract agreed with a client |
+| `decision` | know why something is the way it is | decision records (see below) |
+| `notes` | anything that doesn't fit yet | research, investigation results, comparisons, meeting outcomes worth keeping |
+
+### Suggested sections per type
+
+Use these as a starting shape, not a form to fill; leave out what doesn't apply.
+
+- **overview**: what it is (2–3 sentences) · the parts (a diagram or list) · how
+  a request / job / sync flows through them · where each part lives in the repo ·
+  what's out of scope.
+- **guide**: what you'll end up with · prerequisites · steps (numbered, with
+  commands) · how to check it worked · common problems.
+- **runbook**: when to use it · before you start (access, tools) · steps,
+  numbered, each with the exact command and what you should see · how to verify ·
+  how to roll back · who / what to contact if it fails.
+- **reference**: one table or list per group, scannable; each entry with what it
+  is, its value or shape, and where it's defined in the code.
+- **spec**: goal · requirements (numbered, testable) · out of scope · open
+  questions · status of implementation (with tasks in TASKS.md, not here).
+- **notes**: question · findings · conclusion / recommendation · date it was true.
+
+## Decisions
+
+A decision record captures a choice that someone would otherwise question or
+undo later. One per decision, in `docs/decisions/YYYY-MM-DD-short-title.md`
+(the date the decision was made).
+
+```markdown
+---
+title: All add-ons live in one repo
+type: decision
+summary: One repo for every add-on so shared code and the backend contract change together.
+tags: repo
+status: current
+updated: 2026-12-20
+---
+
+# All add-ons live in one repo
+
+**Decided:** 2026-12-20, by Awadesh.
+
+## Context
+What problem or question forced a choice, and the constraints.
+
+## Options considered
+- **One repo** – …
+- **One repo per add-on** – …
+
+## Decision
+What was chosen, in one or two sentences.
+
+## Consequences
+What this makes easier or harder; what must now be true; follow-up work (as tasks in TASKS.md).
+```
+
+- Decisions are history: don't rewrite one when things change. Write a new
+  decision, set the old one's `status: superseded` and `superseded-by:`, and add
+  a line at its top pointing to the new one.
+- Small decisions that only affect one doc's subject can live in that doc
+  ("Why: …"). Write a record when the choice spans areas or is likely to be
+  questioned.
+
+## Writing rules
+
+- **Write the present state.** Docs say how things are now, not how they got
+  here. History lives in git and in decision records. Remove "we used to…",
+  "new:", "as of last week" when you edit.
+- **Be concrete.** Exact commands in fenced code blocks (with the language),
+  real paths, real file names, real URLs, real env var names, expected output
+  when it helps. A reader should be able to follow a runbook without reading
+  the code.
+- **Absolute dates** (2026-12-26), never "yesterday", "next sprint", "recently".
+  Times with a timezone (IST unless stated otherwise).
+- **Link, don't copy.** Link to other docs with relative paths
+  (`[deploy](deploy.md)`, `[../TASKS.md](../TASKS.md)`) and to code with repo
+  paths (`src/api/events.js`). Say each thing in one place; if two docs need it,
+  one links to the other.
+- **Short.** Most docs are 30–300 lines. Past ~400 lines, split by subtopic and
+  link the parts from the index. Lead with what most readers need; put edge
+  cases and background at the end.
+- **Plain language.** Short sentences, sentence-case headings (`##` for
+  sections, `###` below; only one `#`), tables for anything with columns, lists
+  for steps. No marketing tone, no emoji.
+- **Self-contained.** Don't assume the reader has this chat, the code open, or
+  knows the project's jargon; define an acronym the first time.
+- **No tasks in docs.** Work still to do goes in TASKS.md (`watson-tasks`
+  skill). A spec may say what's not built yet; the tasks themselves live in
+  TASKS.md. No task IDs, ticket numbers or links to Watson in docs.
+- **Mark uncertainty.** If something is unverified, say so ("not tested on
+  GitLab"); if a whole doc is incomplete, `status: draft`.
+
+## Never
+
+- **Never put secrets in docs**: no keys, tokens, passwords, private URLs with
+  credentials, customer data or personal data. Repos may be public, and Watson
+  makes docs searchable to everyone with access to the project. Write *where* a
+  secret lives instead: "`STRIPE_KEY` in `.env`", "Keychain item
+  `watson-gitlab`", "1Password: 8apps / Firebase admin".
+- **Never delete a doc or remove its content** unless Awadesh agrees, or its
+  content moved into another doc in the same change (say where in the commit
+  message). An obsolete doc gets `status: outdated` and a line at the top
+  saying what replaced it.
+- **Never rename or move docs casually** (Watson tracks them by path; links
+  break). When you must, fix every link to it in the same change (`grep -rn
+  "old-name.md"` across the repo, including CLAUDE.md, READMEs and code
+  comments).
+- **Never document from memory or guesswork.** Check the code, config or
+  command output before writing a fact down.
+
+## Relation to README.md and CLAUDE.md
+
+- **README.md** (root) is the front page: what the project is (2–3 sentences),
+  a quick start (a few commands), and a link to `docs/README.md`. Long setup or
+  architecture sections in a README move to `docs/` with a link left behind.
+- **CLAUDE.md** tells Claude how to work in the repo: conventions, commands,
+  rules, gotchas. It links to docs for detail rather than repeating them
+  ("Deploy: see docs/deploy.md"). When CLAUDE.md carries reference material a
+  human would also want (architecture, data model, API, ops), move that material
+  to `docs/` and leave a one-line pointer, unless Claude needs it on every
+  session start (then keep a short summary in CLAUDE.md and the detail in docs).
+
+## How Watson uses these files
+
+So you know what matters to it:
+
+- It reads the default branch only: `docs/**/*.md` (or `dev-docs/`), the files
+  under `include`, and the root `README.md` (the project's front page).
+- Each file is one page, identified by its path. `title`, `type`, `summary`,
+  `tags`, `status` and `updated` come from the frontmatter; the rest is
+  rendered as Markdown. Subfolders become sections of the project's doc tree.
+- Docs are read-only in Watson: to change one, change the file in the repo.
+- A doc removed from the repo disappears from Watson. `outdated` and
+  `superseded` docs are shown but marked, and ranked last in search.
+
+## Setup (repo without docs/, or with messy docs)
+
+Do this as one piece of work, and show Awadesh the plan before moving files.
+
+1. **Inventory.** List every Markdown and text doc in the repo, excluding
+   `node_modules/`, `vendor/`, virtualenvs, build output (`out/`, `dist/`,
+   `build/`), `.git/`, `.claude/`:
+   ```sh
+   git ls-files '*.md' '*.markdown' '*.txt' | grep -vE '(^|/)(node_modules|vendor|dist|build|out)/'
+   ```
+2. **Classify each file** using "What is and isn't a doc": doc / README to keep
+   / CLAUDE.md / tasks / site content / ignore. Look inside the file, not just
+   its name: a `NOTES.md` may be half tasks, half docs.
+3. **Plan the moves** and show Awadesh a table before touching anything:
+
+   | Now | Becomes | Type | Notes |
+   |---|---|---|---|
+   | `Docs/testing.md` | `docs/testing.md` | guide | |
+   | `HMAC.md` | `docs/api/hmac.md` | reference | linked from 2 READMEs |
+   | `addons/contact-extractor/TODO.md` | tasks in `tasks/contact-extractor.md` | – | pointer left in place |
+   | `addons/*/README.md` | stay; listed under `include` | – | |
+   | CLAUDE.md "Architecture" section | `docs/architecture.md` | overview | pointer left in CLAUDE.md |
+
+   Wait for his OK; moving files can break scripts, links and tooling.
+4. **Move with history**: `git mv` (on case-insensitive macOS, rename `Docs/` →
+   `docs/` in two steps: `git mv Docs docs-tmp && git mv docs-tmp docs`).
+   Rename files to kebab-case.
+5. **Add frontmatter** to every doc (title, type, summary, tags, status,
+   updated = today) and make the body start with the matching `# title`. Read
+   each doc while doing it: mark wrong or obsolete parts (`status: outdated`, or
+   fix them if you can verify the truth from the code).
+6. **Split and merge** where needed: one topic per file. Split a doc that covers
+   several topics; merge two that cover the same one (keep all content).
+7. **Move todo lists into tasks** (`watson-tasks` skill): every open item from
+   `TODO.md`, checklists in docs or README sections becomes a task; leave a
+   one-line pointer to TASKS.md where the list was. Don't drop any.
+8. **Fix links**: search the repo for every old path (`grep -rn
+   "Docs/\|HMAC.md"` etc.), including code comments, scripts, CLAUDE.md,
+   READMEs, package.json, CI config, and update them.
+9. **Write `docs/README.md`** (the index) with every doc in it.
+10. **Trim README.md and CLAUDE.md**: move long reference sections to docs,
+    leave pointers (see "Relation to README.md and CLAUDE.md").
+11. **Add the Documentation section to the repo's CLAUDE.md** (create it if
+    missing) so every session picks the format up:
+
+    ```markdown
+    ## Documentation
+    Docs live in docs/ (index: docs/README.md), in the format of the
+    `watson-docs` skill. Read the index at the start of work; update the docs
+    in the same change whenever setup, deploy, APIs, architecture or a decision
+    changes.
+    ```
+12. **Check before committing**: every file in `docs/` has valid frontmatter
+    with the required keys and is in the index; every relative link resolves:
+    ```sh
+    # docs missing required frontmatter keys
+    for f in $(git ls-files 'docs/*.md'); do
+      for k in title type summary updated; do
+        awk 'NR==1&&$0!="---"{exit} NR>1&&$0=="---"{exit} NR>1' "$f" | grep -q "^$k:" || echo "$f: no $k"
+      done
+    done
+    # docs not listed in the index
+    for f in $(git ls-files 'docs/*.md' | grep -v '^docs/README.md$'); do
+      grep -q "(${f#docs/})" docs/README.md || echo "not in index: $f"
+    done
+    ```
+13. **Commit** as one change ("Docs: move to docs/ in the watson-docs format"),
+    with the move table in the commit message body.
