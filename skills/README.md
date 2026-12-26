@@ -90,4 +90,4 @@ claude -p "Is a skill named watson-tasks available to you? One line."
   finished, blocked or dropped.
   ```
 - Keep `watson-tasks` in step with Watson's parser (`watson/sources/tasksmd.py`),
-  and `watson-docs` in step with Watson's docs reader (once it exists).
+  and `watson-docs` in step with Watson's docs reader (`watson/sources/gitdocs.py`).

@@ -17,12 +17,15 @@ task_files:
 
 ## To do
 
+- [ ] Switch Docs on for Watson's own repo once the docs/ move is pushed · tags: docs
+
 ## Blocked
 
 ## Deferred
 
 ## Done
 
+- [x] Watson's own docs in the watson-docs format: CLAUDE.md facts moved to docs/ (17 docs, 5 decision records), front page README · tags: docs · done: 2026-12-26
 - [x] watson-docs skill: one docs/ format for every repo (frontmatter, index, types, decisions, setup steps) · tags: docs · done: 2026-12-26
 - [x] Email catch-up after Watson was offline: the missed hours include archived, unlabelled mail · done: 2026-12-15
 - [x] Companies above projects (Kreg, 8apps, SimplifyS): access per company, general project for company-level work, header/Projects/Settings grouping, MCP · done: 2026-12-14

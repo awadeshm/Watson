@@ -1,3 +1,12 @@
+---
+title: Watson in claude.ai
+type: guide
+summary: The texts to paste into claude.ai (Project instructions, the 8:00 IST morning overview, the Claude Meetings routine) and how to set each up.
+tags: claude, mcp
+status: current
+updated: 2026-12-26
+---
+
 # Watson in claude.ai
 
 Everything Watson needs on the claude.ai side: the Project instructions, the
@@ -11,7 +20,7 @@ also need the **Claude Meetings** connector.
 
 ---
 
-## 1. Project "Watson" (WA-12)
+## 1. Project "Watson"
 
 claude.ai → Projects → New project → name **Watson** → *Set project
 instructions* → paste everything in the box below. Turn the Watson connector on
@@ -82,7 +91,7 @@ Style
 
 ---
 
-## 2. Morning overview at 8:00 IST (WA-13)
+## 2. Morning overview at 8:00 IST
 
 claude.ai → the **Watson** project → Scheduled tasks (or ask Claude in the
 project: *"Schedule this every day at 8:00"*) → daily, **8:00**, time zone
@@ -110,7 +119,7 @@ Don't change anything in Watson; this is read-only. Use task IDs everywhere.
 
 ---
 
-## 3. Claude Meetings → Watson (WA-28)
+## 3. Claude Meetings → Watson
 
 claude.ai → Watson project → Scheduled tasks → **every 2 hours** (or 4 times a
 day: 11:00, 14:00, 17:00, 20:00 IST), Claude Meetings and Watson connectors on.
